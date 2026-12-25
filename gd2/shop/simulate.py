@@ -29,7 +29,8 @@ from ..schema import DATA_DIR
 from .catalogue import child_size
 from .seasons import GIFTS, Calendar, busy_day, calendar_for, day_of
 from .view import first_visible
-from .source import LETTERS, PETS, load_catalogue, load_people
+from .source import (LETTERS, PETS, TOPICS, broad, dog_size_in, dressed, load_catalogue, load_people, sports_in, suits,
+                     thing, topic)  # fmt: skip
 
 SHOP_DIR = DATA_DIR / "shop"
 SEED = "shop-1"
@@ -80,6 +81,22 @@ STAPLES = {
     "furniture": 0.15, "tv": 0.15, "computing": 0.13, "coffee": 0.13, "party": 0.12, "diy": 0.13, "car": 0.12,
     "tea": 0.12, "fiction": 0.12, "nonfiction": 0.12, "travel": 0.12, "shaving": 0.12,
 }  # fmt: skip
+BROAD = 0.15  # what anyone may buy (`source.broad`) is neither typical nor odd for those without an interest
+UNSUITED = 0.2  # interest in the wrong size or age of a thing (`source.SUITS`), or in another sport: times this
+# Interests so close that goods for one raise no eyebrow with someone who has the other.
+KIN = [{"crafts", "painting", "stationery"}, {"baking", "cooking"}, {"hiking", "running", "cycling", "strength", "yoga"},
+       {"hiking", "fishing"}, {"skincare", "makeup", "haircare", "fragrance"}, {"board_games", "puzzles"},
+       {"computing", "gaming"}, {"audio", "music_making"}, {"coffee", "tea"}, {"dog", "cat"}]  # fmt: skip
+CHILD_KIN = {  # what grown-ups' goods a child's interest explains
+    "outdoors": {"fishing", "hiking"}, "aquarium": {"fish_tank"}, "music": {"music_making"}, "art": {"crafts", "painting"},
+    "baking": {"baking"}, "photography": {"photography"}, "gaming": {"gaming"}, "board_games": {"board_games", "puzzles"},
+    "swimming": {"swimming"}, "cycling": {"cycling"}, "fitness": {"strength", "yoga"}, "beauty": {"makeup", "fragrance"},
+}  # fmt: skip
+# Fit of a child's product: one that all need, one for an interest of theirs, one for an interest they lack.
+CHILD_NEED, CHILD_LIKES, CHILD_OTHER = 0.9, 0.9, 0.2
+LIKES = 4  # interests of a child, out of `source.TOPICS`; the products say from what age
+GIRLS_MORE = {"beauty": 4, "dolls": 4, "art": 1.5}
+BOYS_MORE = {"building": 1.5, "gaming": 1.5, "beauty": 0.3, "dolls": 0.3}
 PLAIN_CLOTHES = 0.45  # clothes of the departments a person wears suit them, without any love of fashion
 # What a household with children of these ages has some use for (the children's own products are separate).
 FAMILY = [
@@ -138,6 +155,8 @@ RESTOCKS = 0.3  # part of what makes people order that knows no season: things t
 SALE_WHIMS, SALE_EXTRAS = 2.5, 0.2  # more whims and more lines, times `impulsive`, at the height of a sale
 TEMPTED = 0.25  # what is dear for a person seems less so in a sale: demand times (price / comfort) ** this
 LOYALTY = 3.2  # demand for a brand bought and kept before: times exp(this * (brand_loyal - 0.3))
+OWNED = 0.03  # demand for a thing that the household has and that still serves (`source.THINGS`)
+NOTICED = 5.0  # demand for the strongest interest while a ledger of 3-14 lines has nothing of it
 CURIOSITY = 4.0  # demand for a kind of product new to the ledger: times exp(this * (novelty - 0.5))
 SPARES = (0.85, 0.12)  # chance to add a second size, or a second similar item, times `indecisive` ** 1.5
 BASKET = (0.05, 0.5)  # chance of one more line in an order: base, plus this times `bulk`
@@ -156,7 +175,7 @@ STANDING = {
 }  # fmt: skip
 
 SLIP_RATE = 0.12  # sized lines ordered in a size unlike the person's own
-SLIPS = {-2: 22, -1: 28, 1: 28, 2: 22}
+SLIPS = {-2: 6, -1: 44, 1: 44, 2: 6}
 IMPULSE_RATE = (0.01, 0.09)  # out-of-character lines: base, plus this times `impulsive`
 GIFT_RATE = 0.24  # share of orders that are gifts for a full-hearted giver, over the year
 GIFT_OPTION = 0.6  # of gifts; nothing else is wrapped
@@ -174,7 +193,8 @@ SHARED = 0.1  # a product can be a fitting checkout if it would be odd for at le
 # everyone has a use for one, so far more are asked for than the spec's 20% launch and 30% young. Where nothing
 # young suits, a launch is taken, and the reverse.
 AGES = {"launch": 0.14, "young": 0.82, "established": 0.04}
-SAME_PRODUCT = 7  # checkouts of one product per tenure group, not counting atypical ones
+NEW_TO_SHOP = 0.35  # second checkouts drawn for a launch or young product, even one that could be nobody's atypical one
+SAME_PRODUCT = 3  # checkouts of one product, not counting the atypical ones, of which there are at most as many
 LAUNCH_DAYS, LAUNCH_UNITS = 60, 30
 
 # Sales to everybody else. Median units a month of a product at the median price, and their spread.
@@ -257,9 +277,12 @@ class Product:
         self.faith = faith_in(self.title) if "religious_festive" in self.tags else None
         self.for_elders = bool(FOR_ELDERS.search(self.title))
         self.maternity = s["subcategory"] == "Maternity"
-        # Things that nobody would be odd to buy, whatever their interests.
-        self.generic = s["category"] == "Grocery & Household" or (self.top_tag in STAPLES and self.price <= 45)
+        self.broad, self.topic, self.suits, self.thing = broad(s), topic(s), suits(s), thing(self.title)
+        self.dressed = dressed(s)
+        self.sport = min(sports_in(self.title), default=None)
         self.girls = {"Girls'": True, "Boys'": False}.get(self.title.split()[0])
+        self.animals = {t for t in PETS if self.tags.get(t, 0) >= 0.5}
+        self.for_girls = self.wear == "womenswear" if self.wear else self.girls
         self.child_age, self.bias = h["child_age"], h["fit_bias"] or 0
         self.days, self.giftable, self.defect_rate = h["consumable_days"], h["giftable"], h["defect_rate"]
         self.fame = stream("popularity", self.sku).gauss(0, 1)
@@ -322,6 +345,9 @@ class State:
     pets: set[str] = field(default_factory=set)
     comfort: float = 65.0  # a price that needs no second thought
     expecting: bool = False  # or nursing: the household, not a grandparent-to-be
+    likes: dict[int, set[str]] = field(default_factory=dict)  # each child's own interests
+    sports: set[str] = field(default_factory=set)  # those of the grown-ups, if they care for team sports
+    home: dict[str, str] = field(default_factory=dict)  # sizes and ages that things must suit, see `source.SUITS`
     faith: str | None = "christian"
     elder: bool = True  # someone in the household is over fifty
     partner: str | None = None  # the clothes a partner in the household wears
@@ -334,15 +360,16 @@ class State:
         low, high = p.child_age
         best: tuple[float, int | None] = (0.0, None)
         for born in self.children:
-            if p.girls is not None and p.girls != (born in self.girls):
+            if p.for_girls is not None and p.for_girls != (born in self.girls):
                 continue
             age = (self.month - born) / 12
             gap = max(low - age, age - high, 0)
             fit = math.exp(-((gap / (0.08 + 0.06 * max(age, 0))) ** 2)) if gap else 1.0
+            fit *= CHILD_NEED if not p.topic else CHILD_LIKES if p.topic in self.likes.get(born, ()) else CHILD_OTHER
             if fit > best[0]:
                 best = fit, born
-        # A guitar or a microscope is for some children only, a school bag for all.
-        return best[0] * (0.55 if max(p.tags.values(), default=0) >= 0.4 else 0.9), best[1]
+        # Of what grown-ups use as well, a child needs less of its own.
+        return best[0] * (0.6 if not p.topic and max(p.tags.values(), default=0) >= 0.4 else 1), best[1]
 
     def interest(self, p: Product) -> tuple[float, str]:
         """(fit, tag that explains it), for the grown-ups of the household."""
@@ -352,13 +379,20 @@ class State:
             return 0.0, ""
         value, tag = 0.0, ""
         for t, w in p.tags.items():
+            if t == "team_sports" and p.sport and p.sport not in self.sports:
+                w *= UNSUITED
             if w * self.taste.get(t, 0.0) > value:
                 value, tag = w * self.taste[t], t
         if p.wear:
             gate = min(1.0, self.wears.get(p.wear, 0.0) / 0.4)
             # Clothes for a partner are neither usual nor strange.
             value = 0.2 if self.partner == p.wear and gate < 0.5 else value * gate
-        return value, tag
+            if gate < 0.5:
+                return value, tag
+        if p.broad or (p.dressed and (p.dressed == self.partner or self.wears.get(p.dressed, 0.0) >= 0.4)):
+            value = max(value, BROAD)
+        unsuited = any(self.home.get(what, "") not in {"", *fine} for what, fine in p.suits.items())
+        return (0.1 * UNSUITED * value if unsuited else value), tag
 
     def for_partner(self, p: Product) -> bool:
         return bool(p.wear) and p.wear == self.partner and self.wears.get(p.wear, 0.0) < 0.2
@@ -380,6 +414,14 @@ class State:
         return reason if isinstance(reason, tuple) else self.origin.get(reason)
 
 
+def child_likes(family: str, born: int, girl: bool) -> set[str]:
+    """What this child is into: drawn once, for good, and so visible in what is bought over the years."""
+    rng, more, found = stream(family, "likes", str(born)), GIRLS_MORE if girl else BOYS_MORE, set()
+    while len(found) < LIKES:
+        found.add(pick(rng, {t: more.get(t, 1) for t in TOPICS if t not in found}))
+    return found
+
+
 class Life:
     """One source person, answering what was true of them in any month."""
 
@@ -396,6 +438,12 @@ class Life:
         story = " ".join([person["backstory"], *(note for *_, note in self.events)])
         self.faith = faith_in(story) or pick(stream(self.id, "faith"), FAITH_DRAWN)
         self.children = self._children()
+        self.likes = {born: child_likes(self.id, born, self._is_girl(born)) for born, _, _ in self.children}
+        rng = stream(self.id, "home")
+        self.sports = sports_in(story) or {rng.choice(("soccer", "basketball", "baseball", "rackets"))}
+        self.dog = dog_size_in(story) or rng.choice(("small", "medium", "medium", "large"))
+        self.beds = rng.choice(("queen", "queen", "full", "twin")), rng.choice(("queen", "queen", "king"))
+        self.old_pet = bool(re.search(r"\b(old|elderly|retired|\w+-year-old) [\w ]{0,12}(dog|cat|shepherd|corgi|greyhound)", story))
         self.girls = {born for born, _, _ in self.children if self._is_girl(born)}
         self._states: dict[int, State] = {}
         self._interest: dict[Any, dict[Product, tuple[float, str]]] = {}
@@ -477,9 +525,19 @@ class Life:
             {a for a in PETS if self._has_pet(a, month)},
             comfort=low * (COMFORT[min(5, int(means) + 1)] / low) ** (means % 1),
             expecting=any(-6 <= born - month <= 6 for born in children) and (self.p["gender"] != "man" or bool(partner)),
-            partner=partner, origin=origin, faith=self.faith,
+            partner=partner, origin=origin, faith=self.faith, sports=self.sports, home=self._home(month, bool(partner)),
+            likes=self.likes | {b: child_likes(self.id, b, b % 2 == 1) for b in visiting},
             elder=any(month - born >= 48 * 12 for born in [*parents, self.born]),
         )  # fmt: skip
+
+    def _home(self, month: int, couple: bool) -> dict[str, str]:
+        out = {"dog size": self.dog, "bed": self.beds[couple]}
+        for animal, small in (("dog", r"\bpup|young"), ("cat", r"kitten")):
+            came = [when for when, event, tags, note in self.events
+                    if event == "new_pet" and animal in tags and re.search(small, note)]  # fmt: skip
+            young = any(0 <= month - when < 12 for when in came)
+            out[f"{animal} age"] = "young" if young else "old" if self.old_pet and not came else "grown"
+        return out
 
     def _has_pet(self, animal: str, month: int) -> bool:
         """`pets` is the final state; events that name the animal say when it came or went."""
@@ -509,7 +567,8 @@ class Life:
     def judged(self, month: int, catalogue: list[Product]) -> dict[Product, tuple[float, Any]]:
         if month not in self._judged:
             s = self.state(month)
-            mood = (frozenset(s.taste.items()), frozenset(s.pets), s.partner, s.elder)  # changes with events only
+            mood = (frozenset(s.taste.items()), frozenset(s.pets), s.partner, s.elder,
+                    frozenset(s.home.items()))  # changes with events only
             if mood not in self._interest:
                 self._interest[mood] = {p: s.interest(p) for p in catalogue}
             interest = self._interest[mood]
@@ -551,6 +610,13 @@ class Life:
         if p.wear and any((month - b) / 12 >= 13 and (b in self.girls) == (p.wear == "womenswear")
                           for b in self.state(month).children):  # fmt: skip
             return False
+        state, strong = self.state(month), {t for t, w in p.tags.items() if w >= 0.5}
+        if p.for_elders and state.elder:
+            return False
+        if any(state.taste.get(k, 0) >= 0.5 for kin in KIN if strong & kin for k in kin):
+            return False
+        if any(strong & CHILD_KIN.get(like, set()) for born in state.children if month - born > 72 for like in state.likes[born]):
+            return False  # a child who fishes explains fishing line
         return all(self.state(month - ago).affinity(p) < ATYPICAL_BELOW for ago in (0, 6, 12, 24)) and all(
             r.state(month).affinity(p) < 0.2 for r in self.recipients
         )
@@ -569,6 +635,7 @@ class Recipient:
 
     def __init__(self, rng: random.Random) -> None:
         self.child = month_of("2015-01") + rng.randrange(130) if rng.random() < 0.4 else None
+        self.likes = {self.child: child_likes("friends", self.child, self.child % 2 == 1)} if self.child else {}
         wear = rng.choice(("womenswear", "menswear"))
         self.wears = {} if self.child else {wear: 1.0}
         self.taste = {} if self.child else {t: 0.8 for t in rng.sample(self.ADULT, 4)} | {wear: 0.4}
@@ -577,7 +644,7 @@ class Recipient:
 
     def state(self, month: int) -> State:
         children = [self.child] if self.child and self.child <= month + 2 else []
-        return State(month, self.taste, self.wears, children, {b for b in children if b % 2})
+        return State(month, self.taste, self.wears, children, {b for b in children if b % 2}, likes=self.likes)
 
     size = Life.size
 
@@ -720,6 +787,7 @@ class Customer:
         self.last: dict[Product, date] = {}
         self.brands: set[str] = set()  # kept at least once
         self.durables: dict[str, list[date]] = defaultdict(list)  # by subcategory
+        self.things: dict[int, date] = {}  # when each kind of `source.THINGS` was last bought and kept
         self._bases: dict[int, dict[Product, float]] = {}
         self._drifts: dict[str, list[float]] = {}
         self._seasons: dict[Any, dict[Calendar, float]] = {}
@@ -765,6 +833,8 @@ class Customer:
                 self.last[p] = day
                 if not x.returned:
                     self.brands.add(p.brand)
+                    if p.thing:
+                        self.things[p.thing[0]] = day
                 if not p.days:
                     self.durables[p.subcategory].append(day)
 
@@ -992,6 +1062,8 @@ class Customer:
         recent.update(x.product.subcategory for x in basket if not x.product.days)
         loyal = math.exp(LOYALTY * (traits["brand_loyal"] - 0.3))
         curious = math.exp(CURIOSITY * (traits["novelty"] - 0.5))
+        things = self.things | {x.product.thing[0]: day for x in basket if x.product.thing}
+        missing = self._unnoticed(day)
         fresh, pull_of_new = day - timedelta(days=120), 1 + traits["novelty"] + traits["status"]
         season, comfort = self._season(day), self.life.state(month_of(day)).comfort
         tempted = TEMPTED * day_of(day).sale * self.keen
@@ -1006,8 +1078,13 @@ class Customer:
                 want *= loyal
             if p.subcategory not in kinds:
                 want *= curious
+            if missing and p.tags.get(missing, 0) >= 0.5:
+                want *= NOTICED
+            owned = p.thing and p.thing[0] in things and (day - things[p.thing[0]]).days < p.thing[1]
             if p.older in last and (day - last[p.older]).days > 240:
-                want *= 3  # an upgrade
+                want *= 4 * traits["novelty"] ** 2 if owned else 3  # an upgrade
+            elif owned:
+                want *= OWNED
             elif not p.days:
                 want *= (0.35 if p.price > 60 else 0.7) ** recent[p.subcategory]
             if p.listed > fresh:
@@ -1016,6 +1093,15 @@ class Customer:
                 want *= 0.05 if p.newer in last else 0.4
             out[p] = want
         return out
+
+    def _unnoticed(self, day: date) -> str | None:
+        """The person's strongest interest, if a few orders have not shown it yet."""
+        if not 3 <= len(self.lines) < 15:
+            return None
+        taste = {t: w for t, w in self.life.state(month_of(day)).taste.items() if t not in ("womenswear", "menswear")}
+        top = max(taste, key=taste.get)
+        seen = any(x.product.tags.get(top, 0) >= 0.5 for _, x in self.lines)
+        return top if taste[top] >= 0.6 and not seen else None
 
     def wanted(self, rng: random.Random, day: date, basket: list[Line],
                only: Callable[[Product], bool] | None = None) -> Line | None:  # fmt: skip
@@ -1047,25 +1133,13 @@ class Customer:
         return len(self.hints(p, month, 30)) >= 2
 
     def hints(self, p: Product, month: int, within: int = 10**6) -> list[Line]:
-        """Lines that a request shows and that speak for this product: its subcategory, a strong interest tag of its own,
-        or things bought for a child who would by now be of the right age. The last `within` months count."""
-        def speaks(o: Order, x: Line) -> bool:
-            q, ago = x.product, month - month_of(o.at)
-            if ago > within:
-                return False
-            if q.subcategory == p.subcategory or any(w >= 0.5 and q.tags.get(t, 0) >= 0.5 for t, w in p.tags.items()):
-                return True
-            if not (q.child_age and p.child_age and isinstance(x.theme, tuple) and x.theme[0] == "child"):
-                return False
-            low, high = (age + ago / 12 for age in q.child_age)
-            return low <= p.child_age[1] + 0.5 and p.child_age[0] - 0.5 <= high
-
-        return [x for o, x in self.own if speaks(o, x)]
+        """Lines that a request shows and that speak for just this product, in the last `within` months."""
+        return [x for o, x in self.own if (ago := month - month_of(o.at)) <= within and speaks_for(x, ago, p)]
 
     def would_be_odd(self, p: Product, day: date) -> bool:
         """Judged by who the person is. All that the ledger can do is rule out what they once bought."""
         month, sizes = month_of(day), self.life.sizes
-        if p.generic or not p.on_sale(day) or p.price > 5 * self.life.state(month).comfort:
+        if p.broad or not p.on_sale(day) or p.price > 5 * self.life.state(month).comfort:
             return False
         if p.size_kind in sizes and sizes[p.size_kind] not in p.sizes:
             return False
@@ -1102,6 +1176,26 @@ class Customer:
         if size and rng.random() < 0.3:  # guessing someone else's size
             size, slip = slipped(rng, p, size) or (size, 0)
         return Line(p, "gift", size, own.affinity(p), slip)
+
+
+def speaks_for(x: Line, ago: int, p: Product) -> bool:
+    """Whether a line bought `ago` months back makes a purchase of this product look expected: more of its kind, a
+    strong interest it shares or, for a child's product, something for a child who would by now be of the right age,
+    and with the same pastime if it takes one. Another sport, faith or department does not count."""
+    q = x.product
+    if p.child_age and q.child_age and isinstance(x.theme, tuple) and x.theme[0] == "child" and p.topic == q.topic:
+        low, high = (age + ago / 12 for age in q.child_age)
+        if low <= p.child_age[1] + 0.5 and p.child_age[0] - 0.5 <= high:
+            return True
+    if (p.child_age and not p.tags) or p.sport != q.sport or p.faith != q.faith or (p.wear and q.wear and p.wear != q.wear):
+        return False
+    if q.subcategory == p.subcategory and p.wear in (None, q.wear):  # socks say nothing about a bra
+        return True
+    if p.for_pet and not q.animals <= p.animals:  # nor a brush for cats and dogs about dog food
+        return False
+    # What anyone may buy says little, and office shoes and safety boots are both for work.
+    least = 0.8 if q.broad else 0.5
+    return any(w >= 0.5 and q.tags.get(t, 0) >= least for t, w in p.tags.items() if t != "workwear")
 
 
 def _clock(rng: random.Random, day: date) -> datetime:
@@ -1255,24 +1349,28 @@ def season_of(c: Customer) -> str:
 def add_checkouts(customers: list[Customer], catalogue: list[Product], sold: Sold) -> None:
     """`CHECKOUTS` per person. The atypical one borrows the product, price and delivery of a fitting checkout
     of someone else with a similar tenure, so the order by itself gives nothing away."""
+    odd = {c: {p for p in catalogue if c.would_be_odd(p, c.as_of.date())} for c in customers}
+    used: Counter[Product] = Counter()
+    usable: dict[str, set[Product]] = {}
     for tenure in TENURES:
         group = [c for c in customers if c.tenure == tenure]
-        odd = {c: {p for p in catalogue if c.would_be_odd(p, c.as_of.date())} for c in group}
         # A product that hardly anyone would be odd to buy would mark a checkout as typical.
-        share = Counter(p for ps in odd.values() for p in ps)
+        share = Counter(p for c in group for p in odd[c])
         there = Counter(p for c in group for p in catalogue if p.on_sale(c.as_of.date()))
-        usable = {p for p, n in share.items() if n >= SHARED * there[p]}
-        used: Counter[Product] = Counter()
-        offers = [(c, o) for c in group for o in Picker(c, "checkouts", usable, sold, used).others(CHECKOUTS - 1)]
-        twins = [_match([c for c in group if season_of(c) == s], odd, [o for o in offers if season_of(o[0]) == s])
-                 for s in ("autumn", "sale", "december")]  # fmt: skip
-        for c, (owner, order) in ((c, offer) for found in twins for c, offer in found.items()):
+        usable[tenure] = {p for p, n in share.items() if n >= SHARED * there[p]}
+    offers: dict[tuple[str, str], list[Offer]] = defaultdict(list)
+    for c in sorted(customers, key=lambda c: opaque("T", c.life.id)):  # first come, first served
+        picker = Picker(c, "checkouts", usable[c.tenure], sold, used)
+        offers[c.tenure, season_of(c)] += [(c, o) for o in picker.others(CHECKOUTS - 1)]
+    for (tenure, season), found in offers.items():
+        group = [c for c in customers if (c.tenure, season_of(c)) == (tenure, season)]
+        for c, (owner, order) in _match(group, odd, found).items():
             sku = order.lines[0].product.sku
             owner.pairs[sku] = c.pairs[sku] = opaque("P", owner.life.id, sku)
             c.checkouts.append(_mirror(c, order))
-        for c in group:  # only where the matching ran short
-            while len(c.checkouts) < CHECKOUTS:
-                Picker(c, f"spare{len(c.checkouts)}", usable, sold, used).fitting()
+    for c in customers:  # only where the matching ran short
+        while len(c.checkouts) < CHECKOUTS:
+            Picker(c, f"spare{len(c.checkouts)}", usable[c.tenure], sold, used).fitting()
 
 
 class Picker:
@@ -1283,10 +1381,11 @@ class Picker:
         self.c, self.usable, self.used, self.rng = c, usable, used, stream(c.life.id, name)
         self.day, self.state = c.as_of.date(), c.life.state(c.month)
         self.age = {p: product_age(p, c.as_of, sold) for p in c.catalogue if p.on_sale(self.day)}
-        self.want = {p: w for p, w in c.demand(self.day, []).items() if self.state.affinity(p) >= TYPICAL_FROM}
+        demand = c.demand(self.day, []).items()
+        self.want = {p: w for p, w in demand if self.state.affinity(p) >= TYPICAL_FROM and used[p] < SAME_PRODUCT}
         if len(self.want) < CHECKOUTS:  # few interests, and most of what serves them already bought
             fits = c.life.fits(c.month, c.catalogue)
-            self.want = {p: p.popularity for p, (a, _) in fits.items() if a >= TYPICAL_FROM and p in self.age}
+            self.want = {p: p.popularity for p, (a, _) in fits.items() if a >= TYPICAL_FROM and p in self.age and used[p] < SAME_PRODUCT}
 
     def others(self, n: int) -> list[Order]:
         """n checkouts, of which those that could be someone else's atypical one are returned."""
@@ -1300,8 +1399,11 @@ class Picker:
                 self._place(line)
         if len(c.checkouts) < n and rng.random() < SLIP_SHARE:
             self._size_slip()
+        recent = {p: w for p, w in self.want.items() if self.age[p] != "established"
+                  and (c.tenure != "new" or c.hints(p, c.month))}  # fmt: skip
         while len(c.checkouts) < n:
-            fitting.append(self.fitting())
+            new = fitting and recent and rng.random() < NEW_TO_SHOP
+            fitting.append(self._fit(recent, shared=False) if new else self.fitting())
         return fitting
 
     def fitting(self) -> Order:
@@ -1314,10 +1416,10 @@ class Picker:
             return self._fit(self.want, lambda p: p.subcategory not in known)
         return self._fit(self.want)
 
-    def _fit(self, want: dict[Product, float], *wishes: Callable[[Product], Any]) -> Order:
+    def _fit(self, want: dict[Product, float], *wishes: Callable[[Product], Any], shared: bool = True) -> Order:
         had = {o.lines[0].product for o in self.c.checkouts}
         want = {p: w for p, w in want.items() if p not in had} or {p: w for p, w in self.want.items() if p not in had}
-        free = {p for p in want if p in self.usable and self.used[p] < SAME_PRODUCT}
+        free = {p for p in want if p in self.usable or not shared}
         p = choose(self.rng, want,
                    free.__contains__, self._aged(free), *wishes, lambda p: not self.used[p])  # fmt: skip
         if not p:

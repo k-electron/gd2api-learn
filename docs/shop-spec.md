@@ -138,9 +138,10 @@ adding up the background sales and our own customers' orders:
 
 Successors, withdrawals and launches after `as_of` are neither shown nor counted.
 
-**Checkouts by product age** at `as_of`: at least 20% `launch` (under 60 days old, or under 30 units sold in full
-months before), about 25-30% `young` (up to a year), the rest `established`, spread over all kinds. At least 60
-are of a product with a predecessor.
+**Checkouts by product age** at `as_of`: about 9% `launch` (under 60 days old, or under 30 units sold in full
+months before), 8% `young` (up to a year), the rest `established`, spread over all kinds. At least 60
+are of a product with a predecessor. The first aim was 20% and 25-30%. It gave way to the cap of 6 checkouts per
+product: half of the recent products are broadly usable, so nobody could be out of character with them.
 
 The simple methods use the same record; see *Yardsticks*.
 
@@ -184,7 +185,7 @@ The 300 customers should resemble US adults in outline.
 survey behind them). For scale: retailers expected 19.3% of 2025 online sales to be returned (NRF),
 by value; we use about 15% of order lines.
 
-Each person has 3 checkouts, 900 in all: one atypical where a match exists, two others.
+Each person has 3 checkouts, 900 in all: one atypical where a match exists (it does for 289 people), two others.
 About 4,500 requests in all, under the 8,000 daily cap.
 
 ## Pace over the years
@@ -219,7 +220,7 @@ sizes are our judgement, not from data. Sale events fall on the real dates of ea
 |---|---|---|
 | Black Friday to Cyber Monday | Monday of Thanksgiving week to the Monday after | the year's peak. Demand against an ordinary day: electronics about 7x, toys 4-5x, home and beauty 4x, clothing 3x, groceries and pet food almost flat |
 | December | until the 20th | gifts, toys, fragrance, festive goods; falls off sharply after |
-| January | | fewest orders, most returns per order: presents are looked at on Christmas Day and come back after it. Fitness, vitamins and storage up |
+| January | | few orders. Presents are looked at on Christmas Day and come back after it: most by New Year, the rest until mid-January. Fitness, vitamins and storage up |
 | July sale | the week from the Monday on or after the 12th | about a third to a half of Black Friday |
 | Back to school | August to early September | school, children's clothes, stationery, computers |
 | Spring and summer | | garden, grills, outdoor sports, summer clothes; coats and warm bedding in autumn |
@@ -283,21 +284,38 @@ lines are returned overall. The same source always gives the same files.
 too. The listing term is our judgement: without it, return rates within a subcategory were implausibly alike; no
 real data backs its size.
 
+**What suits whom.** Affinity (0-1) compares a product's tags with the person's interests; `typical` needs 0.4,
+`atypical` less than 0.1. Beyond the tags (rules in `source.py`):
+
+- **Broadly usable goods** (`broad`: groceries, headphones, printers, pillows, mugs, plain clothes; just under half the
+  catalogue) are never atypical, whatever they cost. Specialist items of the same kinds are not broad.
+- **Children** need some things because of their age (nappies, clothes, school supplies). Others depend on an interest:
+  every child has 4 of about 20, drawn once and kept for good, so earlier orders show them. A child's interest also
+  explains grown-up goods of that sort.
+- **Sports are told apart**: tennis says nothing about soccer cleats.
+- **Close interests count as one** when judging what is odd: a quilter's sketchbook, a baker's saucepan.
+- **Size and age**: each dog has a size, from the story where a breed is named; pets are young, grown or old, and beds
+  have a size. Goods for another size or age are rarely bought, and never called atypical for someone who has the pet.
+- **Durable things last** (phones 2.5 years, sofas 8): no second one before that, unless the first was returned, it is a
+  gift, or a new version tempts someone who likes novelty.
+- **The strongest interest** gets extra weight while a ledger of 3-14 lines shows nothing of it.
+
 **Checkouts**, 3 per person, all at `as_of`:
 
 | kind | atypical? | about | meaning |
 |---|---|---|---|
-| `typical` | no | 43% | fits the person now |
-| `progression` | no | 9% | first purchase of a kind, but it follows from their story, and the listed orders hold at least two hints from the last 30 months |
+| `typical` | no | 47% | fits the person now |
+| `progression` | no | 6% | first purchase of a kind, but it follows from their story, and the listed orders hold at least two hints from the last 30 months |
 | `gift` | no* | 10% | unlike the person, bought for someone else. Gift option set about 60% of the time, and never on anything else |
-| `size_slip` | no | 5% | a usual sort of item, in a size unlike the one that the listed orders show they keep |
-| `atypical` | **yes** | 33% | does not fit the person or anyone they buy for |
+| `size_slip` | no | 4% | a usual sort of item, one size (rarely two) off the one that the listed orders show they keep |
+| `atypical` | **yes** | 32% | does not fit the person or anyone they buy for |
 
 \* Labelled separately and left out of the atypical score, because "out of character" is arguable.
 New customers get fewer kinds, as their ledger allows. Every `atypical` checkout copies product, price, quantity
 and delivery from a `typical` or `progression` checkout of another person of the same tenure (`pair_id`), so the
-order alone cannot separate the two. Only the size may differ. What is atypical is decided by the
-persona; the ledger can only rule out a product family already bought.
+order alone cannot separate the two. Only the size and the time may differ. What is atypical is decided by the
+persona; the ledger can only rule out a product family already bought. No product is used in more than 6 checkouts.
+Outside the pairs, a broadly usable product does hint that an order is not atypical.
 
 `hidden/truth.jsonl`, one line per checkout:
 
@@ -305,8 +323,10 @@ persona; the ledger can only rule out a product family already bought.
 - `p_return, returned, cause`: the true chance, one random draw with it, and the main cause.
 - `weight`: makes the case mix match how often each kind happens in the simulated orders; use it for calibration.
 - `product_age` (`launch|young|established`), `has_predecessor`.
-- `hinted`: the listed orders hold something that speaks for this product: its subcategory, a strong interest it
-  shares, or things for a child who is now the right age. Without that, even a fitting order looks odd to the store.
+- `hinted`: the listed orders hold something that speaks for just this product: its subcategory (in the same
+  department), a strong interest it shares, or something with the same topic for a child who is now the right age.
+  Another sport, faith or animal does not count, and broadly usable goods count for less. Without a hint, even a
+  fitting order looks odd to the store. About 5% of the atypical sides of headline pairs have one all the same: a past whim.
 - `breaks_type`: this person was written to defy the obvious stereotype.
 - `facts{}` at `as_of`: `gender, age_band (18-29|30-44|45-59|60+), child_under_5, child_5_to_12, teen, has_dog,
   has_cat, recent_event` (latest timeline event within 12 months, or `none`), `affluence, bargain_hunter`.

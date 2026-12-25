@@ -198,8 +198,11 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
 - **Chance decides, not a rule.** Two orders with the same 20% chance can end differently, and even a whim may be
   kept. We store both the chance and the outcome.
 - **The strengths are our assumptions**, in one table (`RETURN_ODDS`), not measured from real shops.
+- **Things last, and fit.** Nobody replaces a good sofa after a year. Children keep their own interests, a big dog gets
+  big-dog goods, and a size slip is mostly one size.
 - **Test orders come last.** Each person gets three. Where possible one is out of character, and it is the *same
-  product* that fits someone else, so the product alone cannot give it away.
+  product* that fits someone else, so the product alone cannot give it away. Things anyone might buy, such as
+  headphones or mugs, are never called out of character. No product is used more than six times.
 - Checked by [`test_shop_simulate.py`](../tests/test_shop_simulate.py).
 
 ## 9. What each test condition sees, and how it is scored
