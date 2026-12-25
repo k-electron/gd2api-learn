@@ -20,6 +20,7 @@ import json
 import random
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Iterable
 
 OUT = Path(__file__).resolve().parents[2] / "data/shop/source/catalogue.jsonl"
 
@@ -691,9 +692,16 @@ def _tags(text: str) -> dict[str, float]:
     return {name: float(weight) for name, weight in (t.split() for t in text.split(","))}
 
 
-def build() -> list[dict]:
-    records, used_numbers = [], set()
-    for line in TABLE.strip().splitlines():
+def _listing_day(rng: random.Random, extra: dict) -> date:
+    if not {"a", "c"} & extra.keys() and rng.random() < 1 / 9:
+        return date(2021, 1, 1) + timedelta(days=rng.randrange(1700))
+    return date(2016, 6, 1) + timedelta(days=rng.randrange(1660))
+
+
+def build(table: str = TABLE, brands: dict = BRANDS, taken: Iterable[int] = (), listing_day=_listing_day) -> list[dict]:
+    """`taken`: SKU numbers already used in other catalogue files."""
+    records, used_numbers = [], set(taken)
+    for line in table.strip().splitlines():
         if not line:
             continue
         if line.startswith("## "):
@@ -713,13 +721,11 @@ def build() -> list[dict]:
         used_numbers.add(number)
         if "l" in extra:
             listed = date.fromisoformat(extra["l"] + "-01") + timedelta(days=rng.randrange(28))
-        elif not {"a", "c"} & extra.keys() and rng.random() < 1 / 9:
-            listed = date(2021, 1, 1) + timedelta(days=rng.randrange(1700))
         else:
-            listed = date(2016, 6, 1) + timedelta(days=rng.randrange(1660))
+            listed = listing_day(rng, extra)
         records.append({
             "store": {
-                "sku": f"{dept}-{subc}-{BRANDS[brand]}-{number:04d}",
+                "sku": f"{dept}-{subc}-{brands[brand]}-{number:04d}",
                 "title": title, "brand": brand, "category": category, "subcategory": subcategory,
                 "price": float(price), "listed_on": listed.isoformat(), "attributes": _attributes(attrs),
             },
