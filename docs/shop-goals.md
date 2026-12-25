@@ -63,6 +63,18 @@ calibrated, and history "helps" a model that ranks worse than chance without it.
 with more information for questions 3 and 4, and in each group for question 7. For question 6 it means
 more than 50% of pairs. Marks met without it give undecided.
 
+### Question 7: a mark that can be met (2026-12-25, before the full run)
+
+"Less certain" was to mean that likelihoods vary less where there is little data. In the final data the true
+odds themselves vary slightly more for new customers than for established ones (16.6 against 15.3 points), so
+even a perfect model would have failed. The mark is now: **the marks of question 1, applied to new customers
+and to new products separately.** Both must hold up; either one falling short is enough to fall short. That
+still catches "confident and wrong", because overconfidence widens the calibration gap. How much the
+likelihoods vary is still reported, without deciding anything.
+
+This makes the question easier to pass than as first written. It was changed because of the simulator's
+true odds, before any result from the full run.
+
 ## Where the results go
 
 `report.md` and `report.json` in the run folder, a summary in `docs/`, and charts on the private page

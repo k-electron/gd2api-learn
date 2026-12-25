@@ -8,6 +8,7 @@ the same kind of AI, so shared blind spots are possible. Label errors are estima
 | 1 | 150 people, 750 checkouts | fit to run; we chose to improve it | none found | atypical about 10%; typical about 19%, 49% for new customers |
 | 2 | 300 people, 900 checkouts (`5954e01`) | **fix first** | none found | about 15-20% of pairs |
 | 2, second pass | rebuilt with seasons (`8f45e15`) | fit to run | none found | 3% of pairs clearly wrong, 16% with debatable |
+| 3, final build | more new products (`49a4cd6`) | **fit to run** | none found | 0 of 50 pairs clearly wrong (0-7%), 12% with debatable |
 
 ## Review 1: what changed
 
@@ -37,3 +38,23 @@ category" rule already gets about 85%, so there is little room between a simple 
   before the run; see [the goals](shop-goals.md).
 - **Small errors in the calendar:** snow shovels sold in spring, sunscreen in December.
 - **Too few new products** among the test orders (17%). More are being added; the checks they affect are repeated.
+
+## Review 3: the build for the live run (`49a4cd6`)
+
+- **Mechanical checks:** the rebuild is identical, every recomputed figure matches, and nothing leaks.
+- **Labels:** 50 fresh pairs, 30 of them on new products. None clearly wrong, about 6 debatable.
+- **Price levels** differ within a demographic group as much as in earlier builds, although one test limit had been
+  loosened. One group is narrow: 18-29 with a partner, 10 people.
+- **Scoring:** the marks of questions 6 and 7 needed repair; see [the goals](shop-goals.md).
+
+### What this data can decide
+
+Estimated by simulation, before the full run:
+
+| Question | Can it be decided? |
+|---|---|
+| 1, 2 | yes, unless the result lies close to the mark |
+| 3, 4 | yes, if the gain in rank correlation is above about 0.03 |
+| 5 | only for a near-perfect model: one that gets 97% of pairs right clearly beats the rule 77% of the time, 95% right only 47% |
+| 6 | yes for a model about 94% right; at 85% it is undecided about half the time |
+| 7 | reviewed under its old mark, which nobody could meet; the mark has been replaced since |
