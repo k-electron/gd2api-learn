@@ -63,6 +63,7 @@ Add `--condition full` (repeatable) to pick what the model gets to see.
 
 - [`docs/architecture.md`](docs/architecture.md): how the parts fit together, in diagrams
 - [`docs/shop-spec.md`](docs/shop-spec.md) and [`docs/shop-goals.md`](docs/shop-goals.md): the simulated shop, and its pass marks
+- [`docs/shop-reviews.md`](docs/shop-reviews.md): what independent reviews of the shop data found
 - [`docs/api-facts.md`](docs/api-facts.md): the API on one page, with sources
 - `gd2/suites/` → `data/`: synthetic datasets, labels true by construction
 - [`docs/findings.md`](docs/findings.md): what we measured, on one page
