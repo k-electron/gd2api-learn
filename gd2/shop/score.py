@@ -40,6 +40,7 @@ from functools import cache, lru_cache, wraps
 from itertools import accumulate, groupby, islice
 from operator import add, itemgetter, mul
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any, Callable, Hashable, Iterable, NamedTuple, Sequence
 
 from gd2 import metrics as m
@@ -99,14 +100,25 @@ class Case:
     summary: str = ""
     category: str = ""
     items_past_year: int = 0
+    product: str | None = None  # None: like no other
     values: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(dict))
+
+    @property
+    def keys(self) -> tuple[Hashable, Hashable]:
+        return ("customer", self.customer), ("product", self.product or self.id)
 
 
 # --- statistics -------------------------------------------------------------------------------
 #
-# Intervals need every statistic a thousand times, on resampled customers. So a Stat does its slow work
+# Intervals need every statistic a thousand times, on resampled data. So a Stat does its slow work
 # (sorting, reading fields) once per set of cases, and then only needs to know how many times each
-# case was drawn. The draws are those of metrics.cluster_bootstrap, and so are the results.
+# case was drawn. The draws are those of metrics.cluster_bootstrap.
+#
+# Two orders are alike when they share a customer or a product, so neither may be ignored. Drawing both at
+# random and multiplying the counts would do that, but gives intervals that are far too wide when most
+# products occur once or twice. Instead, whole customers are resampled, and the interval is widened by how
+# much the shared products add to the variance (two-way clustering, Cameron, Gelbach & Miller 2011). That
+# variance comes from the influence of each row: about how much the statistic loses when the row is left out.
 
 Counts = Sequence[int]
 Evaluator = Callable[[Counts], float | None]
@@ -140,13 +152,20 @@ def _ranker(xs: Sequence[float]) -> Callable[[Counts], Sequence[int]]:
 
 
 def auroc_of(ps: Sequence[float], hits: Sequence[bool]) -> Evaluator:
-    ranks, yes = _ranker(ps), [int(h) for h in hits]
+    ranks, yes, no = _ranker(ps), [int(h) for h in hits], [int(not h) for h in hits]
 
     def value(ns: Counts) -> float | None:
         positives = list(map(mul, ns, yes))
         k = sum(positives)
         pairs = k * (sum(ns) - k)
         return (_dot(positives, ranks(ns)) - k * k) / (2 * pairs) if pairs else None  # ties count half
+
+    def influence() -> list[float]:
+        whole, k = value([1] * len(yes)) or 0, sum(yes)
+        above, under = ranks(no), ranks(yes)  # twice how many of the other class each row beats; ties count half
+        return [(above[i] / (2 * (len(yes) - k)) - whole) / k if hit else (1 - under[i] / (2 * k) - whole) / (len(yes) - k)
+                for i, hit in enumerate(yes)] if 0 < k < len(yes) else [0.0] * len(yes)
+    value.influence = influence
     return value
 
 
@@ -162,7 +181,22 @@ def _correlation(xs: Sequence[float], ys: Sequence[float], ns: Counts) -> float 
 def spearman_of(xs: Sequence[float], ys: Sequence[float]) -> Evaluator:
     """Pearson correlation of ranks; equal values share their average rank."""
     rank_x, rank_y = _ranker(xs), _ranker(ys)
-    return lambda ns: _correlation(rank_x(ns), rank_y(ns), ns)
+
+    def value(ns: Counts) -> float | None:
+        return _correlation(rank_x(ns), rank_y(ns), ns)
+
+    def influence() -> list[float]:
+        """Derivative by each row's weight. A row counts itself, and also moves the ranks of all rows above it."""
+        ones = [1] * len(xs)
+        if (whole := value(ones)) is None:
+            return [0.0] * len(xs)
+        x, y = ([r / 2 - len(xs) / 2 for r in rank(ones)] for rank in (rank_x, rank_y))  # centred
+        xx, yy = _dot(x, x), _dot(y, y)
+        moved = [[-r / 2 for r in rank(z)] for rank, z in ((rank_x, x), (rank_x, y), (rank_y, x), (rank_y, y))]
+        return [(a * b + xy + yx) / math.sqrt(xx * yy) - whole / 2 * ((a * a + 2 * sx) / xx + (b * b + 2 * sy) / yy)
+                for a, b, sx, xy, yx, sy in zip(x, y, *moved)]
+    value.influence = influence
+    return value
 
 
 def mean_of(xs: Sequence[float], weights: Sequence[float] | None = None) -> Evaluator:
@@ -172,6 +206,11 @@ def mean_of(xs: Sequence[float], weights: Sequence[float] | None = None) -> Eval
     def value(ns: Counts) -> float | None:
         total = _dot(weights, ns)
         return _dot(products, ns) / total if total else None
+
+    def influence() -> list[float]:
+        total, whole = sum(weights), value([1] * len(xs))
+        return [w * (x - whole) / total for x, w in zip(xs, weights)] if total else [0.0] * len(xs)
+    value.influence = influence
     return value
 
 
@@ -237,14 +276,61 @@ def _resample(value: Evaluator, clusters: Sequence[Hashable], n_boot: int) -> li
     return list(map(value, _counts(tuple(number[c] for c in clusters), n_boot)))
 
 
-def _middle(values: Iterable[float | None]) -> m.Interval | None:
-    known = sorted(v for v in values if v is not None)
-    return (m.quantile(known, 0.025), m.quantile(known, 0.975)) if known else None
+def _influence(value: Evaluator, n: int) -> list[float]:
+    """How much each row adds to the statistic, to first order."""
+    if exact := getattr(value, "influence", None):
+        return exact()
+    whole, out = value([1] * n), []
+    for i in range(n):
+        ns = [1] * n
+        ns[i] = 0
+        without = value(ns)
+        out.append(0.0 if whole is None or without is None else whole - without)
+    return out
 
 
-def interval(value: Evaluator, clusters: Sequence[Hashable]) -> m.Interval | None:
-    """Same result as metrics.cluster_bootstrap, faster."""
-    return _middle(_resample(value, clusters, N_BOOT))
+Keys = tuple[Hashable, ...]  # what a row can share with others: (customer, product), or for a pair (customer, customer, product)
+
+
+@lru_cache(maxsize=64)
+def _linked(keys: tuple[Keys, ...]) -> list[list[int]]:
+    """For each row, the rows that share at least one key with it, itself included."""
+    members = defaultdict(list)
+    for i, row in enumerate(keys):
+        for key in set(row):
+            members[key].append(i)
+    return [sorted({j for key in row for j in members[key]}) for row in keys]
+
+
+def _stretch(keys: tuple[Keys, ...], influence: Sequence[float]) -> tuple[int, float]:
+    """(which key to resample by, how much wider the interval must be than that alone gives)."""
+    both = sum(h * sum(influence[j] for j in js) for h, js in zip(influence, _linked(keys)))
+    alone = []
+    for column in zip(*keys):
+        totals: dict[Hashable, float] = defaultdict(float)
+        for key, h in zip(column, influence):
+            totals[key] += h
+        alone.append(sum(t * t for t in totals.values()) if len(totals) >= m.MIN_BOOTSTRAP_CLUSTERS else 0.0)
+    by = 0
+    if both > 2 * alone[0]:  # products matter more than customers, so start from them
+        by = max(range(len(alone)), key=alone.__getitem__)
+    return by, math.sqrt(max(1.0, both / alone[by])) if alone[by] > 0 else 1.0
+
+
+def _middle(values: Iterable[float | None], stretch: float = 1.0) -> m.Interval | None:
+    """The middle 95% of the replicates. To widen, further percentiles are read, which keeps a share within 0 and 1."""
+    known, tail = sorted(v for v in values if v is not None), 0.025
+    if stretch > 1:
+        tail = NormalDist().cdf(NormalDist().inv_cdf(tail) * stretch)
+    return (m.quantile(known, tail), m.quantile(known, 1 - tail)) if known else None
+
+
+def interval(value: Evaluator, keys: Sequence[Keys]) -> m.Interval | None:
+    """95% interval that allows for rows sharing any key. With one key per row, the same as metrics.cluster_bootstrap."""
+    if len({row[0] for row in keys}) < m.MIN_BOOTSTRAP_CLUSTERS:
+        return None
+    by, stretch = _stretch(tuple(keys), _influence(value, len(keys))) if len(keys[0]) > 1 else (0, 1.0)
+    return _middle(_resample(value, [row[by] for row in keys], N_BOOT), stretch)
 
 
 @dataclass(frozen=True)
@@ -264,7 +350,15 @@ class Stat:
             if not kept:
                 return lambda ns: None
             value, part = self.prepare([cases[i] for i in kept]), _pick(kept)
-            return lambda ns: value(part(ns))
+            shared = lambda ns: value(part(ns))  # noqa: E731
+
+            def influence() -> list[float]:
+                out = [0.0] * len(cases)
+                for i, h in zip(kept, _influence(value, len(kept))):
+                    out[i] = h
+                return out
+            shared.influence = influence
+            return shared
         return Stat(prepare)
 
 
@@ -379,13 +473,26 @@ def caught(source: str, share: float) -> Stat:
 
 
 @lru_cache(maxsize=2048)
-def _replicates(stat: Stat, cases: tuple[Case, ...], n_boot: int) -> list[float | None]:
+def _influences(stat: Stat, cases: tuple[Case, ...]) -> list[float]:
+    """Of a stat made of two others, from theirs."""
+    if not stat.parts:
+        return _influence(stat.prepare(cases), len(cases))
+    a, b, how = stat.parts
+    x, y = a(cases), b(cases)
+    whole = _both(how, x, y)
+    if whole is None:
+        return [0.0] * len(cases)
+    return [whole - (how(x - hx, y - hy) or 0.0) for hx, hy in zip(_influences(a, cases), _influences(b, cases))]
+
+
+@lru_cache(maxsize=2048)
+def _replicates(stat: Stat, cases: tuple[Case, ...], n_boot: int, by: int = 0) -> list[float | None]:
     """The stat on every resample. All stats see the same resamples of the same cases, so a difference
     is taken resample by resample from its two halves, which are computed once and shared."""
     if stat.parts:
         a, b, how = stat.parts
-        return [_both(how, x, y) for x, y in zip(_replicates(a, cases, n_boot), _replicates(b, cases, n_boot))]
-    return _resample(stat.prepare(cases), [c.customer for c in cases], n_boot)
+        return [_both(how, x, y) for x, y in zip(_replicates(a, cases, n_boot, by), _replicates(b, cases, n_boot, by))]
+    return _resample(stat.prepare(cases), [c.keys[by] for c in cases], n_boot)
 
 
 class Estimate(NamedTuple):
@@ -394,8 +501,12 @@ class Estimate(NamedTuple):
 
 
 def interval_on(cases: Sequence[Case], stat: Stat) -> m.Interval | None:
-    """95% interval, resampling customers, because one customer's checkouts are alike."""
-    return _middle(_replicates(stat, tuple(cases), N_BOOT))
+    """95% interval. Checkouts of one customer are alike, and so are those of one product."""
+    cases = tuple(cases)
+    if len({c.customer for c in cases}) < m.MIN_BOOTSTRAP_CLUSTERS:
+        return None
+    by, stretch = _stretch(tuple(c.keys for c in cases), _influences(stat, cases))
+    return _middle(_replicates(stat, cases, N_BOOT, by), stretch)
 
 
 def estimate(cases: Sequence[Case], stat: Stat) -> Estimate:
@@ -417,10 +528,8 @@ def pairs_of(cases: Sequence[Case], hinted: bool | None = None) -> list[Pair]:
 
 
 def pair_interval(value: Evaluator, pairs: Sequence[Pair]) -> m.Interval | None:
-    """A customer can be in several pairs on either side, so each side is resampled in turn and the
-    wider interval is kept."""
-    cis = [interval(value, [pair[side].customer for pair in pairs]) for side in (0, 1)]
-    return None if None in cis else max(cis, key=lambda ci: ci[1] - ci[0])
+    """Pairs are alike when they share a customer, on either side, or a product."""
+    return interval(value, [(a.keys[0], b.keys[0], a.keys[1] if a.product else ("pair", a.pair)) for a, b in pairs])
 
 
 def pair_wins(pairs: Sequence[Pair], source: str) -> list[float]:
@@ -1119,7 +1228,7 @@ class Report:
         out += [
             "- **Brier** is the average squared miss against the outcome; lower is better.",
             "- Brier, skill and the gap are weighted to the store's mix of orders. AUROC and rank correlation count every test order equally.",
-            "- Intervals resample customers, not orders, because one customer's orders are alike.",
+            "- Orders by one customer are alike, and so are orders of one product. The intervals allow for both.",
             "- The store-wide and category rates come from these customers' own past orders. *Steadied* means that a product with few "
             "sales starts from the rate of the version it replaces, or else of its subcategory.",
             "- The true odds use hidden facts and are out of reach for everyone else.", ""]
@@ -1167,14 +1276,14 @@ class Report:
             area = Estimate(None)
             if nouls:
                 value = auroc_of(*zip(*nouls))
-                area = Estimate(value([1] * len(nouls)), interval(value, range(len(nouls))))
+                area = Estimate(value([1] * len(nouls)), interval(value, [(i,) for i in range(len(nouls))]))
             tenures = {}
             for t in TENURES:
                 part = [(h, g) for (r, _), h, g in zip(pairs, hits, guess) if self.tenure.get(r.meta["customer_id"]) == t]
                 tenures[t] = {"right": m.mean([h for h, _ in part]), "commonest": m.mean([g for _, g in part]), "n": len(part)}
             out.append({"fact": fact, "n": len(pairs), "right": Estimate(m.mean(hits), m.wilson(sum(hits), len(hits))),
                         "commonest": k / len(pairs), "commonest_answer": {"true": "yes", "false": "no"}.get(common, common),
-                        "difference": Estimate(m.mean(leads), interval(mean_of(leads), range(len(leads)))), "balanced_accuracy": balanced,
+                        "difference": Estimate(m.mean(leads), interval(mean_of(leads), [(i,) for i in range(len(leads))])), "balanced_accuracy": balanced,
                         "any_fixed_answer": 1 / n_classes if balanced is not None else None, "auroc": area, "by_tenure": tenures,
                         "by_type": self.facts_by_type()[fact]})
         return out
@@ -1192,7 +1301,7 @@ class Report:
                 part = [h for h, d in zip(hits, defies) if d is want]
                 out[fact][what] = {"n": len(part), "rate": m.mean(part), "ci": m.wilson(sum(part), len(part))}
             enough = min(out[fact][g]["n"] for g in ("breaks", "fits")) >= MIN_GROUP
-            out[fact]["difference"] = Estimate(value([1] * len(hits)), interval(value, range(len(hits)))) if enough else None
+            out[fact]["difference"] = Estimate(value([1] * len(hits)), interval(value, [(i,) for i in range(len(hits))])) if enough else None
         return out
 
     def persona(self) -> list[str]:
@@ -1579,7 +1688,7 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
         case = cases[cid] = Case(cid, who, t["kind"], t["atypical"] is True, t["p_return"], bool(t["returned"]),
                                  t["weight"], t["tenure"], t["pair_id"], predictions[cid]["never_bought"] > 0, t["hinted"],
                                  t["product_age"], t["has_predecessor"], t["breaks_type"],
-                                 *(predictions[cid][k] for k in ("summary", "category", "items_past_year")))
+                                 *(predictions[cid][k] for k in ("summary", "category", "items_past_year", "product")))
         case.values["returned"] = {k: predictions[cid][k] for k in baselines.RETURN_BASELINES} | {CEILING: case.odds}
         case.values["atypical"] = {k: predictions[cid][k] for k in baselines.ATYPICAL_BASELINES}
         facts[who], tenure[who] = t["facts"], t["tenure"]

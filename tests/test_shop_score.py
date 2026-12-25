@@ -2,6 +2,7 @@ import json
 import math
 import random
 import re
+from collections import Counter
 from datetime import datetime, timedelta
 
 import pytest
@@ -195,6 +196,56 @@ def test_fast_intervals_equal_the_plain_bootstrap(monkeypatch):
         assert ci == pytest.approx(m.cluster_bootstrap(cs, [c.customer for c in cs], plain, 200))
 
 
+def test_influence_is_the_derivative_by_each_weight():
+    rng = random.Random(2)
+    xs = [round(rng.random(), 1) for _ in range(60)]  # with ties
+    ys = [x + round(rng.random(), 1) for x in xs]
+    for value in (score.auroc_of(xs, [y > 1 for y in ys]), score.spearman_of(xs, ys), score.mean_of(xs, ys)):
+        ones, step = [1.0] * 60, 1e-6
+        slopes = [(value(ones[:i] + [1 + step] + ones[i + 1:]) - value(ones)) / step for i in range(60)]
+        assert value.influence() == pytest.approx(slopes, abs=1e-7)
+        without = score._influence(lambda ns: value(ns), 60)  # the general way: leave rows out one by one
+        assert m.pearson(without, slopes) > 0.99
+
+
+def test_stretch_by_hand(monkeypatch):
+    monkeypatch.setattr(m, "MIN_BOOTSTRAP_CLUSTERS", 1)
+    keys = (("a", "x"), ("a", "y"), ("b", "x"), ("c", "z"))
+    assert score._linked(keys) == [[0, 1, 2], [0, 1], [0, 2], [3]]
+    # Customers alone: (1 + 1)^2 + 1 + 1 = 6. Sharing x links rows 0 and 2 as well: 6 + 2 * 1 * 1 = 8.
+    assert score._stretch(keys, [1, 1, 1, 1]) == (0, pytest.approx(math.sqrt(8 / 6)))
+    assert score._stretch(keys, [1, 1, -1, 1]) == (0, 1)  # never narrower
+    same = tuple((i, "x") for i in range(4))
+    assert score._stretch(same, [1, 1, 1, 1]) == (1, 1)  # customers say 4, the product says 16: start from products
+
+
+def test_intervals_allow_for_shared_products():
+    """Known truth 0; everything depends on the product, and each customer has three orders."""
+    held = Counter()
+    for seed in range(100):
+        rng = random.Random(seed)
+        effect = [rng.gauss(0, 1) for _ in range(60)]
+        rows = [((f"c{i % 60}", f"p{(p := rng.randrange(60))}"), effect[p] + rng.gauss(0, 0.5)) for i in range(180)]
+        value = score.mean_of([x for _, x in rows])
+        for way, keys in (("both", [k for k, _ in rows]), ("customers", [k[:1] for k, _ in rows])):
+            low, high = score.interval(value, keys)
+            held[way] += low <= 0 <= high
+    assert held["both"] >= 88 and held["customers"] <= 80
+
+
+def test_pairs_share_customers_on_either_side_and_products():
+    a, b, c = (case(i, "atypical" if i == 0 else "typical", customer=f"c{i}") for i in range(3))
+    a.product = b.product = c.product = "p"
+    seen = []
+    value = score.mean_of([1.0, 0.0])
+    original, score.interval = score.interval, lambda v, keys: seen.extend(keys)
+    try:
+        score.pair_interval(value, [(a, b), (c, a)])
+    finally:
+        score.interval = original
+    assert seen[0][0] == seen[1][1] == ("customer", "c0") and seen[0][2] == seen[1][2] == ("product", "p")
+
+
 def test_weighted_scores():
     cs = [case(1, p=0.2, odds=0.4, returned=False, weight=3), case(2, p=0.6, odds=0.5, returned=True, weight=1)]
     assert score.brier("m")(cs) == pytest.approx((3 * 0.04 + 0.16) / 4)
@@ -339,6 +390,7 @@ def test_logistic_recovers_a_rule():
 def test_baselines_on_the_small_world(world):
     cases, facts, tenure = load_cases(world)
     cs = list(cases.values())
+    assert {c.product for c in cs} <= {product(c, i)["sku"] for c in CATEGORIES for i in range(6)}  # without the size
     assert len(facts) == CUSTOMERS and len(cs) == 5 * CUSTOMERS and tenure["c000"] == "new"
     assert score.auc("store_rate")(cs) == 0.5
     assert score.rank("logistic_full")(cs) > score.rank("category_rate")(cs)

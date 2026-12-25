@@ -259,7 +259,7 @@ def _summary(c: Line, mine: Sequence[Line], counted: tuple[int, int]) -> str:
 
 def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
     """{checkout_id: {baseline: probability of return, or 0-1 rating of how unusual the order is}},
-    plus `summary`, `category` and `items_past_year`, which describe the order and the customer.
+    plus `summary`, `category`, `product` and `items_past_year`, which describe the order and the customer.
 
     Store-wide rates, category rates and the regression are fixed at the earliest checkout, so they
     cannot include anything later. Customer and product figures run up to each checkout.
@@ -306,6 +306,7 @@ def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
             "never_bought": (first_kind + first_category) / 2,
             "unusual_share": sum(_unusual_share(c, mine, sold[k], k) for k in sold) / 2,
             "category": c.category,
+            "product": sku,
             "summary": _summary(c, mine, (back, units)),
             "items_past_year": sum(y.at > c.at - timedelta(days=365) for y in mine),
         }

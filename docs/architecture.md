@@ -238,7 +238,8 @@ Then three numbers meet for each order:
 - **Said against true chance:** is the likelihood honest, on average and in the right order?
 - **Said against what happened:** do orders that came back get higher likelihoods than orders that were kept?
 - **One order proves nothing.** "30%" is neither right nor wrong for a single order, so everything is compared in
-  groups, with uncertainty worked out by redrawing whole customers.
+  groups, with uncertainty worked out by redrawing whole customers and
+  allowing for products that occur more than once.
 - **Is it out of character?** The main test takes one product ordered by two customers, one it fits and one it does not,
   and asks who is rated more out of character. It is compared with a simple rule: how rarely does this customer buy such things?
 - **Who gets worse answers?** Scores are split by new and long-standing customers, new and old products, and people who

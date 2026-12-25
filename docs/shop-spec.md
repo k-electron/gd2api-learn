@@ -383,8 +383,13 @@ Scoring joins truth afterwards.
 - **Splits:** customer tenure, product age, with or without a predecessor, `breaks_type`. For pairs, a stereotype
   counts as broken if either customer breaks it. Also compared: heavy and light buyers, bargain hunters, affluence.
 - **Facts about the person:** judged against always giving the commonest answer.
-- **Uncertainty:** 95% intervals from 1,000 redraws of whole customers. For pairs, each side is redrawn in turn and the
-  wider interval counts. Single facts use the Wilson interval.
+- **Uncertainty:** 95% intervals that allow for both ties between orders: the same customer and the same product. Whole
+  customers are redrawn 1,000 times, and the interval is widened by how much shared products add to the variance
+  (two-way clustering). If products matter more, products are redrawn instead. Pairs are tied by either customer or the
+  product. Differences are taken within each redraw, so they stay paired. Single facts use the Wilson interval.
+  Checked on 400 made-up shops of 900 orders with known truth: 92-96% of the intervals held it. Redrawing customers alone
+  fell to 71% when products mattered and occurred up to 6 times, and to 60% when some occurred up to 37 times.
+  Redrawing both at once and multiplying the counts held it 96-100% of the time, with intervals about 1.1 to 1.7 times as wide.
 - **Verdicts:** the report opens with the seven questions of [shop-goals.md](shop-goals.md), each judged *holds up*,
   *falls short* or *undecided* by the marks set there. Where a mark leaves room, the report says how it was read:
   - The calibration gap compares mean likelihood with mean true odds inside each range above, averaged over orders.
