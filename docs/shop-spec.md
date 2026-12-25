@@ -443,9 +443,9 @@ Scoring joins truth afterwards.
   - *Similar* for people who break type means that the interval rules out being 10 or more points worse. If the interval
     also excludes zero, it is clearly worse and falls short. Clearly worse than guessing for people
     who break type also falls short.
-  - *Less certain* means that likelihoods vary less than for established customers or products, and
-    *calibrated* uses the marks for the gap. New customers and new products must both hold up; one group that is
-    confident and wrong is enough to fall short.
+  - New customers and new products are judged separately, each by the marks for the gap and its lean. Both must hold
+    up; one that falls short is enough to fall short. How much the likelihoods vary is reported beside those of
+    established customers and products, but decides nothing.
   - Too little data, or the same answer for every order where a ranking is needed, means undecided.
   - A 95% interval misses about 1 time in 20, so with seven questions one lucky verdict would be no surprise.
 

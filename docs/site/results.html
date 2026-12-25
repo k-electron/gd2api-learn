@@ -424,10 +424,10 @@ function build(data) {
     const to = [0.2, 0.4, 0.6, 1].find((t) => t >= reach) || 1;
     const sentence = ([split, , little, name, usual]) => {
       const g = group(split, little), e = group(split, "established");
-      if (Math.min(g.n, e.n) < MIN_ORDERS) return `For ${name} there are too few orders to judge.`;
+      if (g.n < MIN_ORDERS) return `For ${name} there are too few orders to judge.`;
       const lean = { 1: ", steadily too high", [-1]: ", steadily too low", 0: "" }[g.steady];
-      return `For ${name}, its likelihoods are ${points(g.calibration_gap)} from the true odds${lean}, against ${points(e.calibration_gap)} for ${usual}. ` +
-        (g.spread < e.spread ? "They vary less, as they should when less is known." : "They do not vary less, although less is known.");
+      return `For ${name}, its likelihoods are ${points(g.calibration_gap)} from the true odds${lean}` +
+        (e?.calibration_gap == null ? "." : `, against ${points(e.calibration_gap)} for ${usual}.`);
     };
     section("little", "Does it cope with little data?",
       html("p", {}, answer(7), splits.map(sentence).join(" ")),
@@ -490,12 +490,11 @@ function measured(v) {
     case 6: return [signedPoints(n.difference.value), `where a stereotype is broken (${versus(n.difference, inPoints)})`];
     case 7: {
       const groups = [["new customers", n.tenure_new], ["new products", n.product_age_launch]].map(([name, g]) => {
-        const less = g.spread < g.established_spread, mark = g.calibration_gap <= 0.05 ? 1 : g.steady || g.calibration_gap > 0.1 ? -1 : 0;
-        return { name, g, less, mark, rank: mark < 0 && !less ? 0 : mark < 1 ? 1 : !less ? 2 : 3 };
-      }).sort((a, b) => a.rank - b.rank || b.g.calibration_gap - a.g.calibration_gap);
-      const { name, g, rank } = groups[0];   // the group that decided
-      return rank === 2 ? [signedPoints(g.spread - g.established_spread), `in how much likelihoods vary for ${name}; with less known, they should vary less`]
-        : [points(g.calibration_gap), `from the true odds for ${name}`];
+        return { name, g, mark: g.calibration_gap <= 0.05 ? 1 : g.steady || g.calibration_gap > 0.1 ? -1 : 0 };
+      }).sort((a, b) => a.mark - b.mark || b.g.calibration_gap - a.g.calibration_gap);
+      const { name, g } = groups[0];   // the group that decided
+      const lean = { 1: ", steadily too high", [-1]: ", steadily too low", 0: "" }[g.steady];
+      return [points(g.calibration_gap), `from the true odds for ${name}${lean}`];
     }
   }
   return ["", ""];

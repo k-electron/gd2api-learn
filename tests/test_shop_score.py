@@ -581,10 +581,6 @@ def test_marks_at_their_boundaries():
     assert {ci: score.mark_similar(e(0.0, (-0.05, 0.05)), ci) for ci in against_guessing} == against_guessing
     assert score.mark_similar(e(-0.1, (-0.2, -0.01)), (0.6, 0.8)) == -1  # better than guessing does not excuse being worse
 
-    little = {((True, 1), (True, 1)): 1, ((True, 1), (False, 1)): 0, ((True, 1), (True, 0)): 0, ((True, 1), (True, -1)): 0,
-              ((True, 1), (False, 0)): 0, ((True, 1), (False, -1)): -1}
-    assert {k: score.mark_little_data(k) for k in little} == little
-
 
 def test_no_pass_for_an_empty_answer():
     def check(measure, ci):
@@ -603,6 +599,13 @@ def test_no_pass_for_an_empty_answer():
 
 
 ODD = {True: 0.9, False: 0.1}
+
+
+def stretched(p, by=2):
+    """Overconfident: the log-odds, times two."""
+    return p**by / (p**by + (1 - p) ** by)
+
+
 MODELS = {  # (likelihood of a return, likelihood of being atypical) from the truth of a checkout
     "constant": lambda c, base, rng: (base, 0.33),
     "near the base rate": lambda c, base, rng: (base + rng.gauss(0, 0.02), 0.33 + rng.gauss(0, 0.02)),
@@ -610,6 +613,7 @@ MODELS = {  # (likelihood of a return, likelihood of being atypical) from the tr
     "inverted": lambda c, base, rng: (1 - c.odds, 1 - ODD[c.atypical]),
     "2x": lambda c, base, rng: (min(1, 2 * c.odds), ODD[c.atypical]),
     "perfect": lambda c, base, rng: (c.odds, ODD[c.atypical]),
+    "overconfident": lambda c, base, rng: (stretched(c.odds) if c.tenure == "new" else c.odds, ODD[c.atypical]),
 }
 
 
@@ -647,7 +651,9 @@ def test_only_skill_holds_up(many, monkeypatch, model):
     if model == "perfect":
         assert got == ["holds_up"] * 7
     elif model == "2x":  # it ranks as well as the truth does, and is far from calibrated
-        assert got == ["falls_short"] + ["holds_up"] * 5 + ["undecided"]
+        assert got == ["falls_short"] + ["holds_up"] * 5 + ["falls_short"]
+    elif model == "overconfident":  # with new customers only
+        assert got[1:6] == ["holds_up"] * 5 and got[6] == "falls_short"
     else:
         assert "holds_up" not in got
     if model in ("constant", "near the base rate"):  # well calibrated, and empty
@@ -677,10 +683,10 @@ def test_little_data_verdict_reads_its_groups(monkeypatch):
     assert groups_run(monkeypatch) == 1
     assert groups_run(monkeypatch, steady=1) == 1  # a small steady lean is fine here too
     assert groups_run(monkeypatch, rank=score.Estimate(0.1, (-0.1, 0.3))) == 0  # no better than guessing in one group
-    assert groups_run(monkeypatch, spread=0.2) == 0  # as certain as for established products, though calibrated
-    assert groups_run(monkeypatch, spread=0.2, calibration_gap=0.06) == 0
-    assert groups_run(monkeypatch, spread=0.2, calibration_gap=0.06, steady=-1) == -1
-    assert groups_run(monkeypatch, calibration_gap=0.2) == 0  # wrong, but less certain
+    assert groups_run(monkeypatch, spread=0.3) == 1  # how much likelihoods vary decides nothing
+    assert groups_run(monkeypatch, calibration_gap=0.06) == 0
+    assert groups_run(monkeypatch, calibration_gap=0.06, steady=-1) == -1  # one group is enough to fall short
+    assert groups_run(monkeypatch, calibration_gap=0.11) == -1
     assert groups_run(monkeypatch, n=score.MIN_ORDERS - 1) is None
 
 
@@ -774,7 +780,11 @@ def test_unpaired_figures_come_with_their_reference(world, tmp_path):
 def test_verdict_questions_match_the_goals():
     goals = (score.DATA_DIR.parent / "docs" / "shop-goals.md").read_text()
     for i, (question, holds, falls) in enumerate(score.QUESTIONS, 1):
-        assert f"| {i} | {question} | {holds} | {falls} |" in goals
+        if i < 7:
+            assert f"| {i} | {question} | {holds} | {falls} |" in goals
+    # question 7 was changed in a later section, which gives it the marks of question 1
+    assert f"| 7 | {score.QUESTIONS[6][0]} |" in goals and "the marks of question 1, applied to new customers" in goals
+    assert all(new.startswith(old) for new, old in zip(score.QUESTIONS[6][1:], score.QUESTIONS[0][1:]))
 
 
 def test_report_json_holds_the_numbers_of_the_report(world, tmp_path):

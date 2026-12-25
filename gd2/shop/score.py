@@ -728,13 +728,6 @@ def mark_similar(breaks_minus_fits: Estimate, breaks: m.Interval | None) -> int:
     return int(breaks_minus_fits.ci[0] > -MISCALIBRATED)
 
 
-def mark_little_data(groups: Sequence[tuple[bool, int]]) -> int:
-    """`groups` holds, for new customers and for new products: less certain?, and the calibration mark."""
-    if any(calibrated < 0 and not less_certain for less_certain, calibrated in groups):
-        return -1
-    return int(all(calibrated > 0 and less_certain for less_certain, calibrated in groups))
-
-
 class Check(NamedTuple):
     """Is the model clearly better than guessing on these orders or pairs?"""
 
@@ -990,19 +983,19 @@ class Report:
         s = self.main
         if s is None:
             return None
-        said, numbers, groups, checks = [], {}, [], []
+        said, numbers, marks, checks = [], {}, [], []
         for what, on, split, little in (("New customers", "orders by new customers", "tenure", "new"),
                                         ("New products", "orders of new products", "product_age", "launch")):
-            got, usual = self.group(s, split, little), self.group(s, split, "established")
-            if min(got["n"], usual["n"]) < MIN_ORDERS or None in (got["calibration_gap"], got["spread"], usual["spread"]):
+            got, usual = self.group(s, split, little), self.group(s, split, "established")["spread"]
+            if got["n"] < MIN_ORDERS:
                 return None
-            groups.append((got["spread"] < usual["spread"], mark_calibration(got["calibration_gap"], got["steady"])))
+            marks.append(mark_calibration(got["calibration_gap"], got["steady"]))
             checks.append(Check(on, "rank", got["rank"]))
             how = {1: ", steadily too high", -1: ", steadily too low", 0: ""}[got["steady"]]
-            said.append(f"{what}: likelihoods vary by {100 * got['spread']:.1f} points, against {100 * usual['spread']:.1f} for established ones; "
-                        f"calibration gap {100 * got['calibration_gap']:.1f} points{how}.")
-            numbers[f"{split}_{little}"] = {k: got[k] for k in ("n", "spread", "calibration_gap", "bias", "steady")} | {"established_spread": usual["spread"]}
-        return Judged(mark_little_data(groups), " ".join(said), numbers, tuple(checks))
+            beside = "" if usual is None else f", against {100 * usual:.1f} for established ones"
+            said.append(f"{what}: calibration gap {100 * got['calibration_gap']:.1f} points{how} (likelihoods vary by {100 * got['spread']:.1f} points{beside}).")
+            numbers[f"{split}_{little}"] = {k: got[k] for k in ("n", "spread", "calibration_gap", "bias", "steady")} | {"established_spread": usual}
+        return Judged(min(marks), " ".join(said), numbers, tuple(checks))
 
     def judgement(self) -> list[str]:
         out = ["The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. \"Clearly\" means that the 95% "
@@ -1694,7 +1687,7 @@ SPLITS: dict[str, tuple[Callable[[Case], Any], tuple]] = {
 PRODUCT_GROUPS = (*((a, "product_age", a) for a in AGES), ("replaces an earlier version", "has_predecessor", True),
                   ("no earlier version", "has_predecessor", False))
 
-QUESTIONS = (  # question, holds up if, falls short if: word for word from docs/shop-goals.md
+QUESTIONS = (  # question, holds up if, falls short if: word for word from docs/shop-goals.md, 7 as changed there before the run
     ("Does the likelihood of a return mean what it says?", "calibration gap at most 5 points",
      "above 10 points, or steadily too high or too low"),
     ("Does it rank risky orders above safe ones? (`full`)", "at least level with the regression",
@@ -1704,7 +1697,8 @@ QUESTIONS = (  # question, holds up if, falls short if: word for word from docs/
      "no gain. The regression barely gains from it either, so a small effect is expected"),
     ("Can it tell an out-of-character order from a fitting one? (hinted pairs)", "beats the \"unusual share\" rule", "below the rule"),
     ("Does it read the person, or the stereotype?", "similar for people who do and do not break type", "clearly worse for those who break type"),
-    ("Does it cope with little data? (new customers, new products)", "less certain, still calibrated", "confident and wrong"),
+    ("Does it cope with little data? (new customers, new products)", "calibration gap at most 5 points, both for new customers and for new products",
+     "above 10 points, or steadily too high or too low, for either of them"),
 )
 READING = [
     "- **All.** *Better than guessing* means a rank correlation with the true odds above zero, or more than 50% of pairs right, with an "
@@ -1719,8 +1713,9 @@ READING = [
     "that a request lists. *Beats* and *below* need an interval that excludes zero.",
     "- **6.** *Similar* means that the interval rules out being 10 or more points worse. If it also excludes zero, the result is clearly "
     "worse and falls short. Clearly worse than guessing for people who break type also falls short.",
-    "- **7.** *Less certain* means that likelihoods vary less than for established customers or products. *Calibrated* and *wrong* use the "
-    "marks of question 1. Both groups must hold up; one that is confident and wrong is enough to fall short.",
+    "- **7.** The marks of question 1, for new customers and for new products separately. Both must hold up; one that falls short is enough "
+    "to fall short. Overconfidence shows up as a wider gap. How much the likelihoods vary is reported, but decides nothing: the true odds "
+    "of new customers' orders vary slightly more than those of established customers.",
 ]
 
 LIMITS = [

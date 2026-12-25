@@ -29,6 +29,9 @@ after results are in go at the bottom, dated, and never replace what is written 
 "Clearly" means that the 95% interval of the difference excludes zero. Anything in between is reported
 as undecided. Scores are read against the ceiling (the simulator's true odds), never against 100%.
 
+The table is as first written. The marks for questions 5, 6 and 7 were changed below, before the full run; the
+sections below are what the scoring uses.
+
 ### Clarified before the full run (2026-12-25)
 
 Writing the code showed that three pass marks were open to interpretation:
