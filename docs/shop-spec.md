@@ -88,13 +88,13 @@ Values here override the same fields in the persona files.
 | `orders_per_year` | how often they buy in the long run (2 to 80); the pace varies, see *Pace over the years* |
 | `income`, `wealth` (1-5) | price level they reach for. They can differ: asset-rich pensioner, high earner in debt |
 | `standing` | taste and category mix, not price alone |
-| `thrift` | waits for discounts, picks the cheaper of similar items, whatever the income |
+| `thrift` | waits for sales and discounts, stocks up in them, picks the cheaper of similar items, whatever the income |
 | `status` | picks premium brands and prices, whatever the income |
 | `brand_loyal` | returns to brands already bought and kept |
 | `novelty` | tries new subcategories: a genuine first purchase, in character for them |
 | `indecisive` | orders two sizes or two similar items and sends one back |
 | `return_habit` | sends things back when unsure. A low value means keeping even bad buys |
-| `impulsive` | out-of-character lines |
+| `impulsive` | out-of-character lines, more of them in sales |
 | `bulk` | larger baskets and quantities |
 | `burst` | clusters of orders with long gaps, against a steady rhythm |
 
@@ -142,8 +142,7 @@ Successors, withdrawals and launches after `as_of` are neither shown nor counted
 months before), about 25-30% `young` (up to a year), the rest `established`, spread over all kinds. At least 60
 are of a product with a predecessor.
 
-Baselines gain: this product's own rate; that rate shrunk towards its predecessor, then subcategory;
-and the regression with these as features.
+The simple methods use the same record; see *Yardsticks*.
 
 ## Likelihood against what happened
 
@@ -151,11 +150,21 @@ and the regression with these as features.
 right, so the report compares them in groups, and always in three columns: what the model said, the
 true odds, and what happened.
 
-1. Buckets of predicted likelihood: how many orders, mean prediction, mean true odds, share returned.
-2. Predictions for orders that came back against orders that were kept: medians, quartiles, overlap.
-3. If the store acted on the riskiest 5%, 10% and 20%: share of all returns caught, false alarms.
-4. The same by product age, and for products with a predecessor.
+1. Eight ranges of likelihood (edges 5, 10, 20, 30, 40, 60 and 80%): how many orders, mean likelihood, mean true
+   odds, share returned. In detail for the leading condition, `full` if it was run, and side by side for the 2x2.
+2. Likelihoods of orders that came back against orders that were kept: medians, quartiles, overlap. The same for
+   the true odds, because luck makes some overlap unavoidable.
+3. If the store acted on the riskiest 5%, 10% and 20%: share of all returns caught, false alarms, and what the
+   regression and the true odds would catch.
+4. The same three columns by product age, and for products with and without a predecessor.
 5. Ten single orders, picked by a fixed rule and not by hand: input summary, prediction, true odds, outcome.
+
+Rates and averages are weighted by `weight`, so each kind of order counts as often as it does in the store.
+
+**Two files, one computation.** `score.py` writes `report.md` to read and `report.json` to chart, so they cannot
+disagree. The JSON repeats every table of the report with raw numbers, and adds what only charts need:
+histograms, the share of returns caught at every percent from 1 to 100, and one row per checkout without any ID.
+Its keys are listed at the top of [`score.py`](../gd2/shop/score.py). In a mock run both files say MOCK.
 
 ## Population (300 people)
 
@@ -195,26 +204,39 @@ the model is asked*). Tenure counts all orders; `hinted` is judged on the listed
   their old pace. A few fade for good. Others begin with little more than a trial order and pick up later. In all, 10-15%
   of old accounts have a gap of half a year or more that cost at least four orders.
 
-Within the month's pace, `burst` sets how uneven the gaps between orders are, and the season how busy the shop is.
+Within the month's pace, `burst` sets how uneven the gaps between orders are, and the calendar of the next section
+which days are busy.
 **Tastes drift too**: the emphasis among a person's interests shifts over half-years, more with `novelty`. It moves
 what they buy, never what suits them: affinity and `atypical` depend on the backstory and timeline only.
 
 ## Seasons and sale events
 
-*Planned; being built.* Each category has its own year. Reference points, by our judgement and not from data:
+Each kind of product has its own year: `seasons.py` gives demand per day by category, subcategory or, for clothes and
+bedding, words in the title. The simulated people and the background sales use the same calendars. All
+sizes are our judgement, not from data. Sale events fall on the real dates of each year.
 
 | | When | What happens |
 |---|---|---|
-| Black Friday to Cyber Monday | Thanksgiving week to the Monday after | the year's peak: electronics about 5-8x a normal week, home, toys and beauty 3-4x, clothing 2-3x, groceries and pet food almost flat; deeper and more frequent discounts |
-| December | until about the 20th | gifts, toys, festive goods; falls off sharply after |
-| January | | few orders, many returns (gifts, regretted deals); fitness and storage up |
-| Mid-July sale | one week | a smaller version of Black Friday |
-| Back to school | August to early September | school, dorm, children's clothes, laptops |
-| Spring and summer | | garden, outdoor, cooling; heating and coats in autumn |
+| Black Friday to Cyber Monday | Monday of Thanksgiving week to the Monday after | the year's peak. Demand against an ordinary day: electronics about 7x, toys 4-5x, home and beauty 4x, clothing 3x, groceries and pet food almost flat |
+| December | until the 20th | gifts, toys, fragrance, festive goods; falls off sharply after |
+| January | | fewest orders, most returns per order: presents are looked at on Christmas Day and come back after it. Fitness, vitamins and storage up |
+| July sale | the week from the Monday on or after the 12th | about a third to a half of Black Friday |
+| Back to school | August to early September | school, children's clothes, stationery, computers |
+| Spring and summer | | garden, grills, outdoor sports, summer clothes; coats and warm bedding in autumn |
 
-People respond differently: thrifty buyers wait for the sales, impulsive ones pick up things they had not
-planned, others ignore them. Background sales follow the same calendar. A deal bought in sale week is
-ordinary behaviour: it is atypical only if it does not fit the person.
+- **Orders move, they do not multiply.** A person's day-by-day rate follows the calendars of what they buy and
+  averages 1 over the year, so `orders_per_year` still holds. Things that ran out are rebought at their own pace.
+- **People respond differently.** About a fifth ignore sales. For the others the response grows with `thrift` and
+  `impulsive`. Thrifty people hold back in the 18 days before a sale and stock up in it; impulsive ones add lines and
+  whims. Dear things tempt a little more.
+- **Offers** in a sale are deeper (15-50% against 5-30%) and more frequent, most of all where demand peaks.
+- **Returns** rise a little in sales, only through the causes under *Simulation* (whims, higher prices, the mix of goods).
+  There is no sale term.
+- **Test orders** fall more often on busy days, as real ones do, so about one in six is in Black Friday week. The two
+  sides of an atypical pair are in the same season (before the sale, in it, or December), with the same product,
+  price and offer. A person's test orders all share one date, so every kind is spread evenly over the seasons.
+
+A deal bought in sale week is ordinary behaviour: it is atypical only if it does not fit the person.
 
 ## Store records (JSONL in `store/`, exactly these fields)
 
@@ -237,7 +259,8 @@ ordinary behaviour: it is atypical only if it does not fit the person.
 
 ## Simulation
 
-Clock runs 2021-01 to 2026-12. Each person has one `as_of` in 2026-09-01..2026-12-15. Tenure at `as_of`: about
+Clock runs 2021-01 to 2026-12. Each person has one `as_of` in 2026-09-01..2026-12-15, more
+often on busy days. Tenure at `as_of`: about
 25% new (1-3 orders), 35% medium (4-15), 40% established (16+). Demand follows interests at that date, children's
 ages, pets, partner, means, season, launches and withdrawals, and rebuying of consumables. Around 15% of ordered
 lines are returned overall. The same source always gives the same files.
@@ -332,10 +355,49 @@ Scoring joins truth afterwards.
 ## Yardsticks
 
 - **Ceiling:** the simulator's `p_return`. It uses hidden facts, so no one with store data can reach it.
-- **Baselines from store data only:** store-wide rate; category rate; customer's own smoothed rate;
-  logistic regression trained on the store's past orders and returns before each `as_of`.
-- **Pairs:** same SKU, one fitting customer and one not. How often does the model rate the unfitting
-  one higher? 50% is guessing.
+- **Simple methods for returns**, from store data only (`baselines.py`):
+
+  | name in the files | what it says |
+  |---|---|
+  | `store_rate` | the store-wide return rate |
+  | `category_rate` | the category's rate |
+  | `customer_rate` | the customer's own rate, smoothed |
+  | `product_rate` | the product's own rate in rated months; the store-wide rate if it has no sales yet |
+  | `product_shrunk` | that rate, steadied: with few sales it starts from its predecessor's rate, or else its subcategory's |
+  | `logistic` | a logistic regression on the ledger and the order |
+  | `logistic_full` | the same, plus the product's track record |
+
+  Store-wide and category rates and both regressions are fitted on the simulated customers' orders before the
+  earliest `as_of`; customer and product figures run up to each `as_of`. An order counts as kept after 30 days without a
+  return. These methods use the whole ledger, not only the latest 100 lines.
+- **Simple rules for "out of character":** `never_bought` (never bought in this category or subcategory) and
+  `unusual_share` (how often this customer buys there against how often other shoppers do). The second is *the rule* that
+  the model is compared with. Rarely buying a kind of thing is part of what out of character means, so it is a strong opponent.
+- **Pairs:** same SKU, one fitting customer and one not. How often is the unfitting one rated higher? 50% is
+  guessing. A pair counts in the headline if the fitting customer's ledger holds a hint (`hinted`). The report also shows
+  three groups: only the fitting customer has a hint (*clean*), both have one, the fitting customer has none.
+  Clean pairs alone would favour the rule, because "no hint" resembles what it measures. Without a hint for the
+  fitting customer, no reader of the ledger could be expected to get the pair right.
+- **Ranking measure, chosen in advance:** rank correlation between likelihood and true odds. AUROC, Brier score, skill
+  against the store-wide rate, and the average distance to the true odds are reported beside it.
+- **Splits:** customer tenure, product age, with or without a predecessor, `breaks_type`. For pairs, a stereotype
+  counts as broken if either customer breaks it. Also compared: heavy and light buyers, bargain hunters, affluence.
+- **Facts about the person:** judged against always giving the commonest answer.
+- **Uncertainty:** 95% intervals from 1,000 redraws of whole customers. For pairs, each side is redrawn in turn and the
+  wider interval counts. Single facts use the Wilson interval.
+- **Verdicts:** the report opens with the seven questions of [shop-goals.md](shop-goals.md), each judged *holds up*,
+  *falls short* or *undecided* by the marks set there. Where a mark leaves room, the report says how it was read:
+  - The calibration gap compares mean likelihood with mean true odds inside each range above, averaged over orders.
+    Up to 5 points holds up, even with a steady lean, which is reported. Above 5 a steady lean falls short; without
+    one, 5 to 10 is undecided. *Steadily* means clearly so on average, and in every range with 30 orders or more.
+  - *At least level*, *no better* and *no gain* go by the measured value; *beats* and *below* the rule need an
+    interval that excludes zero.
+  - *Similar* for people who break type means that the interval rules out being 10 or more points worse. If the interval
+    also excludes zero, it is clearly worse and falls short.
+  - *Less certain* means that likelihoods vary less than for established customers or products, and
+    *calibrated* uses the marks for the gap. New customers and new products must both hold up; one group that is
+    confident and wrong is enough to fall short.
+  - Too little data means undecided.
 
 ## What this can and cannot show
 

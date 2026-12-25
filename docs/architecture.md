@@ -115,8 +115,10 @@ Before each send, `reserve()` asks four questions in this order. A failed check 
 - **Stopping** cancels everything that has not started. Up to four requests in flight finish and are kept.
 - **Resuming** is just the same command again: the cache answers what is done. It writes a new folder.
 - **One bad item does not stop a run.** Its error is saved and counted in the report.
-- **A run folder** holds `items.jsonl`, `results.jsonl`, `meta.json` and `report.md`. The first three are enough to
-  rebuild the fourth for a suite run; a shop report also reads the current shop data.
+- **A run folder** holds `items.jsonl` (what was asked), `results.jsonl` (raw answers and errors), `meta.json` (model,
+  times, requests, tokens, mock or not) and `report.md`. A shop run also gets `report.json`: the same numbers for charts.
+- **Reports can be rebuilt** from the first three files. A shop report also reads the current shop data, so it fails or
+  leaves answers out if the shop has been rebuilt since.
 - Checked by [`test_run.py`](../tests/test_run.py).
 
 ## 5. Data contracts
@@ -185,6 +187,9 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
   for a few months, or for a year or more after a baby, a first home or a lost job.
 - **Years differ too.** Each person's pace drifts, so a busy year can follow a quiet one. Some stop for months and come
   back, some fade, some start with one small order and buy a lot later. Within their interests, the emphasis shifts.
+- **The shop has seasons** ([`seasons.py`](../gd2/shop/seasons.py)). Electronics peak around Black Friday, toys before
+  Christmas, garden goods in spring; groceries hardly move. Some people wait for the sales, others ignore them. Presents
+  come back after Christmas. Everybody else's sales follow the same calendar.
 - **Every order is kept**, so heavy buyers look heavy: a few have several hundred order lines.
 - **People differ.** Traits such as thrift, brand loyalty, impulsiveness and indecision are set per person, not per
   age group.
@@ -234,9 +239,18 @@ Then three numbers meet for each order:
 - **Said against what happened:** do orders that came back get higher likelihoods than orders that were kept?
 - **One order proves nothing.** "30%" is neither right nor wrong for a single order, so everything is compared in
   groups, with uncertainty worked out by redrawing whole customers.
+- **Is it out of character?** The main test takes one product ordered by two customers, one it fits and one it does not,
+  and asks who is rated more out of character. It is compared with a simple rule: how rarely does this customer buy such things?
+- **Who gets worse answers?** Scores are split by new and long-standing customers, new and old products, and people who
+  do or do not defy a stereotype.
 - **The true chance is the ceiling.** Luck aside, nothing can beat it, and it uses facts the store does not have. Scores are read
   against it and against the simple rivals, never against 100%.
-- Pass marks were [fixed before the full run](shop-goals.md).
+- **Verdicts first.** The report opens with seven questions, each judged *holds up*, *falls short* or *undecided* by
+  marks [fixed before the full run](shop-goals.md). The [spec](shop-spec.md#yardsticks) says how the marks are read.
+- **`report.md` and `report.json` come from one computation**, so text and charts cannot disagree. The keys are listed at
+  the top of [`score.py`](../gd2/shop/score.py).
+- Checked by [`test_shop_score.py`](../tests/test_shop_score.py), with made-up models that are perfect, random, biased or
+  prejudiced: the text must say so each time.
 
 ## Regenerating the diagrams
 

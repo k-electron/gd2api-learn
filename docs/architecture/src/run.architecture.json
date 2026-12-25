@@ -75,7 +75,7 @@
       "id": "report",
       "type": "frontend",
       "label": "Write report.md",
-      "sublabel": "from the saved files",
+      "sublabel": "shop runs add report.json",
       "pos": [
         36,
         456

@@ -134,8 +134,8 @@
     {
       "id": "report",
       "type": "frontend",
-      "label": "report.md",
-      "sublabel": "runs/*-shop-*/",
+      "label": "Report",
+      "sublabel": "report.md, report.json",
       "pos": [
         240,
         724

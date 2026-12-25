@@ -8,13 +8,15 @@ in advance, not tuned on results.
 from __future__ import annotations
 
 import math
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import accumulate
 from operator import mul
 from pathlib import Path
 from statistics import median
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from gd2.shop.view import STORE_DIR, Store, base_sku, load_store, when
 
@@ -110,24 +112,25 @@ class TrackRecord:
         for p in products.values():
             self.siblings[p["category"], p["subcategory"]].append(p["sku"])
         index = lambda month: 12 * int(month[:4]) + int(month[5:7])  # noqa: E731
-        self.batches = defaultdict(list)
-        for row in months:
-            back = {index(k): n for k, n in row["returned_by_month"].items()}
-            self.batches[row["sku"]].append((index(row["month"]), row["units_sold"], back))
-        for x in lines:
-            back = {_month(x.returned_at): x.qty} if x.returned_at else {}
-            self.batches[x.product["sku"]].append((_month(x.at), x.qty, back))
-        self.known: dict[tuple[str, int], tuple[int, int]] = {}
+        batches = [(row["sku"], index(row["month"]), row["units_sold"], [(index(k), n) for k, n in row["returned_by_month"].items()])
+                   for row in months]
+        batches += [(x.product["sku"], _month(x.at), x.qty, [(_month(x.returned_at), x.qty)] if x.returned_at else []) for x in lines]
+        news = defaultdict(lambda: defaultdict(lambda: [0, 0]))  # sku -> month in which it becomes known -> returned, sold
+        for sku, sold_in, units, back in batches:
+            news[sku][sold_in + 2][1] += units
+            for month, n in back:
+                news[sku][max(month + 1, sold_in + 2)][0] += n
+        self.known = {}  # sku -> months, and the totals known from each month on
+        for sku, by_month in news.items():
+            ordered = sorted(by_month)
+            self.known[sku] = ordered, *(list(accumulate((by_month[k][i] for k in ordered), initial=0)) for i in (0, 1))
         self.rates: dict[tuple[str, int], float] = {}
 
     def counts(self, sku: str, now: datetime) -> tuple[int, int]:
         """(units returned, units sold)."""
-        key = sku, _month(now)
-        if key not in self.known:
-            settled = [b for b in self.batches[sku] if b[0] <= key[1] - 2]
-            self.known[key] = (sum(n for _, _, back in settled for month, n in back.items() if month < key[1]),
-                               sum(sold for _, sold, _ in settled))
-        return self.known[key]
+        months, returned, sold = self.known.get(sku, ([], [0], [0]))
+        i = bisect_right(months, _month(now))
+        return returned[i], sold[i]
 
     def rate(self, sku: str, now: datetime) -> float:
         """Shrunk towards the previous generation, or towards the subcategory when there is none."""
@@ -178,8 +181,8 @@ def _sigmoid(z: float) -> float:
     return 1 / (1 + math.exp(-max(-35.0, min(35.0, z))))
 
 
-def _dot(a: Sequence[float], b: Sequence[float]) -> float:
-    return sum(map(mul, a, b))
+# math.sumprod is several times faster but needs Python 3.12.
+_dot: Callable[[Sequence[float], Sequence[float]], float] = getattr(math, "sumprod", lambda a, b: sum(map(mul, a, b)))
 
 
 def _solve(a: list[list[float]], b: list[float]) -> list[float]:
@@ -256,7 +259,7 @@ def _summary(c: Line, mine: Sequence[Line], counted: tuple[int, int]) -> str:
 
 def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
     """{checkout_id: {baseline: probability of return, or 0-1 rating of how unusual the order is}},
-    plus `summary` and `items_past_year`, which describe the order and the customer.
+    plus `summary`, `category` and `items_past_year`, which describe the order and the customer.
 
     Store-wide rates, category rates and the regression are fixed at the earliest checkout, so they
     cannot include anything later. Customer and product figures run up to each checkout.
@@ -302,6 +305,7 @@ def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
             "logistic_full": full.predict(described + track.features(c)),
             "never_bought": (first_kind + first_category) / 2,
             "unusual_share": sum(_unusual_share(c, mine, sold[k], k) for k in sold) / 2,
+            "category": c.category,
             "summary": _summary(c, mine, (back, units)),
             "items_past_year": sum(y.at > c.at - timedelta(days=365) for y in mine),
         }

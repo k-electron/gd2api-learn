@@ -1275,12 +1275,12 @@ opened. The complete license is preserved in
           <text x="252" y="644" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="132">score.py</text>
         </g>
 
-        <g id="node-report" data-node-id="report" data-node-label="report.md" tabindex="0" role="button" aria-label="Focus report.md, runs/*-shop-*/, Hidden side" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="runs/*-shop-*/" data-node-context="Hidden side" data-node-card="">
-          <title>report.md · runs/*-shop-*/ · Hidden side</title>
+        <g id="node-report" data-node-id="report" data-node-label="Report" tabindex="0" role="button" aria-label="Focus Report, report.md, report.json, Hidden side" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="report.md, report.json" data-node-context="Hidden side" data-node-card="">
+          <title>Report · report.md, report.json · Hidden side</title>
           <rect x="240" y="724" width="150" height="56" rx="8" class="c-mask"/>
           <rect x="240" y="724" width="150" height="56" rx="8" class="c-frontend" data-animate="node" style="--step: 10; --flow-node-name: archify-relay-node-7;" stroke-width="1.5"/>
-          <text data-node-label="" x="252" y="747.5" class="t-primary" font-size="14" font-weight="600" text-anchor="start" data-card-width="132">report.md</text>
-          <text x="252" y="764" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="132">runs/*-shop-*/</text>
+          <text data-node-label="" x="252" y="747.5" class="t-primary" font-size="14" font-weight="600" text-anchor="start" data-card-width="132">Report</text>
+          <text x="252" y="764" class="t-muted" font-size="9.8" text-anchor="start" data-card-width="132">report.md, report.json</text>
         </g>
 
         <!-- Connection labels -->

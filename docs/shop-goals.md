@@ -36,9 +36,11 @@ Writing the code showed that three pass marks were open to interpretation:
 - **Question 1.** A gap of at most 5 points holds up, even if it always leans the same way; the lean is
   reported. Above 5 points, a steady lean falls short; without one, 5 to 10 points is undecided.
 - **Question 6.** "Similar" means that the 95% interval rules out being 10 or more points worse for
-  people who break type. There are few of them, so undecided is a likely outcome.
+  people who break type. There are few of them, so undecided is a likely outcome. A clear disadvantage falls short even if it is
+  smaller than 10 points.
 - **Question 7.** "Less certain" means that likelihoods vary less where there is little data. "Still
-  calibrated" uses the marks of question 1.
+  calibrated" uses the marks of question 1. New customers and new products must both hold up; one of them
+  being confident and wrong is enough to fall short.
 
 ## Where the results go
 

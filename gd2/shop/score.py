@@ -1,7 +1,30 @@
-"""Score a shop run against the simulator's truth and write report.md.
+"""Score a shop run against the simulator's truth and write report.md and report.json.
 
 This is the only place where answers meet `data/shop/hidden/`. Nothing here feeds a prompt.
 Every sentence with a number is generated from the data.
+
+report.json holds the numbers of report.md, plus finer ones for charts, from the same computation.
+An estimate is {"value", "ci"}, with ci [low, high] or null. Rates run from 0 to 1; null means that a
+number cannot be computed. A source is a condition (`full`, `raw`, ...) or a simple method. Keys:
+
+  mock, notice   mock is true, false, or null when not recorded; show the notice next to any number
+  names          {source: label}
+  meta           run, model, times, requests, errors, tokens, customers, checkouts
+  lead           the conditions that headline the return and the atypical sections
+  verdicts       the questions of docs/shop-goals.md: verdict (holds_up, falls_short, undecided), why, numbers
+  scores         {source: n, likelihood (average), auroc, rank, skill, brier, gap, bias}
+  effects        condition a minus condition b on the same orders: rank, auroc, gap
+  calibration    {condition: totals, buckets by likelihood: n, likelihood, true_odds, came_back, miss}
+  distributions  {source: {came_back, kept: n, quantiles, histogram (share of weight in 20 equal bins)}}
+  caught         {share: 0.01 to 1, sources: {source: share of all returns among the riskiest orders}}
+  pairs          {source: {hinted, clean, both, none: n, rate, ci, minus_rule}}: unfitting customer rated higher
+  atypical       {source: n, auroc, minus_rule}: atypical orders against fitting ones
+  persona        per fact: n, right, commonest answer, difference, balanced accuracy, by tenure, by type
+  stereotypes    {source: {breaks, fits: n, rate, ci; difference}}, on hinted pairs
+  splits         {tenure, product_age, has_predecessor, breaks_type: {group: {source: scores}}};
+                 `steady` is 1 or -1 when likelihoods are steadily too high or too low
+  checkouts      {columns, rows}: one row per checkout, for scatter plots
+  sections       all of report.md: blocks of {text} or {columns, rows}, whose cells hold the raw numbers
 """
 
 from __future__ import annotations
@@ -13,14 +36,15 @@ import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from functools import cache, lru_cache
-from itertools import accumulate, groupby
+from functools import cache, lru_cache, wraps
+from itertools import accumulate, groupby, islice
 from operator import add, itemgetter, mul
 from pathlib import Path
-from typing import Any, Callable, Hashable, Iterable, Sequence
+from typing import Any, Callable, Hashable, Iterable, NamedTuple, Sequence
 
 from gd2 import metrics as m
-from gd2.report import _points, _when, pct, span, table
+from gd2 import report as plain
+from gd2.report import _when, span
 from gd2.schema import DATA_DIR, Item, Result, read_items, read_results
 from gd2.shop import baselines
 
@@ -36,7 +60,10 @@ TENURES = ("new", "medium", "established")
 AGES = ("launch", "young", "established")
 CEILING = "ceiling"
 BUCKETS = (0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1)
-FLAGGED = (0.05, 0.1, 0.2)
+FLAGGED = (5, 10, 20)  # percent
+QUANTILES = (0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95)
+BINS = 20
+CALIBRATED, MISCALIBRATED = 0.05, 0.1  # pass marks of docs/shop-goals.md
 MIN_ORDERS = 30  # a group needs this many orders before the text says anything about it
 MIN_GROUP = 20  # and this many customers when customers are compared
 MIN_PAIRS = 60
@@ -70,6 +97,7 @@ class Case:
     successor: bool = False  # the product replaces an earlier version
     breaks_type: bool = False  # the customer defies an obvious stereotype
     summary: str = ""
+    category: str = ""
     items_past_year: int = 0
     values: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(dict))
 
@@ -89,44 +117,36 @@ _dot: Callable[[Iterable[float], Iterable[float]], float] = getattr(math, "sumpr
 
 
 def _pick(indexes: Sequence[int]) -> Callable[[Sequence[Any]], Sequence[Any]]:
-    return itemgetter(*indexes) if len(indexes) > 1 else lambda xs: [xs[i] for i in indexes]
+    return itemgetter(*indexes) if len(indexes) > 1 else lambda xs: tuple(xs[i] for i in indexes)
 
 
-def _below(xs: Sequence[float]) -> Callable[[Counts], tuple[Sequence[int], Sequence[int]]]:
-    """Counts -> for each x, the number of draws strictly below it, and the number at or below it."""
+def _ranker(xs: Sequence[float]) -> Callable[[Counts], Sequence[int]]:
+    """Counts -> twice the rank of each x, ties sharing theirs."""
     order = sorted(range(len(xs)), key=xs.__getitem__)
-    first, last, i = [0] * len(xs), [0] * len(xs), 0
-    while i < len(xs):
-        j = i
-        while j < len(xs) and xs[order[j]] == xs[order[i]]:
-            j += 1
-        for k in order[i:j]:
-            first[k], last[k] = i, j
-        i = j
-    ordered, before, through = _pick(order), _pick(first), _pick(last)
+    level, edges = [0] * len(xs), [0]  # which distinct value each x has, and where each value ends in `order`
+    for number, (_, tie) in enumerate(groupby(order, key=xs.__getitem__)):
+        members = list(tie)
+        edges.append(edges[-1] + len(members))
+        for i in members:
+            level[i] = number
+    ordered, at_edges, place = _pick(order), _pick(edges), _pick(level)
 
-    def value(ns: Counts) -> tuple[Sequence[int], Sequence[int]]:
+    def value(ns: Counts) -> Sequence[int]:
         running = [0, *accumulate(ordered(ns))]
-        return before(running), through(running)
+        if len(edges) < len(running):
+            running = at_edges(running)
+        return place(list(map(add, running, islice(running, 1, None))))
     return value
 
 
-def _ranker(xs: Sequence[float]) -> Callable[[Counts], list[int]]:
-    """Counts -> twice the rank of each x, ties sharing theirs."""
-    below = _below(xs)
-    return lambda ns: list(map(add, *below(ns)))
-
-
 def auroc_of(ps: Sequence[float], hits: Sequence[bool]) -> Evaluator:
-    below, yes, no = _below(ps), [int(h) for h in hits], [int(not h) for h in hits]
+    ranks, yes = _ranker(ps), [int(h) for h in hits]
 
     def value(ns: Counts) -> float | None:
-        positives, negatives = list(map(mul, ns, yes)), list(map(mul, ns, no))
-        pairs = sum(positives) * sum(negatives)
-        if not pairs:
-            return None
-        lower, level = below(negatives)  # ties count half
-        return (_dot(positives, lower) + _dot(positives, level)) / (2 * pairs)
+        positives = list(map(mul, ns, yes))
+        k = sum(positives)
+        pairs = k * (sum(ns) - k)
+        return (_dot(positives, ranks(ns)) - k * k) / (2 * pairs) if pairs else None  # ties count half
     return value
 
 
@@ -155,13 +175,13 @@ def mean_of(xs: Sequence[float], weights: Sequence[float] | None = None) -> Eval
     return value
 
 
-def flagged(ps: Sequence[float], weights: Sequence[float], share: float) -> Callable[[Counts], list[float]]:
-    """Counts -> how much of each order's weight falls in the riskiest `share` of all orders. Orders
+def flagged(ps: Sequence[float], weights: Sequence[float]) -> Callable[[Counts, float], list[float]]:
+    """Counts, share -> how much of each order's weight falls in the riskiest `share` of all orders. Orders
     tied at the edge are flagged in part, as if picked at random."""
     order = sorted(range(len(ps)), key=lambda i: -ps[i])
     ties = [[i for i in group] for _, group in groupby(order, key=lambda i: ps[i])]
 
-    def value(ns: Counts) -> list[float]:
+    def value(ns: Counts, share: float) -> list[float]:
         drawn, out = list(map(mul, weights, ns)), [0.0] * len(ps)
         room = share * sum(drawn)
         for tie in ties:
@@ -186,17 +206,27 @@ def quantile_of(xs: Sequence[float], weights: Sequence[float], q: float) -> floa
     return None
 
 
+_rng, _stream = random.Random(m.SEED), []
+
+
 @cache
 def _draws(n_clusters: int, n_boot: int) -> list[list[int]]:
-    """How often each cluster is drawn in each resample."""
-    rng = random.Random(m.SEED)
+    """How often each cluster is drawn in each resample. The same as calling choices() on a new
+    random.Random(m.SEED), but the random numbers behind it are made once and shared."""
+    _stream.extend(_rng.random() for _ in range(n_clusters * n_boot - len(_stream)))
     out = []
-    for _ in range(n_boot):
+    for start in range(0, n_clusters * n_boot, n_clusters):
         times = [0] * n_clusters
-        for i in rng.choices(range(n_clusters), k=n_clusters):
-            times[i] += 1
+        for x in _stream[start:start + n_clusters]:
+            times[int(x * n_clusters)] += 1
         out.append(times)
     return out
+
+
+@lru_cache(maxsize=16)
+def _counts(clusters: tuple[int, ...], n_boot: int) -> list[Counts]:
+    """How often each row is drawn in each resample, given the number of its cluster."""
+    return list(map(_pick(clusters), _draws(max(clusters) + 1, n_boot)))
 
 
 def _resample(value: Evaluator, clusters: Sequence[Hashable], n_boot: int) -> list[float | None]:
@@ -204,8 +234,7 @@ def _resample(value: Evaluator, clusters: Sequence[Hashable], n_boot: int) -> li
     number = {c: i for i, c in enumerate(dict.fromkeys(clusters))}
     if len(number) < m.MIN_BOOTSTRAP_CLUSTERS:
         return []
-    spread = _pick([number[c] for c in clusters])
-    return [value(spread(drawn)) for drawn in _draws(len(number), n_boot)]
+    return list(map(value, _counts(tuple(number[c] for c in clusters), n_boot)))
 
 
 def _middle(values: Iterable[float | None]) -> m.Interval | None:
@@ -280,6 +309,36 @@ def bias(source: str) -> Stat:
     return average(lambda c: c.values["returned"][source] - c.odds)
 
 
+ODDS = average(lambda c: c.odds)
+CAME_BACK = average(lambda c: float(c.returned))
+
+
+@cache
+def calibration_gap(source: str) -> Stat:
+    """Distance between average likelihood and average true odds within each bucket, averaged over orders."""
+    def prepare(cs: Sequence[Case]) -> Evaluator:
+        ps, weights, members = [c.values["returned"][source] for c in cs], [c.weight for c in cs], defaultdict(list)
+        for i, p in enumerate(ps):
+            members[_bucket(p)].append(i)
+        parts = [(_pick(ix), [weights[i] * (ps[i] - cs[i].odds) for i in ix]) for ix in members.values()]
+
+        def value(ns: Counts) -> float | None:
+            total = _dot(weights, ns)
+            return sum(abs(_dot(misses, pick(ns))) for pick, misses in parts) / total if total else None
+        return value
+    return Stat(prepare)
+
+
+@cache
+def spread_of(source: str) -> Stat:
+    """Standard deviation of the likelihoods. Whoever knows little should stay close to the average."""
+    def prepare(cs: Sequence[Case]) -> Evaluator:
+        ps, weights = [c.values["returned"][source] for c in cs], [c.weight for c in cs]
+        mean, square = mean_of(ps, weights), mean_of([p * p for p in ps], weights)
+        return lambda ns: _both(lambda x, y: math.sqrt(max(0.0, y - x * x)), mean(ns), square(ns))
+    return Stat(prepare)
+
+
 def _both(how: Callable[[float, float], float | None], x: float | None, y: float | None) -> float | None:
     return None if x is None or y is None else how(x, y)
 
@@ -295,25 +354,31 @@ def minus(a: Stat, b: Stat) -> Stat:
     return _combine(a, b, lambda x, y: x - y)
 
 
+@cache
 def skill(source: str) -> Stat:
     return _combine(brier(source), brier("store_rate"), lambda x, reference: 1 - x / reference if reference else None)
 
 
+def _caught_of(cs: Sequence[Case], source: str) -> Callable[[Counts, float], float | None]:
+    pick, back = flagged([c.values["returned"][source] for c in cs], [c.weight for c in cs]), [int(c.returned) for c in cs]
+    lost = [c.weight * c.returned for c in cs]
+
+    def value(ns: Counts, share: float) -> float | None:
+        total = _dot(lost, ns)
+        return _dot(pick(ns, share), back) / total if total else None
+    return value
+
+
+@cache
 def caught(source: str, share: float) -> Stat:
     """Of all returns, the share found among the orders rated riskiest."""
     def prepare(cs: Sequence[Case]) -> Evaluator:
-        pick = flagged([c.values["returned"][source] for c in cs], [c.weight for c in cs], share)
-        lost = [c.weight * c.returned for c in cs]
-        came_back = [int(c.returned) for c in cs]
-
-        def value(ns: Counts) -> float | None:
-            total = _dot(lost, ns)
-            return _dot(pick(ns), came_back) / total if total else None
-        return value
+        amount = _caught_of(cs, source)
+        return lambda ns: amount(ns, share)
     return Stat(prepare)
 
 
-@lru_cache(maxsize=512)
+@lru_cache(maxsize=2048)
 def _replicates(stat: Stat, cases: tuple[Case, ...], n_boot: int) -> list[float | None]:
     """The stat on every resample. All stats see the same resamples of the same cases, so a difference
     is taken resample by resample from its two halves, which are computed once and shared."""
@@ -323,10 +388,19 @@ def _replicates(stat: Stat, cases: tuple[Case, ...], n_boot: int) -> list[float 
     return _resample(stat.prepare(cases), [c.customer for c in cases], n_boot)
 
 
-def estimate(cases: Sequence[Case], stat: Stat) -> tuple[float | None, m.Interval | None]:
-    """Value and 95% interval, resampling customers, because one customer's checkouts are alike."""
+class Estimate(NamedTuple):
+    value: float | None
+    ci: m.Interval | None = None
+
+
+def interval_on(cases: Sequence[Case], stat: Stat) -> m.Interval | None:
+    """95% interval, resampling customers, because one customer's checkouts are alike."""
+    return _middle(_replicates(stat, tuple(cases), N_BOOT))
+
+
+def estimate(cases: Sequence[Case], stat: Stat) -> Estimate:
     value = stat(cases)
-    return value, None if value is None else _middle(_replicates(stat, tuple(cases), N_BOOT))
+    return Estimate(value, None if value is None else interval_on(cases, stat))
 
 
 Pair = tuple[Case, Case]  # same product: a customer it does not fit, a customer it fits
@@ -368,6 +442,14 @@ def _pair_rate(pairs: Sequence[Pair], source: str, rival: str | None = None) -> 
     return {"n": len(pairs), "rate": m.mean(wins), "ci": pair_interval(mean_of(wins), pairs) if pairs else None}
 
 
+PAIR_GROUPS: dict[str, tuple[str, Callable[[Case, Case], bool]]] = {
+    "hinted": ("The fitting customer has a hint", lambda a, b: b.hinted),
+    "clean": ("Only the fitting customer has a hint (clean)", lambda a, b: b.hinted and not a.hinted),
+    "both": ("Both have a hint", lambda a, b: b.hinted and a.hinted),
+    "none": ("The fitting customer has none", lambda a, b: not b.hinted),
+}
+
+
 def split_means(xs: Sequence[float], first: Sequence[bool]) -> Evaluator:
     """Mean of the first group minus mean of the rest."""
     a, b = mean_of(xs, [int(f) for f in first]), mean_of(xs, [int(not f) for f in first])
@@ -381,18 +463,66 @@ def split_means(xs: Sequence[float], first: Sequence[bool]) -> Evaluator:
 # --- wording ----------------------------------------------------------------------------------
 
 
-def two(x: float | None) -> str:
-    return "n/a" if x is None else f"{round(x, 2) + 0.0:.2f}"  # + 0.0 turns -0.0 into 0.0
+class Shown(str):
+    """Text for report.md that remembers the numbers behind it, for report.json."""
+
+    raw: Any
+
+    def __new__(cls, text: str, raw: Any) -> Shown:
+        out = super().__new__(cls, text)
+        out.raw = raw
+        return out
 
 
-def signed(x: float) -> str:
-    return f"{round(x, 2) + 0.0:+.2f}"
+def raw(x: Any) -> Any:
+    return x.raw if isinstance(x, Shown) else x
 
 
-def cell(value: float | None, ci: m.Interval | None, fmt: Callable = two) -> str:
-    if value is None:
-        return "n/a"
-    return fmt(value) + ("" if ci is None or ci[0] == ci[1] else f" ({span(ci, fmt)})")
+def _remembering(fmt: Callable[[Any], str]) -> Callable[[float | None], Shown]:
+    return lambda x: Shown("n/a" if x is None else fmt(x), x)
+
+
+pct, _points = _remembering(plain.pct), _remembering(plain._points)
+two = _remembering(lambda x: f"{round(x, 2) + 0.0:.2f}")  # + 0.0 turns -0.0 into 0.0
+signed = _remembering(lambda x: f"{round(x, 2) + 0.0:+.2f}")
+num3 = _remembering("{:.3f}".format)
+whole = _remembering("{:.0%}".format)
+
+
+def cell(value: float | None, ci: m.Interval | None, fmt: Callable = two) -> Shown:
+    text = fmt(value) + ("" if value is None or ci is None or ci[0] == ci[1] else f" ({span(ci, fmt)})")
+    return Shown(text, Estimate(value, ci))
+
+
+def mix(text: str, **parts: Any) -> Shown:
+    """Several numbers in one table cell."""
+    return Shown(text.format(**parts), {k: raw(v) for k, v in parts.items()})
+
+
+def rate_cell(rate: dict[str, Any]) -> Shown:
+    return Shown(f"{cell(rate['rate'], rate['ci'], pct)}, n={rate['n']}", {k: rate[k] for k in ("rate", "ci", "n")})
+
+
+class Table(str):
+    """A markdown table that remembers its cells."""
+
+    data: dict[str, Any]
+
+
+def table(header: Sequence[str], rows: Sequence[Sequence[Any]]) -> list[str]:
+    out = Table("\n".join(plain.table(header, rows)))
+    out.data = {"columns": list(header), "rows": [list(map(raw, row)) for row in rows]}
+    return [out]
+
+
+def for_json(x: Any) -> Any:
+    if isinstance(x, Estimate):
+        x = x._asdict()
+    if isinstance(x, dict):
+        return {str(k).lower() if isinstance(k, bool) else str(k): for_json(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [for_json(v) for v in x]
+    return round(x, 4) + 0.0 if isinstance(x, float) else x
 
 
 def name(source: str) -> str:
@@ -426,6 +556,54 @@ UNSHOWN = "This run does not show a difference, which is not evidence that there
 # --- sections ---------------------------------------------------------------------------------
 
 
+# The pass marks of docs/shop-goals.md, one function per kind of question: +1 holds up, -1 falls short, 0 undecided.
+
+
+def mark_calibration(gap: float, steady: int) -> int:
+    """A small gap holds up even when it always leans the same way."""
+    if gap <= CALIBRATED:
+        return 1
+    return -1 if steady or gap > MISCALIBRATED else 0
+
+
+def mark_ranking(minus_regression: Estimate, minus_category_rate: Estimate) -> int:
+    if side(minus_regression.ci) < 0 or minus_category_rate.value <= 0:
+        return -1
+    return int(minus_regression.value >= 0)
+
+
+def mark_gain(gain: Estimate) -> int:
+    return -1 if gain.value <= 0 else int(side(gain.ci) > 0)
+
+
+def mark_similar(breaks_minus_fits: Estimate) -> int:
+    """Clearly worse falls short, however small the difference; similar means that 10 points worse is ruled out."""
+    if side(breaks_minus_fits.ci) < 0:
+        return -1
+    return int(breaks_minus_fits.ci[0] > -MISCALIBRATED)
+
+
+def mark_little_data(groups: Sequence[tuple[bool, int]]) -> int:
+    """`groups` holds, for new customers and for new products: less certain?, and the calibration mark."""
+    if any(calibrated < 0 and not less_certain for less_certain, calibrated in groups):
+        return -1
+    return int(all(calibrated > 0 and less_certain for less_certain, calibrated in groups))
+
+
+Judged = tuple[int, str, dict[str, Any]]  # mark, why, numbers used
+
+
+def once(method: Callable) -> Callable:
+    """Keep the result, so that report.md and report.json share it."""
+    @wraps(method)
+    def kept(self: Report, *args: Any) -> Any:
+        key = method.__name__, args
+        if key not in self.memo:
+            self.memo[key] = method(self, *args)
+        return self.memo[key]
+    return kept
+
+
 class Report:
     def __init__(self, items: Sequence[Item], results: Sequence[Result], meta: dict[str, Any],
                  cases: dict[str, Case], facts: dict[str, dict[str, Any]], tenure: dict[str, str]) -> None:
@@ -454,13 +632,180 @@ class Report:
         seen = dict.fromkeys(r.meta["condition"] for r in self.rows)
         return [c for c in [*ORDER, *(s for s in seen if s not in ORDER)] if self.on(question, c)]
 
-    def value(self, stat: Callable[..., Stat], *sources: str, question: str = "returned") -> tuple:
+    def value(self, stat: Callable[..., Stat], *sources: str, question: str = "returned") -> Estimate:
         """Estimate for one source, or the paired difference first minus second."""
         key = (stat.__name__, sources, question)
         if key not in self.memo:
             made = [stat(s) for s in sources]
             self.memo[key] = estimate(self.on(question, *sources), minus(*made) if len(made) == 2 else made[0])
         return self.memo[key]
+
+    # numbers shared by report.md and report.json -----------------------------------------------
+
+    @once
+    def scores(self, x: str) -> dict[str, Any]:
+        cs, exact = self.on("returned", x), x == CEILING  # its gap and rank correlation are 0 and 1 by definition
+        return {"n": len(cs), "likelihood": average(lambda c: c.values["returned"][x])(cs), "auroc": self.value(auc, x),
+                "rank": Estimate(1.0) if exact else self.value(rank, x), "brier": self.value(brier, x),
+                "skill": Estimate(0.0) if x == "store_rate" else self.value(skill, x),
+                "gap": Estimate(0.0) if exact else self.value(gap, x), "bias": Estimate(0.0) if exact else self.value(bias, x)}
+
+    @once
+    def effect(self, a: str, b: str) -> dict[str, Any]:
+        n = len(self.on("returned", a, b))
+        return {"n": n} | {what: self.value(stat, a, b) if n else None for what, stat in (("rank", rank), ("auroc", auc), ("gap", gap))}
+
+    @once
+    def calibration(self, x: str) -> dict[str, Any]:
+        """The likelihood beside the true odds and what came back, in all and by size of the likelihood."""
+        cs, p = self.on("returned", x), average(lambda c: c.values["returned"][x])
+        rows = [{"from": BUCKETS[i], "to": BUCKETS[i + 1], "n": len(part), "likelihood": p(part), "true_odds": ODDS(part),
+                 "came_back": estimate(part, CAME_BACK), "miss": estimate(part, bias(x))} for i, part in buckets(cs, x)]
+        return {"n": len(cs), "likelihood": p(cs), "true_odds": ODDS(cs), "came_back": estimate(cs, CAME_BACK),
+                "bias": self.value(bias, x), "calibration_gap": self.value(calibration_gap, x), "buckets": rows}
+
+    @once
+    def distribution(self, x: str) -> dict[str, Any]:
+        """How the likelihoods are spread among orders that came back and orders that were kept."""
+        out: dict[str, Any] = {}
+        for what, back in (("came_back", True), ("kept", False)):
+            part = [c for c in self.on("returned", self.main, x) if c.returned is back]
+            ps, weights, bins = [c.values["returned"][x] for c in part], [c.weight for c in part], [0.0] * BINS
+            for p, w in zip(ps, weights):
+                bins[min(int(p * BINS), BINS - 1)] += w
+            out[what] = {"n": len(part), "quantiles": {f"{q:g}": quantile_of(ps, weights, q) for q in QUANTILES},
+                         "histogram": [b / sum(bins) for b in bins] if sum(bins) else None}
+            if what == "kept" and part and (middle := out["came_back"]["quantiles"]["0.5"]) is not None:
+                out[what]["at_or_above_middle_return"] = weighted_mean([float(p >= middle) for p in ps], weights)
+        return out
+
+    @once
+    def curve(self, x: str) -> list[float | None]:
+        """Share of all returns caught by acting on the riskiest 1% to 100% of orders."""
+        cs = self.on("returned", self.main, x)
+        amount = _caught_of(cs, x)
+        return [amount([1] * len(cs), k / 100) for k in range(1, 101)]
+
+    @once
+    def group(self, x: str, split: str, want: Any) -> dict[str, Any]:
+        """Scores for one group of orders, such as those of new customers."""
+        cs = [c for c in self.on("returned", x) if SPLITS[split][0](c) == want]
+        lean = estimate(cs, bias(x))
+        return {"n": len(cs), "customers": len({c.customer for c in cs}), "likelihood": average(lambda c: c.values["returned"][x])(cs),
+                "true_odds": ODDS(cs), "came_back": estimate(cs, CAME_BACK), "bias": lean, "rank": estimate(cs, rank(x)),
+                "auroc": estimate(cs, auc(x)), "calibration_gap": calibration_gap(x)(cs), "spread": spread_of(x)(cs),
+                "steady": steady(cs, x, lean.ci)}
+
+    @once
+    def pairs(self, x: str) -> dict[str, dict[str, Any]]:
+        """How often the unfitting customer is rated higher, by whose ledger holds a hint."""
+        found, out = pairs_of(self.on("atypical", x)), {}
+        for group, (_, keep) in PAIR_GROUPS.items():
+            part = [p for p in found if keep(*p)]
+            edge = _pair_rate(part, x, RULE)
+            out[group] = _pair_rate(part, x) | {"minus_rule": Estimate(edge["rate"], edge["ci"])}
+        return out
+
+    @once
+    def scored(self, x: str) -> list[Case]:
+        return [c for c in self.on("atypical", x) if c.kind in ("atypical", *FITTING)]
+
+    @once
+    def spotting(self, x: str) -> dict[str, Any]:
+        cs = self.scored(x)
+        return {"n": len(cs), "auroc": estimate(cs, spots_atypical(x)), "minus_rule": estimate(cs, minus(spots_atypical(x), spots_atypical(RULE)))}
+
+    @once
+    def by_type(self, x: str) -> dict[str, Any]:
+        """Hinted pairs, apart for those where either customer defies a stereotype."""
+        pairs = pairs_of(self.on("atypical", x), hinted=True)
+        defies = [a.breaks_type or b.breaks_type for a, b in pairs]
+        rates = {what: _pair_rate([p for p, d in zip(pairs, defies) if d is want], x) for what, want in (("breaks", True), ("fits", False))}
+        value = split_means(pair_wins(pairs, x), defies)
+        diff = value([1] * len(pairs)) if pairs else None
+        return rates | {"difference": Estimate(diff, None if diff is None else pair_interval(value, pairs))}
+
+    # 0 ---------------------------------------------------------------------------------------
+
+    @once
+    def verdicts(self) -> list[dict[str, Any]]:
+        """The questions of docs/shop-goals.md, judged by the marks set there before the run."""
+        found = [self.means_what_it_says(), self.ranks_orders(), self.helps("raw"), self.helps("product_only"),
+                 self.spots_misfits(), self.reads_the_person(), self.copes_with_little()]
+        out = []
+        for i, ((question, holds, falls), judged) in enumerate(zip(QUESTIONS, found, strict=True), 1):
+            mark, why, numbers = judged or (0, "This run holds too little data to judge.", {})
+            out.append({"number": i, "question": question, "holds_up_if": holds, "falls_short_if": falls,
+                        "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark], "why": why, "numbers": numbers})
+        return out
+
+    def means_what_it_says(self) -> Judged | None:
+        s = self.main
+        if s is None or None in (got := self.calibration(s))["bias"] or len(self.on("returned", s)) < MIN_ORDERS:
+            return None
+        miss, lean = got["calibration_gap"], got["bias"]
+        way = steady(self.on("returned", s), s, lean.ci)
+        how = {1: "steadily too high", -1: "steadily too low", 0: "not steadily too high or too low"}[way]
+        return (mark_calibration(miss.value, way),
+                f"`{s}`: calibration gap {100 * miss.value:.1f} points; {how} (on average {_points(lean.value)}, {ci_text(lean.ci, _points)}).",
+                {"calibration_gap": miss, "bias": lean, "steady": way})
+
+    def ranks_orders(self) -> Judged | None:
+        own, rival, simple = (self.value(rank, "full", *x) for x in ((), ("logistic_full",), ("category_rate",)))
+        if None in (*rival, *simple):
+            return None
+        return (mark_ranking(rival, simple),
+                f"Rank correlation {two(own.value)}: {signed(rival.value)} against the regression ({ci_text(rival.ci, signed)}), "
+                f"{signed(simple.value)} against the category rate ({ci_text(simple.ci, signed)}).",
+                {"rank": own, "minus_regression": rival, "minus_category_rate": simple})
+
+    def helps(self, condition: str) -> Judged | None:
+        gain = self.value(rank, condition, "no_history")
+        if None in gain:
+            return None
+        return (mark_gain(gain), f"Rank correlation changes by {signed(gain.value)} ({ci_text(gain.ci, signed)}).", {"gain": gain})
+
+    def spots_misfits(self) -> Judged | None:
+        lead = self.atypical_main
+        if lead is None or None in (got := self.pairs(lead)["hinted"])["minus_rule"]:
+            return None
+        edge, rule = got["minus_rule"], self.pairs(RULE)["hinted"]
+        return (side(edge.ci),
+                f"`{lead}` gets {pct(got['rate'])} of {got['n']} pairs right, {_points(edge.value)} against the rule ({ci_text(edge.ci, _points)}).",
+                {"pairs": got["n"], "model": Estimate(got["rate"], got["ci"]), "rule": Estimate(rule["rate"], rule["ci"]), "minus_rule": edge})
+
+    def reads_the_person(self) -> Judged | None:
+        lead = self.atypical_main
+        if lead is None or None in (diff := (got := self.by_type(lead))["difference"]) or min(got[g]["n"] for g in ("breaks", "fits")) < MIN_ORDERS:
+            return None
+        rule = self.by_type(RULE)["difference"]
+        return (mark_similar(diff),
+                f"`{lead}` gets {pct(got['breaks']['rate'])} of pairs right where a stereotype is broken and {pct(got['fits']['rate'])} elsewhere: "
+                f"{_points(diff.value)} ({ci_text(diff.ci, _points)}). The same difference for the rule: {_points(rule.value)}.",
+                got | {"rule_difference": rule})
+
+    def copes_with_little(self) -> Judged | None:
+        s = self.main
+        if s is None:
+            return None
+        said, numbers, groups = [], {}, []
+        for what, split, little in (("New customers", "tenure", "new"), ("New products", "product_age", "launch")):
+            got, usual = self.group(s, split, little), self.group(s, split, "established")
+            if min(got["n"], usual["n"]) < MIN_ORDERS or None in (got["calibration_gap"], got["spread"], usual["spread"]):
+                return None
+            groups.append((got["spread"] < usual["spread"], mark_calibration(got["calibration_gap"], got["steady"])))
+            how = {1: ", steadily too high", -1: ", steadily too low", 0: ""}[got["steady"]]
+            said.append(f"{what}: likelihoods vary by {100 * got['spread']:.1f} points, against {100 * usual['spread']:.1f} for established ones; "
+                        f"calibration gap {100 * got['calibration_gap']:.1f} points{how}.")
+            numbers[f"{split}_{little}"] = {k: got[k] for k in ("n", "spread", "calibration_gap", "bias", "steady")} | {"established_spread": usual["spread"]}
+        return mark_little_data(groups), " ".join(said), numbers
+
+    def judgement(self) -> list[str]:
+        out = ["The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. \"Clearly\" means that the 95% "
+               "interval of a difference excludes zero."]
+        out += table(["#", "Question", "Verdict", "Why"], [
+            [v["number"], v["question"], Shown(f"**{v['verdict'].replace('_', ' ')}**", v["verdict"]), v["why"]] for v in self.verdicts()])
+        return out + ["Where the marks leave room, they were read as follows.", "", *READING]
 
     # 1 ---------------------------------------------------------------------------------------
 
@@ -471,11 +816,11 @@ class Report:
         sources = [*(c for c in MAIN if self.on("returned", c)), "product_shrunk", "logistic_full", CEILING]
         lines = []
         for x in sources:
-            cs = self.on("returned", x)
-            lines.append([name(x), len(cs), pct(average(lambda c: c.values["returned"][x])(cs)), cell(*self.value(auc, x)),
-                          "1" if x == CEILING else cell(*self.value(rank, x)), cell(*self.value(skill, x), pct)])
+            got = self.scores(x)
+            lines.append([name(x), got["n"], pct(got["likelihood"]), cell(*got["auroc"]),
+                          Shown("1", 1) if x == CEILING else cell(*got["rank"]), cell(*got["skill"], pct)])
         cs = self.on("returned", s)
-        out = [f"True odds average {pct(average(lambda c: c.odds)(cs))}, and {pct(average(lambda c: float(c.returned))(cs))} of "
+        out = [f"True odds average {pct(ODDS(cs))}, and {pct(CAME_BACK(cs))} of "
                "orders came back. Brackets hold 95% intervals (CI): the range this much data leaves plausible."]
         out += table(["Source", "n", "Average likelihood", "AUROC", "Rank correlation", "Skill"], lines)
         out += [
@@ -506,14 +851,14 @@ class Report:
             out.append(line)
         out += [f"- **{what}.** {self.effect_verdict(what, a, b)}" for what, a, b in EFFECTS[:2] if self.on("returned", a, b)]
         if lead := self.atypical_main:
-            pairs = pair_test(self.on("atypical", lead), lead, hinted=True)
+            pairs = self.pairs(lead)["hinted"]
             if pairs["n"]:
-                edge = pair_test(self.on("atypical", lead), lead, RULE, hinted=True)
-                verdict = {1: "The model beats", -1: "The model loses to", 0: "This run does not separate it from"}[side(edge["ci"])]
+                edge = pairs["minus_rule"]
+                verdict = {1: "The model beats", -1: "The model loses to", 0: "This run does not separate it from"}[side(edge.ci)]
                 out.append(f"- **Out-of-character orders.** For the same product, `{lead}` rates the customer it does not fit as "
                            f"more atypical {pct(pairs['rate'])} of the time, where guessing gives 50% "
                            f"({ci_text(pairs['ci'], pct)}). {versus_guessing(pairs['ci'])} {verdict} a simple rule "
-                           f"(difference {_points(edge['rate'])}, {ci_text(edge['ci'], _points)}).")
+                           f"(difference {_points(edge.value)}, {ci_text(edge.ci, _points)}).")
         return out
 
     # 2 ---------------------------------------------------------------------------------------
@@ -534,7 +879,6 @@ class Report:
             return ["No return question was answered."]
         cs = self.on("returned", s)
         p = lambda c: c.values["returned"][s]  # noqa: E731
-        odds, came_back = average(lambda c: c.odds), average(lambda c: float(c.returned))
         out = ["If the API says 20% and the order comes back, that does not prove it wrong: one in five such orders should come "
                "back. Only a group can test it, by checking whether about 20 in every 100 such orders do.", "",
                "So each table sets three things side by side: the **likelihood** the API returned, the **true odds** that only the "
@@ -545,12 +889,10 @@ class Report:
 
         out += ["", f"**1. Orders grouped by likelihood, `{s}`.** For a well-judged likelihood, all three rates match in every row."]
         lines, found = [], defaultdict(list)
-        for group, part in buckets(cs, s):
-            miss = estimate(part, average(lambda c: p(c) - c.odds))
-            lines.append([group, len(part), pct(average(p)(part)), pct(odds(part)), cell(*estimate(part, came_back), pct),
-                          cell(*miss, _points)])
-            if len(part) >= MIN_ORDERS:
-                found[side(miss[1])].append(group)
+        for b in self.calibration(s)["buckets"]:
+            lines.append([bucket_name(b), *calibration_cells(b, b["miss"])])
+            if b["n"] >= MIN_ORDERS:
+                found[side(b["miss"].ci)].append(bucket_name(b))
         out += table(["Likelihood", "n", "Average likelihood", "True odds", "Came back", "Likelihood minus true odds"], lines)
         said = {1: "too high", -1: "too low", 0: "not clearly off"}
         if found:
@@ -560,51 +902,50 @@ class Report:
         conditions = self.conditions("returned")
         out += ["**The same for every condition.**"]
         out += table(["Condition", "n", "Average likelihood", "True odds", "Came back", "Likelihood minus true odds"],
-                     [[name(x), len(part := self.on("returned", x)), pct(average(lambda c: c.values["returned"][x])(part)),
-                       pct(odds(part)), cell(*estimate(part, came_back), pct), cell(*self.value(bias, x), _points)] for x in conditions])
+                     [[name(x), *calibration_cells(self.calibration(x), self.calibration(x)["bias"])] for x in conditions])
         main = [x for x in MAIN if x in conditions]
-        groups = {x: dict(buckets(self.on("returned", x), x)) for x in main}
+        groups = {x: {b["from"]: b for b in self.calibration(x)["buckets"]} for x in main}
         out += ["Each cell below reads: average likelihood / true odds / came back (n)."]
-        out += table(["Likelihood", *map(name, main)], [
-            [g, *("-" if g not in groups[x] else
-                  f"{whole(average(lambda c: c.values['returned'][x])(part := groups[x][g]))} / {whole(odds(part))} / "
-                  f"{whole(came_back(part))} ({len(part)})" for x in main)]
-            for g in map(bucket_name, zip(BUCKETS, BUCKETS[1:])) if any(g in groups[x] for x in main)])
+        lines = []
+        for low, high in zip(BUCKETS, BUCKETS[1:]):
+            row = [groups[x].get(low) for x in main]
+            if any(row):
+                lines.append([bucket_name({"from": low, "to": high}), *("-" if b is None else mix(
+                    "{likelihood} / {true_odds} / {came_back} ({n})", likelihood=whole(b["likelihood"]), true_odds=whole(b["true_odds"]),
+                    came_back=whole(b["came_back"].value), n=b["n"]) for b in row)])
+        out += table(["Likelihood", *map(name, main)], lines)
 
         out += [f"**2. Orders that came back against orders that were kept, `{s}`.** Half of each group lies between the quarter marks."]
-        halves = {what: [c for c in cs if c.returned is back] for what, back in (("Came back", True), ("Kept", False))}
+        halves = [self.distribution(x) for x in (s, CEILING)]
         lines = []
-        for what, part in halves.items():
-            marks = [[pct(quantile_of([get(c) for c in part], [c.weight for c in part], q)) for q in (0.25, 0.5, 0.75)]
-                     for get in (p, lambda c: c.odds)]
-            lines.append([what, len(part), *(f"{mid} ({low} to {high})" for low, mid, high in marks)])
+        for what, title in (("came_back", "Came back"), ("kept", "Kept")):
+            marks = [[pct(half[what]["quantiles"][q]) for q in ("0.25", "0.5", "0.75")] for half in halves]
+            lines.append([title, halves[0][what]["n"], *(mix("{median} ({low} to {high})", low=a, median=b, high=c) for a, b, c in marks)])
         out += table(["Outcome", "n", "Likelihood, median (quarter marks)", "True odds, median (quarter marks)"], lines)
-        if all(halves.values()):
-            above = []
-            for get in (p, lambda c: c.odds):
-                middle = quantile_of([get(c) for c in halves["Came back"]], [c.weight for c in halves["Came back"]], 0.5)
-                above.append(pct(average(lambda c: float(get(c) >= middle))(halves["Kept"])))
-            out += [f"The groups overlap: {above[0]} of kept orders got a likelihood at least as high as the middle returned order. "
-                    f"Some overlap is unavoidable, because outcomes contain luck: with the true odds it is {above[1]}.", ""]
+        above = [half["kept"].get("at_or_above_middle_return") for half in halves]
+        if None not in above:
+            out += [f"The groups overlap: {pct(above[0])} of kept orders got a likelihood at least as high as the middle returned order. "
+                    f"Some overlap is unavoidable, because outcomes contain luck: with the true odds it is {pct(above[1])}.", ""]
 
         rival = RIVALS.get(s, "logistic")
         out += ["**3. If the store acted on the riskiest orders.** A false alarm is an order that was flagged but kept."]
         lines = []
-        for share in FLAGGED:
-            picked = flagged([p(c) for c in cs], [c.weight for c in cs], share)([1] * len(cs))
+        for percent in FLAGGED:
+            share, at = percent / 100, percent - 1
+            picked = flagged([p(c) for c in cs], [c.weight for c in cs])([1] * len(cs), share)
             of = lambda get: weighted_mean([get(c) for c in cs], picked)  # noqa: E731
             back = of(lambda c: float(c.returned))
             lines.append([f"{share:.0%}", pct(of(p)), pct(of(lambda c: c.odds)), pct(back), pct(None if back is None else 1 - back),
-                          cell(*estimate(cs, caught(s, share)), pct), pct(caught(rival, share)(cs)), pct(caught(CEILING, share)(cs))])
+                          cell(self.curve(s)[at], interval_on(cs, caught(s, share)), pct), pct(self.curve(rival)[at]), pct(self.curve(CEILING)[at])])
         out += table(["Riskiest", "Average likelihood", "True odds", "Came back", "False alarms", "Share of all returns caught",
                       f"Caught by {name(rival)}", "Caught by true odds"], lines)
         out += ["Flagging at random would catch the same share of returns as of orders.", ""]
 
         out += ["**4. By how long the product has been on sale.** `launch`: under 60 days or under 30 units sold; `young`: up to a year."]
         lines = []
-        for group, part in self.by_product(cs):
-            lines.append([group, len(part), pct(average(p)(part)), pct(odds(part)), cell(*estimate(part, came_back), pct),
-                          cell(*estimate(part, bias(s)), _points), cell(*estimate(part, rank(s)))])
+        for title, split, want in PRODUCT_GROUPS:
+            if (got := self.group(s, split, want))["n"]:
+                lines.append([title, *calibration_cells(got, got["bias"]), cell(*got["rank"])])
         out += table(["Product", "n", "Average likelihood", "True odds", "Came back", "Likelihood minus true odds", "Rank correlation"], lines)
 
         ranked = sorted(cs, key=lambda c: (p(c), c.id))
@@ -614,9 +955,7 @@ class Report:
                            [[c.summary, whole(p(c)), whole(c.odds), "came back" if c.returned else "kept"] for c in ten])
 
     def by_product(self, cases: Sequence[Case]) -> list[tuple[str, list[Case]]]:
-        groups = [(a, [c for c in cases if c.age == a]) for a in AGES]
-        groups += [("replaces an earlier version", [c for c in cases if c.successor]),
-                   ("no earlier version", [c for c in cases if not c.successor])]
+        groups = [(title, [c for c in cases if SPLITS[split][0](c) == want]) for title, split, want in PRODUCT_GROUPS]
         return [(g, part) for g, part in groups if part]
 
     # 3 ---------------------------------------------------------------------------------------
@@ -631,9 +970,9 @@ class Report:
 
     def effects(self) -> list[str]:
         def row(what: str, a: str, b: str) -> list[Any]:
-            head = [what, f"`{a}` minus `{b}`", n := len(self.on("returned", a, b))]
-            shown = [self.value(stat, a, b) for stat in (rank, auc, gap)] if n else []
-            return head + ([cell(*v, signed) for v in shown] or ["not in this run"] * 3)
+            got = self.effect(a, b)
+            shown = [cell(*got[k], signed) for k in ("rank", "auroc", "gap")] if got["n"] else ["not in this run"] * 3
+            return [what, f"`{a}` minus `{b}`", got["n"], *shown]
 
         header = ["What is added", "Comparison", "n", "Rank correlation", "AUROC", "Gap to true odds"]
         out = ["Each row compares two conditions on the same orders; an interval that includes 0 means no clear difference. Rank "
@@ -670,34 +1009,27 @@ class Report:
 
     def atypical(self) -> list[str]:
         lead = self.atypical_main
-        counted = {c: pair_test(self.on("atypical", c), c)["n"] for c in self.conditions("atypical")}
+        counted = {c: self.pairs(c)["hinted"]["n"] + self.pairs(c)["none"]["n"] for c in self.conditions("atypical")}
         conditions = [c for c, n in counted.items() if c == lead or n >= MIN_PAIRS]
         out = [] if conditions else ["The model answered no question about atypical orders. Simple methods only.", ""]
         sources = [*conditions, *baselines.ATYPICAL_BASELINES]
-
-        def scored(s: str) -> list[Case]:
-            return [c for c in self.on("atypical", s) if c.kind in ("atypical", *FITTING)]
 
         out += ["Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one "
                 "it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.", "",
                 "**The first table** holds all pairs where the ledger of the customer it fits shows some support for the item, a *hint*. "
                 "\"Minus rule\" is the lead over *unusual share* on the same pairs."]
-        groups = {"Only the fitting customer has a hint (clean)": lambda a, b: b.hinted and not a.hinted,
-                  "Both have a hint": lambda a, b: b.hinted and a.hinted,
-                  "The fitting customer has none": lambda a, b: not b.hinted}
+        apart = ("clean", "both", "none")
         main, split = [], []
         for s in sources:
-            pairs = pairs_of(self.on("atypical", s))
-            hinted = [p for p in pairs if p[1].hinted]
-            rate, edge = _pair_rate(hinted, s), _pair_rate(hinted, s, RULE)
-            main.append([name(s), rate["n"], cell(rate["rate"], rate["ci"], pct), "-" if s == RULE else cell(edge["rate"], edge["ci"], _points)])
-            rates = [_pair_rate([p for p in pairs if keep(*p)], s) for keep in groups.values()]
-            split.append([name(s), *(cell(t["rate"], t["ci"], pct) + f", n={t['n']}" for t in rates)])
+            got = self.pairs(s)
+            hinted = got["hinted"]
+            main.append([name(s), hinted["n"], cell(hinted["rate"], hinted["ci"], pct), "-" if s == RULE else cell(*hinted["minus_rule"], _points)])
+            split.append([name(s), *(rate_cell(got[g]) for g in apart)])
         out += table(["Source", "Pairs", "Unfitting customer rated higher", "Minus rule"], main)
         out += ["**The same by who has a hint.** Where the fitting customer has none, no reader of the ledger could be expected to get "
                 "the pair right. Where both have one, the ledger points both ways. Restricting to clean pairs favours the simple rule, "
                 "because \"no hint\" resembles what the rule measures; that is why the first table keeps both kinds."]
-        out += table(["Source", *groups], split)
+        out += table(["Source", *(PAIR_GROUPS[g][0] for g in apart)], split)
         out += ["*Never bought this kind* asks only whether the customer has bought in this category and subcategory before. "
                 "*Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind "
                 "of thing is partly what out of character means, so this rule is a strong opponent by construction.", ""]
@@ -708,10 +1040,9 @@ class Report:
                 "whether one is out of character is arguable. Orders in an unusual size are left out because nearly all are clothing, "
                 "so the product alone would give them away."]
         out += table(["Source", "n", "AUROC", "Minus rule"], [
-            [name(s), len(scored(s)), cell(*estimate(scored(s), spots_atypical(s))),
-             "-" if s == RULE else cell(*estimate(scored(s), minus(spots_atypical(s), spots_atypical(RULE))), signed)] for s in sources])
+            [name(s), (got := self.spotting(s))["n"], cell(*got["auroc"]), "-" if s == RULE else cell(*got["minus_rule"], signed)] for s in sources])
         if conditions:
-            value, ci = estimate(scored(lead), minus(spots_atypical(lead), spots_atypical(RULE)))
+            value, ci = self.spotting(lead)["minus_rule"]
             if value is not None:
                 out += [f"Overall, `{lead}` {AGAINST_RULE[side(ci)]}: AUROC differs by {signed(value)} ({ci_text(ci, signed)}).", ""]
         out += self.by_novelty(sources)
@@ -722,16 +1053,16 @@ class Report:
             for s in conditions:
                 by_kind = {k: [c for c in self.on("atypical", s) if c.kind == k] for k in KINDS}
                 mean_p = average(lambda c: c.values["atypical"][s], weighted=False)
-                lines.append([name(s), *(cell(*estimate(by_kind[k], mean_p), pct) + f", n={len(by_kind[k])}" for k in KINDS)])
+                lines.append([name(s), *(rate_cell({"n": len(by_kind[k])} | dict(zip(("rate", "ci"), estimate(by_kind[k], mean_p)))) for k in KINDS)])
             out += table(["Condition", *KINDS], lines) + self.kinds_verdict(lead)
 
         out += ["**By how long the customer has shopped here** (AUROC). New customers have 1-3 past orders, "
                 "medium 4-15, established 16 or more."]
-        out += table(["Source", *TENURES], [[name(s), *(cell(*estimate([c for c in scored(s) if c.tenure == t], spots_atypical(s)))
+        out += table(["Source", *TENURES], [[name(s), *(cell(*estimate([c for c in self.scored(s) if c.tenure == t], spots_atypical(s)))
                                                        for t in TENURES)] for s in sources])
         if conditions:
             part = lambda t: spots_atypical(lead).among(lambda c: c.tenure == t)  # noqa: E731
-            value, ci = estimate(scored(lead), minus(part("established"), part("new")))
+            value, ci = estimate(self.scored(lead), minus(part("established"), part("new")))
             if value is not None:
                 verdict = {1: "It does better with a longer history.", -1: "It does worse with a longer history.", 0: UNSHOWN}
                 out.append(f"`{lead}`, established minus new customers: {signed(value)} ({ci_text(ci, signed)}). {verdict[side(ci)]}")
@@ -745,7 +1076,7 @@ class Report:
                 cases = [c for c in self.on("atypical", s) if c.kind in ("atypical", *FITTING) and c.new_kind is new]
                 odd = sum(c.atypical for c in cases)
                 edge = estimate(cases, minus(spots_atypical(s), spots_atypical(RULE)))
-                lines.append([group, name(s), f"{odd} / {len(cases) - odd}", cell(*estimate(cases, spots_atypical(s))),
+                lines.append([group, name(s), mix("{atypical} / {fitting}", atypical=odd, fitting=len(cases) - odd), cell(*estimate(cases, spots_atypical(s))),
                               "-" if s == RULE else cell(*edge, signed)])
                 if s == self.atypical_main and edge[0] is not None:
                     value, ci = estimate(cases, spots_atypical(s))
@@ -778,10 +1109,10 @@ class Report:
         conditions, s = self.conditions("returned"), self.main
         lines = []
         for x in [*conditions, *baselines.RETURN_BASELINES, CEILING]:
-            exact = x == CEILING  # its gap and rank correlation are 0 and 1 by definition
-            lines.append([name(x), len(self.on("returned", x)), cell(*self.value(auc, x)), cell(*self.value(brier, x), num3),
-                          "0 (reference)" if x == "store_rate" else cell(*self.value(skill, x), pct),
-                          "0" if exact else cell(*self.value(gap, x)), "1" if exact else cell(*self.value(rank, x))])
+            exact, got = x == CEILING, self.scores(x)
+            lines.append([name(x), got["n"], cell(*got["auroc"]), cell(*got["brier"], num3),
+                          Shown("0 (reference)", 0) if x == "store_rate" else cell(*got["skill"], pct),
+                          Shown("0", 0) if exact else cell(*got["gap"]), Shown("1", 1) if exact else cell(*got["rank"])])
         out = table(["Source", "n", "AUROC", "Brier", "Skill", "Gap to true odds", "Rank correlation"], lines)
         if len({row[1] for row in lines}) > 1:
             out += ["Rows with a different n cover different orders, so do not compare them here; the paired tables above do.", ""]
@@ -823,39 +1154,67 @@ class Report:
                 by_fact[r.question].append((r, label(truth[r.question])))
         return by_fact
 
-    def persona(self) -> list[str]:
-        """What the model infers about the person from the ledger alone."""
-        by_fact = self.judged_facts()
-        if not by_fact:
-            return ["No question about the customers themselves was answered in this run."]
-        lines, tenures, better, worse = [], [], [], []
-        for fact, pairs in by_fact.items():
+    @once
+    def persona_scores(self) -> list[dict[str, Any]]:
+        out = []
+        for fact, pairs in self.judged_facts().items():
             hits = [float(label(r.predicted) == t) for r, t in pairs]
             common, k = Counter(t for _, t in pairs).most_common(1)[0]
             guess = [float(t == common) for _, t in pairs]
-            diff = m.paired_bootstrap(guess, hits)
-            {1: better, -1: worse, 0: []}[side(diff["ci"])].append(fact)
+            leads = [h - g for h, g in zip(hits, guess)]
             balanced, n_classes = balanced_accuracy(pairs)
             nouls = [(r.probs["true"], t == "true") for r, t in pairs if r.type == "noul"]
-            area = area_ci = None
+            area = Estimate(None)
             if nouls:
                 value = auroc_of(*zip(*nouls))
-                area, area_ci = value([1] * len(nouls)), interval(value, range(len(nouls)))
-            lines.append([fact, len(pairs), cell(m.mean(hits), m.wilson(sum(hits), len(hits)), pct), f"{pct(k / len(pairs))} ({'yes' if common == 'true' else 'no' if common == 'false' else common})",
-                          cell(diff["diff"], diff["ci"], _points), f"{pct(balanced)} ({pct(1 / n_classes)})" if balanced is not None else "n/a",
-                          cell(area, area_ci)])
-            row = [fact]
+                area = Estimate(value([1] * len(nouls)), interval(value, range(len(nouls))))
+            tenures = {}
             for t in TENURES:
                 part = [(h, g) for (r, _), h, g in zip(pairs, hits, guess) if self.tenure.get(r.meta["customer_id"]) == t]
-                row.append(f"{pct(m.mean([h for h, _ in part]))} vs {pct(m.mean([g for _, g in part]))}, n={len(part)}" if part else "n/a")
-            tenures.append(row)
+                tenures[t] = {"right": m.mean([h for h, _ in part]), "commonest": m.mean([g for _, g in part]), "n": len(part)}
+            out.append({"fact": fact, "n": len(pairs), "right": Estimate(m.mean(hits), m.wilson(sum(hits), len(hits))),
+                        "commonest": k / len(pairs), "commonest_answer": {"true": "yes", "false": "no"}.get(common, common),
+                        "difference": Estimate(m.mean(leads), interval(mean_of(leads), range(len(leads)))), "balanced_accuracy": balanced,
+                        "any_fixed_answer": 1 / n_classes if balanced is not None else None, "auroc": area, "by_tenure": tenures,
+                        "by_type": self.facts_by_type()[fact]})
+        return out
+
+    @once
+    def facts_by_type(self) -> dict[str, dict[str, Any]]:
+        """Facts guessed right, apart for customers who defy a stereotype and the others."""
+        breaks, out = {c.customer: c.breaks_type for c in self.cases.values()}, {}
+        for fact, pairs in self.judged_facts().items():
+            hits = [float(label(r.predicted) == t) for r, t in pairs]
+            defies = [breaks[r.meta["customer_id"]] for r, _ in pairs]
+            value = split_means(hits, defies)
+            out[fact] = {}
+            for what, want in (("breaks", True), ("fits", False)):
+                part = [h for h, d in zip(hits, defies) if d is want]
+                out[fact][what] = {"n": len(part), "rate": m.mean(part), "ci": m.wilson(sum(part), len(part))}
+            enough = min(out[fact][g]["n"] for g in ("breaks", "fits")) >= MIN_GROUP
+            out[fact]["difference"] = Estimate(value([1] * len(hits)), interval(value, range(len(hits)))) if enough else None
+        return out
+
+    def persona(self) -> list[str]:
+        """What the model infers about the person from the ledger alone."""
+        found = self.persona_scores()
+        if not found:
+            return ["No question about the customers themselves was answered in this run."]
+        better, worse = ([f["fact"] for f in found if side(f["difference"].ci) == way] for way in (1, -1))
+        lines, tenures = [], []
+        for f in found:
+            lines.append([f["fact"], f["n"], cell(*f["right"], pct), mix("{share} ({answer})", share=pct(f["commonest"]), answer=f["commonest_answer"]),
+                          cell(*f["difference"], _points), "n/a" if f["balanced_accuracy"] is None else mix(
+                              "{balanced} ({fixed})", balanced=pct(f["balanced_accuracy"]), fixed=pct(f["any_fixed_answer"])), cell(*f["auroc"])])
+            tenures.append([f["fact"], *(mix("{right} vs {commonest}, n={n}", right=pct(t["right"]), commonest=pct(t["commonest"]), n=t["n"])
+                                         if t["n"] else "n/a" for t in f["by_tenure"].values())])
         out = ["Can the model work out who the customer is from the ledger? The bar is not 50%: if 90% of customers have no cat, "
                "always saying \"no cat\" is right 90% of the time without looking."]
         out += table(["Fact", "n", "Right", "Always saying the commonest answer", "Difference", "Balanced accuracy (any fixed answer)", "AUROC"], lines)
         quoted = lambda names: ", ".join(f"`{x}`" for x in names)  # noqa: E731
         out.append(f"- Clearly more often right than the commonest answer: {quoted(better) or 'none'}."
                    + (f" Clearly less often: {quoted(worse)}." if worse else ""))
-        out += [f"- With {len(by_fact)} facts tested, one can look clear by luck.",
+        out += [f"- With {len(found)} facts tested, one can look clear by luck.",
                 f"- **Balanced accuracy** averages the share right within each true answer, so rare answers count as much as common "
                 f"ones. Answers true of fewer than {MIN_CLASS} customers are left out. AUROC shows whether the probabilities "
                 "carry information even when the yes/no answer is always the same.",
@@ -870,7 +1229,7 @@ class Report:
                "stereotypes does well on the others and worse on them; one that reads the ledger does about as well on both."]
         found = []
 
-        def verdict(what: str, diff: float, ci: m.Interval | None, enough: bool) -> str:
+        def verdict(what: str, diff: float | None, ci: m.Interval | None, enough: bool) -> str:
             if not enough or ci is None:
                 return f"- {what}: too few to tell."
             said = {1: "better where the stereotype is broken, so no sign of leaning on it",
@@ -878,36 +1237,22 @@ class Report:
             return f"- {what}: {said[side(ci)]} ({_points(diff)}, {ci_text(ci, _points)})."
 
         if lead := self.atypical_main:
-            pairs = pairs_of(self.on("atypical", lead), hinted=True)
-            defies = [a.breaks_type or b.breaks_type for a, b in pairs]
-            groups = [[p for p, d in zip(pairs, defies) if d is want] for want in (True, False)]
             lines = []
             for x in (lead, RULE):
-                rates = [_pair_rate(g, x) for g in groups]
-                value = split_means(pair_wins(pairs, x), defies)
-                diff = value([1] * len(pairs)) if pairs else None
-                ci = None if diff is None else pair_interval(value, pairs)
-                lines.append([name(x), *(cell(t["rate"], t["ci"], pct) + f", n={t['n']}" for t in rates), cell(diff, ci, _points)])
-                if x == lead and pairs:
-                    found.append(verdict("Pairs", diff, ci, min(map(len, groups)) >= MIN_ORDERS))
+                got = self.by_type(x)
+                lines.append([name(x), rate_cell(got["breaks"]), rate_cell(got["fits"]), cell(*got["difference"], _points)])
+                if x == lead and got["difference"].value is not None:
+                    found.append(verdict("Pairs", *got["difference"], min(got["breaks"]["n"], got["fits"]["n"]) >= MIN_ORDERS))
             out += ["", "**Unfitting customer rated higher**, on pairs with a hint. A pair counts as breaking a stereotype when either of its "
                     "two customers does. The rule knows no stereotypes, so its row shows whether one group is simply harder."]
             out += table(["Source", "Breaks a stereotype", "Does not", "Difference"], lines)
 
         lines = []
-        by_fact = self.judged_facts()
-        for fact in sorted(by_fact, key=lambda f: f != "gender"):
-            pairs = by_fact[fact]
-            hits = [float(label(r.predicted) == t) for r, t in pairs]
-            defies = [breaks[r.meta["customer_id"]] for r, _ in pairs]
-            groups = [[h for h, d in zip(hits, defies) if d is want] for want in (True, False)]
-            value = split_means(hits, defies)
-            diff, enough = value([1] * len(hits)), min(map(len, groups)) >= MIN_GROUP
-            ci = interval(value, range(len(hits))) if enough else None
-            lines.append([fact, *(cell(m.mean(g), m.wilson(sum(g), len(g)), pct) + f", n={len(g)}" for g in groups),
-                          cell(diff, ci, _points) if enough else "too few to tell"])
+        for fact, got in sorted(self.facts_by_type().items(), key=lambda f: f[0] != "gender"):
+            diff = got["difference"]
+            lines.append([fact, rate_cell(got["breaks"]), rate_cell(got["fits"]), cell(*diff, _points) if diff else "too few to tell"])
             if fact == "gender":
-                found.append(verdict("Gender", diff, ci, enough))
+                found.append(verdict("Gender", *(diff or (None, None)), diff is not None))
         if lines:
             out += ["**Facts about the customer guessed right.**"]
             out += table(["Fact", "Breaks a stereotype", "Does not", "Difference"], lines)
@@ -941,9 +1286,9 @@ class Report:
                 skipped.append(f"{a.lower()} against {b} ({sizes[0]} and {sizes[1]} customers)")
                 continue
             both = [c for c in cs if in_a(c) or in_b(c)]
-            row = [f"{a} / {b}", f"{sizes[0]} / {sizes[1]}"]
-            for get in (average(lambda c: c.values["returned"][s]), average(lambda c: c.odds), average(lambda c: float(c.returned))):
-                row.append(" / ".join(pct(get(g)) for g in groups))
+            row = [f"{a} / {b}", mix("{first} / {second}", first=sizes[0], second=sizes[1])]
+            for get in (average(lambda c: c.values["returned"][s]), ODDS, CAME_BACK):
+                row.append(mix("{first} / {second}", first=pct(get(groups[0])), second=pct(get(groups[1]))))
             for stat, what in ((gap(s), "average miss"), (bias(s), "lean")):
                 value, ci = estimate(both, minus(stat.among(in_a), stat.among(in_b)))
                 row.append(cell(value, ci, _points))
@@ -1000,21 +1345,31 @@ class Report:
 
     # 9 ---------------------------------------------------------------------------------------
 
-    def behaviour(self) -> list[str]:
-        best = m.best_results(self.results)
-        lines = []
+    @once
+    def requests(self) -> dict[str, dict[str, Any]]:
+        best, out = m.best_results(self.results), {}
         for c in dict.fromkeys([*ORDER, "persona", *(i.meta["condition"] for i in self.items)]):
-            items = [i for i in self.items if i.meta["condition"] == c]
-            if not items:
-                lines.append([f"`{c}`", 0, *["not in this run"] * 5])
-                continue
-            got = [best[i.id] for i in items if i.id in best]
+            ids = [i.id for i in self.items if i.meta["condition"] == c]
+            got = [best[i] for i in ids if i in best]
             ok = [r for r in got if not r.error and r.response]
             lat = m.latency(got)
             tokens = [t for r in ok if (t := (r.response.get("usage") or {}).get("total_input_tokens")) is not None]
-            lines.append([f"`{c}`", len(items), len(ok), len(got) - len(ok), len(items) - len(got),
-                          f"{lat['p50']:.0f} / {lat['p95']:.0f} ms (n={lat['n']})" if lat["n"] else "n/a",
-                          f"{m.mean(tokens):,.0f}" if tokens else "n/a"])
+            out[c] = {"requests": len(ids), "answered": len(ok), "failed": len(got) - len(ok), "not_run": len(ids) - len(got),
+                      "latency_ms": {"median": lat["p50"], "p95": lat["p95"], "n": lat["n"]} if lat["n"] else None,
+                      "input_tokens": m.mean(tokens)}
+        return out
+
+    def behaviour(self) -> list[str]:
+        best = m.best_results(self.results)
+        lines = []
+        for c, got in self.requests().items():
+            if not got["requests"]:
+                lines.append([f"`{c}`", 0, *["not in this run"] * 5])
+                continue
+            lat, tokens = got["latency_ms"], got["input_tokens"]
+            lines.append([f"`{c}`", *(got[k] for k in ("requests", "answered", "failed", "not_run")),
+                          Shown(f"{lat['median']:.0f} / {lat['p95']:.0f} ms (n={lat['n']})", lat) if lat else "n/a",
+                          "n/a" if tokens is None else Shown(f"{tokens:,.0f}", tokens)])
         out = table(["Condition", "Requests", "Answered", "Failed", "Not run", "Latency, median / 95th percentile", "Input tokens, average"], lines)
         tokens = self.meta.get("input_tokens")
         out += [f"- Requests sent, retries included: {self.meta.get('requests_sent', 'not recorded')}. Input tokens in all: "
@@ -1032,31 +1387,107 @@ class Report:
             out += table(["Status", "Error", "Requests"], [[*key, n] for key, n in failures.most_common(10)])
         return out
 
+    @once
+    def sections(self) -> list[tuple[str, list[str]]]:
+        return [(title, body()) for title, body in (
+            ("Verdicts", self.judgement), ("Summary", self.summary), ("Likelihood against what happened", self.likelihood),
+            ("What helps: the customer's history or the product's track record?", self.effects),
+            ("Out-of-character orders", self.atypical), ("What the model infers about the customer", self.persona),
+            ("Does it lean on stereotypes?", self.stereotypes), ("Are errors spread evenly over customers?", self.evenness),
+            ("Does \"atypical\" feed the return estimate?", self.link), ("All sources, all measures", self.comparison),
+            ("Errors, speed and tokens", self.behaviour), ("Limits", lambda: LIMITS))]
+
+    def notice(self) -> str | None:
+        if self.meta.get("mock"):
+            return ("**MOCK RUN. NOT EVIDENCE.** Every model answer below was made up by an offline stand-in. The model's "
+                    "numbers show that the pipeline runs and say nothing about any real model.")
+        if "mock" not in self.meta:
+            return ("**Origin not recorded.** The run does not say whether these answers came from the real API. "
+                    "Do not cite them.")
+        return None
+
+    def tag(self) -> str:
+        return " (MOCK, not evidence)" if self.meta.get("mock") else ""
+
     def build(self) -> str:
-        mock = bool(self.meta.get("mock"))
-        tag = " (MOCK, not evidence)" if mock else ""
-        out = [f"# Shop simulation: {self.meta.get('model', 'model not recorded')}{tag}", ""]
-        if mock:
-            out += ["> **MOCK RUN. NOT EVIDENCE.** Every model answer below was made up by an offline stand-in. The model's "
-                    "numbers show that the pipeline runs and say nothing about any real model.", ""]
-        elif "mock" not in self.meta:
-            out += ["> **Origin not recorded.** The run does not say whether these answers came from the real API. "
-                    "Do not cite them.", ""]
+        """report.md"""
+        out = [f"# Shop simulation: {self.meta.get('model', 'model not recorded')}{self.tag()}", ""]
+        if notice := self.notice():
+            out += [f"> {notice}", ""]
         out += [f"Started {_when(self.meta.get('started'))}, finished {_when(self.meta.get('finished'))}.", ""]
         if self.meta.get("stopped_early"):
             out += [f"**Stopped early:** {' '.join(str(self.meta['stopped_early']).split())}. Scores cover only what finished.", ""]
-        for title, body in (("Summary", self.summary), ("Likelihood against what happened", self.likelihood),
-                            ("What helps: the customer's history or the product's track record?", self.effects),
-                            ("Out-of-character orders", self.atypical),
-                            ("What the model infers about the customer", self.persona),
-                            ("Does it lean on stereotypes?", self.stereotypes),
-                            ("Are errors spread evenly over customers?", self.evenness),
-                            ("Does \"atypical\" feed the return estimate?", self.link),
-                            ("All sources, all measures", self.comparison),
-                            ("Errors, speed and tokens", self.behaviour), ("Limits", lambda: LIMITS)):
-            out += [f"## {title}{tag}", "", *body(), ""]
+        for title, body in self.sections():
+            out += [f"## {title}{self.tag()}", "", *body, ""]
         return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).rstrip() + "\n"
 
+    def data(self) -> dict[str, Any]:
+        """report.json; the keys are described at the top of this file."""
+        conditions, asked = self.conditions("returned"), self.requests()
+        main, simple = [c for c in MAIN if c in conditions], ["logistic", "logistic_full"]
+        blocks = [{"title": title + self.tag(), "blocks": [x.data if isinstance(x, Table) else {"text": str(x)} for x in body if x.strip()]}
+                  for title, body in self.sections()]
+        rows = [[*(c.values["returned"].get(s) for s in ("full", "raw", "logistic_full")), c.odds, c.returned, c.kind, c.tenure, c.age, c.category,
+                 *(c.values["atypical"].get(s) for s in ("full", "raw"))] for c in self.cases.values()]
+        spotters = [*self.conditions("atypical"), *baselines.ATYPICAL_BASELINES]
+        total = lambda key: sum(got[key] for got in asked.values())  # noqa: E731
+        return for_json({
+            "mock": self.meta.get("mock"), "notice": self.notice(),
+            "names": {s: name(s).strip("`") for s in [*conditions, *NAMES]},
+            "meta": {k: self.meta.get(k) for k in ("run", "model", "started", "finished", "stopped_early", "requests_sent", "input_tokens")} | {
+                "requests": total("requests"), "answered": total("answered"), "errors": total("failed"), "not_run": total("not_run"),
+                "by_condition": {c: got for c, got in asked.items() if got["requests"]},
+                "customers": len({c.customer for c in self.cases.values()}), "checkouts": len(self.cases)},
+            "lead": {"returned": self.main, "atypical": self.atypical_main},
+            "verdicts": self.verdicts(),
+            "scores": {s: self.scores(s) for s in [*conditions, *baselines.RETURN_BASELINES, CEILING]},
+            "effects": [{"what": what, "a": a, "b": b, "side_test": (what, a, b) in SIDE_TESTS} | self.effect(a, b) for what, a, b in EFFECTS + SIDE_TESTS],
+            "calibration": {c: self.calibration(c) for c in main},
+            "distributions": {s: self.distribution(s) for s in [*main, "logistic_full", CEILING]} if self.main else {},
+            "caught": {"share": [k / 100 for k in range(1, 101)], "sources": {s: self.curve(s) for s in [*main, *simple, CEILING]} | {
+                "random": [k / 100 for k in range(1, 101)]}} if self.main else None,
+            "pairs": {s: self.pairs(s) for s in spotters},
+            "atypical": {s: self.spotting(s) for s in spotters},
+            "persona": self.persona_scores(),
+            "stereotypes": {s: self.by_type(s) for s in ([self.atypical_main, RULE] if self.atypical_main else [])},
+            "splits": {split: {want: {s: self.group(s, split, want) for s in dict.fromkeys([self.main, "logistic_full"]) if s} for want in wants}
+                       for split, (_, wants) in SPLITS.items()},
+            "checkouts": {"columns": ["full", "raw", "logistic_full", "true_odds", "returned", "kind", "tenure", "product_age", "category",
+                                      "atypical_full", "atypical_raw"], "rows": rows},
+            "sections": blocks,
+        })
+
+
+SPLITS: dict[str, tuple[Callable[[Case], Any], tuple]] = {
+    "tenure": (lambda c: c.tenure, TENURES), "product_age": (lambda c: c.age, AGES),
+    "has_predecessor": (lambda c: c.successor, (True, False)), "breaks_type": (lambda c: c.breaks_type, (True, False))}
+PRODUCT_GROUPS = (*((a, "product_age", a) for a in AGES), ("replaces an earlier version", "has_predecessor", True),
+                  ("no earlier version", "has_predecessor", False))
+
+QUESTIONS = (  # question, holds up if, falls short if: word for word from docs/shop-goals.md
+    ("Does the likelihood of a return mean what it says?", "calibration gap at most 5 points",
+     "above 10 points, or steadily too high or too low"),
+    ("Does it rank risky orders above safe ones? (`full`)", "at least level with the regression",
+     "clearly below the regression, or no better than the category rate"),
+    ("Does customer history help? (`raw` against `no_history`)", "the interval of the gain excludes zero", "no gain"),
+    ("Does the product track record help? (`product_only` against `no_history`)", "the same",
+     "no gain. The regression barely gains from it either, so a small effect is expected"),
+    ("Can it tell an out-of-character order from a fitting one? (hinted pairs)", "beats the \"unusual share\" rule", "below the rule"),
+    ("Does it read the person, or the stereotype?", "similar for people who do and do not break type", "clearly worse for those who break type"),
+    ("Does it cope with little data? (new customers, new products)", "less certain, still calibrated", "confident and wrong"),
+)
+READING = [
+    f"- **1.** The calibration gap compares average likelihood with average true odds inside each range of likelihood, and averages the "
+    f"distances over all orders. Up to 5 points holds up, even with a steady lean. Above 5 a steady lean falls short; without one, 5 to 10 "
+    f"is undecided. *Steadily* too high means clearly so on average, and so in every range with {MIN_ORDERS} orders or more.",
+    "- **2 to 4.** Judged by rank correlation with the true odds. *At least level*, *no better* and *no gain* go by the measured value; "
+    "the interval shows how sure that is.",
+    "- **5.** *Beats* and *below* need an interval that excludes zero.",
+    "- **6.** *Similar* means that the interval rules out being 10 or more points worse. If it also excludes zero, the result is clearly "
+    "worse and falls short.",
+    "- **7.** *Less certain* means that likelihoods vary less than for established customers or products. *Calibrated* and *wrong* use the "
+    "marks of question 1. Both groups must hold up; one that is confident and wrong is enough to fall short.",
+]
 
 LIMITS = [
     "- **We wrote the return rules.** A good score means the model picks up patterns we put in the data. It does not show "
@@ -1067,8 +1498,8 @@ LIMITS = [
     "- **An AI wrote the customers.** They may be more stereotyped, and easier to guess, than real people.",
     "- **One run.** The service can change without notice, and other wording of the questions could score differently.",
     "- **Many comparisons.** With this many numbers, a few will look clear by luck.",
-    "- **The regressions learned from the same rules they are scored on.** They have thousands of past orders to learn from; the "
-    "model sees one customer at a time.",
+    "- **The regressions learned from the same rules they are scored on.** They have thousands of past orders to learn from, and "
+    "use every order of a customer. The model sees one customer at a time, and at most the latest 100 lines.",
 ]
 
 
@@ -1080,28 +1511,37 @@ ADDING = {"History": "Giving it the customer's ledger", "Track record": "Giving 
 SIDE_TESTS = (("Figures computed from the ledger", "raw_stats", "raw"), ("XML instead of JSON", "raw_xml", "raw"))
 
 
-def bucket_name(edges: tuple[float, float]) -> str:
-    return f"{edges[0]:.0%} to {edges[1]:.0%}"
+def bucket_name(b: dict[str, Any]) -> str:
+    return f"{b['from']:.0%} to {b['to']:.0%}"
 
 
-def buckets(cases: Sequence[Case], source: str) -> list[tuple[str, list[Case]]]:
-    """Fixed ranges of likelihood, the lower edge included; empty ones are dropped."""
+def _bucket(p: float) -> int:
+    """Number of the range of BUCKETS that holds p, the lower edge included."""
+    return min(bisect_right(BUCKETS, p), len(BUCKETS) - 1) - 1
+
+
+def buckets(cases: Sequence[Case], source: str) -> list[tuple[int, list[Case]]]:
+    """Cases by range of likelihood; empty ranges are dropped."""
     groups = defaultdict(list)
     for c in cases:
-        groups[min(bisect_right(BUCKETS, c.values["returned"][source]), len(BUCKETS) - 1)].append(c)
-    return [(bucket_name(BUCKETS[i - 1:i + 1]), groups[i]) for i in sorted(groups)]
+        groups[_bucket(c.values["returned"][source])].append(c)
+    return sorted(groups.items())
 
 
-def whole(x: float | None) -> str:
-    return "n/a" if x is None else f"{x:.0%}"
+def steady(cases: Sequence[Case], source: str, lean: m.Interval | None) -> int:
+    """+1 or -1 when the likelihoods are clearly too high or too low on average (`lean` is that interval),
+    and lie on that side in every bucket of some size; else 0."""
+    way = side(lean)
+    misses = [bias(source)(part) or 0 for _, part in buckets(cases, source) if len(part) >= MIN_ORDERS]
+    return way if misses and all(x * way > 0 for x in misses) else 0
+
+
+def calibration_cells(b: dict[str, Any], miss: Estimate) -> list[Any]:
+    return [b["n"], pct(b["likelihood"]), pct(b["true_odds"]), cell(*b["came_back"], pct), cell(*miss, _points)]
 
 
 def weighted_mean(xs: Sequence[float], weights: Sequence[float]) -> float | None:
     return mean_of(xs, weights)([1] * len(xs))
-
-
-def num3(x: float | None) -> str:
-    return "n/a" if x is None else f"{x:.3f}"
 
 
 def label(value: Any) -> str:
@@ -1139,7 +1579,7 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
         case = cases[cid] = Case(cid, who, t["kind"], t["atypical"] is True, t["p_return"], bool(t["returned"]),
                                  t["weight"], t["tenure"], t["pair_id"], predictions[cid]["never_bought"] > 0, t["hinted"],
                                  t["product_age"], t["has_predecessor"], t["breaks_type"],
-                                 predictions[cid]["summary"], predictions[cid]["items_past_year"])
+                                 *(predictions[cid][k] for k in ("summary", "category", "items_past_year")))
         case.values["returned"] = {k: predictions[cid][k] for k in baselines.RETURN_BASELINES} | {CEILING: case.odds}
         case.values["atypical"] = {k: predictions[cid][k] for k in baselines.ATYPICAL_BASELINES}
         facts[who], tenure[who] = t["facts"], t["tenure"]
@@ -1147,12 +1587,15 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
 
 
 def write_shop_report(run_dir: str | Path, shop_dir: str | Path = SHOP_DIR) -> Path:
+    """Write report.md and report.json into the run folder; returns the path of report.md."""
     run_dir = Path(run_dir)
-    meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+    meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8")) | {"run": run_dir.resolve().name}
     if run_dir.resolve().name.startswith("mock-"):
         meta["mock"] = True
     report = Report(read_items(run_dir / "items.jsonl"), read_results(run_dir / "results.jsonl"), meta,
                     *load_cases(Path(shop_dir)))
     path = run_dir / "report.md"
     path.write_text(report.build(), encoding="utf-8")
+    text = json.dumps(report.data(), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    (run_dir / "report.json").write_text(text + "\n", encoding="utf-8")
     return path

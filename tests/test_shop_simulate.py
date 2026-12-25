@@ -4,14 +4,14 @@ import json
 import random
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from math import log
 from statistics import correlation, fmean, median, pstdev
 
 import pytest
 
 from gd2.shop import simulate as sim
-from gd2.shop import source, view
+from gd2.shop import seasons, source, view
 from gd2.shop.baselines import Logistic
 
 
@@ -352,9 +352,122 @@ def test_people_differ_within_a_demographic(customers):
 
 def test_seasonal_clothes_sell_in_season(customers):
     sold = [(o.at.month, x.product) for c in customers for o, x in c.lines]
-    winter = [month in (9, 10, 11, 12, 1, 2) for month, p in sold if p.season is sim.WINTER]
-    summer = [month in (4, 5, 6, 7, 8) for month, p in sold if p.season is sim.SUMMER]
+    winter = [month in (9, 10, 11, 12, 1, 2) for month, p in sold if p.calendar.shape == "winter"]
+    summer = [month in (4, 5, 6, 7, 8) for month, p in sold if p.calendar.shape == "summer"]
     assert fmean(winter) > 0.8 and fmean(summer) > 0.7
+
+
+# --- seasons and sale events ---------------------------------------------------------------------
+
+
+def test_sale_events_fall_on_the_real_dates():
+    thursdays = {2021: 25, 2022: 24, 2023: 23, 2024: 28, 2025: 27, 2026: 26}
+    for year, thanksgiving in thursdays.items():
+        assert seasons.thanksgiving(year) == date(year, 11, thanksgiving)
+        (july, week), (monday, course) = seasons.sales(year)
+        assert july.weekday() == monday.weekday() == 0 and july.month == 7 and 12 <= july.day <= 18 and len(week) == 7
+        assert monday + timedelta(days=len(course) - 1) == date(year, 11, thanksgiving) + timedelta(days=4)
+        assert seasons.day_of(date(year, 11, thanksgiving) + timedelta(days=1)).sale == 1
+
+
+def test_every_calendar_averages_one_over_the_year(world):
+    for calendar in {p.calendar for p in world.market}:
+        for year in (2022, 2024):
+            days = [date(year, 1, 1) + timedelta(days=i) for i in range(365)]
+            assert fmean(calendar.on(seasons.day_of(d)) for d in days) == pytest.approx(1, abs=0.02)
+
+
+def in_black_week(day):
+    return day.month > 10 and seasons.day_of(day).sale > 0
+
+
+def full_years(customers):
+    """(customer, order, line) in calendar years over which the account was open."""
+    return [(c, o, x) for c in customers for o, x in c.lines
+            if c.opened < date(o.at.year, 1, 1) and o.at.year < c.as_of.year]  # fmt: skip
+
+
+def lift(days):
+    """Black Friday week over an ordinary day."""
+    return sum(map(in_black_week, days)) / 8 / (sum(not seasons.day_of(d).sale for d in days) / 350)
+
+
+def test_electronics_peak_in_black_friday_week_and_groceries_do_not(customers):
+    days = defaultdict(list)
+    for _, o, x in full_years(customers):
+        days[x.product.category].append(o.at.date())
+    found = {k: round(lift(v), 1) for k, v in days.items()}
+    print(found)
+    assert found["Electronics"] > 4 and found["Grocery & Household"] < 2.2
+    assert found["Electronics"] > max(v for k, v in found.items() if k != "Electronics")
+
+
+def test_everybody_elses_sales_follow_the_same_calendar(world):
+    sold = defaultdict(Counter)
+    for p, months in world.market.items():
+        for m, row in months.items():
+            if m < month("2026-01"):
+                sold[p.category][m % 12] += row.sold
+    november = {k: 12 * v[10] / v.total() for k, v in sold.items()}
+    assert november["Electronics"] > 1.5 and 0.9 < november["Grocery & Household"] < 1.1
+    january = Counter(k % 12 for months in world.market.values() for row in months.values() for k in row.back.elements())
+    january_sold = sum(v[0] for v in sold.values()) / sum(v.total() for v in sold.values())
+    assert january[0] / january.total() > january_sold
+
+
+def test_offers_are_deeper_and_more_frequent_in_sales(customers):
+    off = {True: [], False: []}
+    for c in customers:
+        for o, x in c.lines:
+            off[seasons.day_of(o.at.date()).sale > 0].append(x.discount)
+    (often, depth), (usually, plain) = ((fmean(d > 0 for d in v), fmean(d for d in v if d)) for v in (off[True], off[False]))
+    print(f"on offer {often:.0%} at {depth:.0f}% in sales, {usually:.0%} at {plain:.0f}% otherwise")
+    assert often > 1.4 * usually and depth > plain + 4
+
+
+def test_sales_move_orders_but_add_none(raw):
+    catalogue = sim.shelf(raw[1])
+    for thrift in (0.1, 0.9):
+        c = sim.Customer(sim.Life(shopper(id=f"t{thrift}", thrift=thrift, impulsive=0.8)), catalogue)
+        days = [date(2025, 1, 1) + timedelta(days=i) for i in range(365)]
+        assert fmean(c.rush(d)[0] for d in days) == pytest.approx(1, abs=0.01)
+
+
+def test_people_answer_sales_in_their_own_way(customers):
+    def part(people):
+        return fmean(seasons.day_of(o.at.date()).sale > 0 for c in people for o in c.orders)
+
+    ignoring, keen = [c for c in customers if not c.keen], [c for c in customers if c.keen > 1]
+    print(f"orders in sales: {part(ignoring):.1%} of those who ignore them, {part(keen):.1%} of the keen")
+    assert 0.1 < len(ignoring) / len(customers) < 0.3 and part(keen) > 1.25 * part(ignoring)
+    black_friday = date(2025, 11, 28)
+    assert max(c.rush(black_friday)[0] for c in ignoring) < fmean(c.rush(black_friday)[0] for c in keen)
+
+
+def test_presents_come_back_after_christmas(customers):
+    for c in customers:
+        for o, x in c.lines:
+            if x.returned and x.kind == "gift" and date(o.at.year, 11, 27) < o.at.date() < date(o.at.year, 12, 23):
+                assert x.returned_at.date() >= date(o.at.year, 12, 26)
+
+
+def test_twins_share_season_offer_and_price(customers):
+    seen = defaultdict(list)
+    for c in customers:
+        for o in c.checkouts:
+            if pair := c.pairs.get(o.lines[0].product.sku):
+                seen[pair].append((sim.season_of(c), o.lines[0].product, o.lines[0].discount, o.lines[0].qty))
+    assert all(len(v) == 2 and v[0] == v[1] for v in seen.values())
+
+
+def test_kinds_are_spread_evenly_over_the_seasons(customers):
+    kinds = defaultdict(Counter)
+    for c in customers:
+        kinds[sim.season_of(c)].update(o.lines[0].kind for o in c.checkouts)
+    assert set(kinds) == {"autumn", "sale", "december"} and min(v.total() for v in kinds.values()) >= 90
+    for v in kinds.values():
+        assert v["atypical"] / v.total() == pytest.approx(1 / 3, abs=0.03)
+        assert v["typical"] / v.total() == pytest.approx(0.43, abs=0.12)
 
 
 def test_only_gifts_are_wrapped(customers):
@@ -422,7 +535,7 @@ def test_sales_are_uneven_ramp_up_and_make_way_for_the_next_version(world):
     assert sum(lifetime[: len(lifetime) // 10]) > 0.3 * sum(lifetime)
     ages = Counter()
     for p, months in world.market.items():
-        if p.listed.year in (2022, 2023, 2024) and p.season is sim.ALL_YEAR and not p.newer:
+        if p.listed.year in (2022, 2023, 2024) and p.calendar.shape in ("flat", "even") and not p.newer:
             for m, row in months.items():
                 ages["first" if m - sim.month_of(p.listed) < 3 else "later"] += row.sold / p.popularity
             ages["n_first"] += 3

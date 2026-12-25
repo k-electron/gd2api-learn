@@ -19,7 +19,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from functools import cached_property
+from functools import cached_property, lru_cache
 from itertools import accumulate
 from pathlib import Path
 from statistics import fmean, median
@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from ..schema import DATA_DIR
 from .catalogue import child_size
+from .seasons import GIFTS, Calendar, busy_day, calendar_for, day_of
 from .view import first_visible
 from .source import LETTERS, PETS, load_catalogue, load_people
 
@@ -123,28 +124,19 @@ FADE, LATE_START = 0.06, 0.12  # accounts that slow down for good; that begin wi
 TASTE_DRIFT, TASTE_LASTS = (0.2, 0.5), 0.8  # spread of the emphasis on each interest, by `novelty`, per half-year
 
 COMFORT = [0, 25, 40, 65, 110, 200]  # a price that needs no second thought, by means 1-5: 0.6 income + 0.4 wealth
-MONTH_RATE = [0.9, 0.85, 0.9, 0.95, 1, 0.95, 1.05, 1, 0.95, 1, 1.5, 1.5]
-SEASON = {
-    "gardening": [0.2, 0.5, 1.8, 2.4, 2.2, 1.6, 1, 0.8, 0.8, 0.6, 0.3, 0.2],
-    "barbecue": [0.2, 0.3, 0.7, 1.4, 2, 2.2, 2, 1.5, 0.8, 0.4, 0.3, 0.4],
-    "outerwear": [1.4, 1, 0.7, 0.5, 0.3, 0.2, 0.2, 0.5, 1.2, 1.9, 2.1, 1.7],
-    "swimming": [0.6, 0.5, 0.7, 1, 1.6, 2, 2, 1.4, 0.7, 0.5, 0.4, 0.4],
-    "religious_festive": [0.2, 0.3, 0.9, 1, 0.5, 0.3, 0.3, 0.3, 0.6, 1.4, 2.6, 3],
-    "travel": [0.9, 0.9, 1, 1.2, 1.5, 1.6, 1.3, 0.9, 0.8, 0.8, 0.8, 0.9],
-    "stationery": [1.2, 0.8, 0.8, 0.8, 0.8, 0.8, 1.2, 1.9, 1.5, 0.9, 0.9, 0.9],
-    "strength": [1.8, 1.3, 1, 1, 1, 0.9, 0.8, 0.8, 1, 1, 0.9, 0.8],
-}
-# Clothes and shoes have no seasonal interest of their own, but these words in a title say when they sell.
-WINTER_WEAR = re.compile(r"\b(Coat|Puffer|Snowsuit|Snow Boots|Mittens|Beanie|Sweater|Cardigan|Pullover|Hoodie|"
-                         r"Winter|Flannel|Corduroy|Robe|Slippers|Fleece|Cashmere|Wool|Merino|Ankle Boots)\b")  # fmt: skip
-SUMMER_WEAR = re.compile(r"\b(Sundress|Shorts|Linen|Sandals|Swim\w*|Jammers|Short Sleeve|Sleeveless|Sun Hat)\b")
-WINTER = [1.6, 1.2, 0.6, 0.25, 0.1, 0.05, 0.05, 0.15, 1, 1.9, 2.2, 2]
-SUMMER = [0.1, 0.2, 0.6, 1.3, 2.1, 2.4, 2.1, 1.3, 0.4, 0.15, 0.1, 0.1]
-ALL_YEAR = [1.0] * 12
-
 # What each hidden trait does. "Price level" is the price over the median of the subcategory.
 PRICE_TILT = {"wealth": 1.0, "status": 1.8, "thrift": -1.6}  # demand goes with (price level) ** (sum of these)
-DISCOUNT = (0.04, 0.75)  # chance that a line was bought on offer: base, plus this times `thrift`; more in sales months
+DISCOUNT = (0.02, 0.62)  # chance that a line was bought on offer on an ordinary day: base, plus this times `thrift`
+OFFERS = (5, 10, 10, 15, 20, 20, 25, 30)  # per cent
+# At the height of a sale event, the chance that something is on offer anyway goes with how strongly its kind
+# sells then: 1 - 1 / (the calendar's `sale`), times this. Kinds that hardly sell better have ordinary offers.
+DEALS, DEAL_OFFERS = 0.95, (15, 20, 20, 25, 30, 30, 35, 40, 50)
+# How people respond to sales. Some ignore them: this share, less so the thrifty. The others care by thrift and
+# impulsiveness, 1 on average. Thrift also waits for them, and stocks up on what runs out anyway.
+IGNORE_SALES, KEEN, WAITS, STOCK_UP = 0.35, (0.2, 1.4, 0.6), 0.8, 0.8
+RESTOCKS = 0.3  # part of what makes people order that knows no season: things that ran out
+SALE_WHIMS, SALE_EXTRAS = 2.5, 0.2  # more whims and more lines, times `impulsive`, at the height of a sale
+TEMPTED = 0.25  # what is dear for a person seems less so in a sale: demand times (price / comfort) ** this
 LOYALTY = 3.2  # demand for a brand bought and kept before: times exp(this * (brand_loyal - 0.3))
 CURIOSITY = 4.0  # demand for a kind of product new to the ledger: times exp(this * (novelty - 0.5))
 SPARES = (0.85, 0.12)  # chance to add a second size, or a second similar item, times `indecisive` ** 1.5
@@ -166,9 +158,10 @@ STANDING = {
 SLIP_RATE = 0.12  # sized lines ordered in a size unlike the person's own
 SLIPS = {-2: 22, -1: 28, 1: 28, 2: 22}
 IMPULSE_RATE = (0.01, 0.09)  # out-of-character lines: base, plus this times `impulsive`
-GIFT_RATE = 0.2  # share of orders that are gifts for a full-hearted giver; 2.2 times that in Nov and Dec
+GIFT_RATE = 0.24  # share of orders that are gifts for a full-hearted giver, over the year
 GIFT_OPTION = 0.6  # of gifts; nothing else is wrapped
 SHIP_OTHER = {"gift": 0.5, "own": 0.04}
+WAIT = (3, 29.5, 9)  # days until something comes back: least, most, most common
 AS_OF_WINDOW = (date(2026, 9, 1), date(2026, 12, 15))
 CLOCK_END = date(2026, 12, 31)
 
@@ -271,10 +264,7 @@ class Product:
         self.days, self.giftable, self.defect_rate = h["consumable_days"], h["giftable"], h["defect_rate"]
         self.fame = stream("popularity", self.sku).gauss(0, 1)
         self.oversold = stream("listing", self.sku).gauss(0, 1)
-        self.season = SEASON.get(self.top_tag, ALL_YEAR)
-        if self.sizes:
-            self.season = (WINTER if WINTER_WEAR.search(self.title) else SUMMER if SUMMER_WEAR.search(self.title)
-                           else self.season)  # fmt: skip
+        self.calendar = calendar_for(self.category, self.subcategory, self.title)
         self.nursery_rebuy = bool(self.days and self.child_age and self.child_age[1] <= 4 and self.days <= 30)
         self.size_kind: str | None = None  # which of a person's sizes applies; "child" for children's sizes
         if self.sizes:
@@ -286,6 +276,11 @@ class Product:
 
     def on_sale(self, day: date) -> bool:
         return self.listed <= day and not (self.discontinued and self.discontinued <= day)
+
+    @property
+    def unwrapped_late(self) -> bool:
+        """Toys and the like: before Christmas mostly presents, even within the household."""
+        return self.calendar.december > 2
 
     @cached_property
     def popularity(self) -> float:
@@ -673,16 +668,27 @@ def settle(rng: random.Random, line: Line, life: Life, at: datetime) -> Line:
     line.returned = rng.random() < line.p_return
     # Drawn even when kept, so that one outcome does not shift the numbers behind the next.
     reason = pick(rng, ticked(pick(rng, causes | {"other": 0.3}), line))
-    wait = timedelta(days=rng.triangular(3, 29.5, 9))
+    wait = timedelta(days=rng.triangular(*WAIT))
+    # Presents, and toys for the own children, are looked at on Christmas Day.
+    christmas = (date(at.year, 12, 26) - at.date()).days
+    unwrapped = line.kind == "gift" or line.product.unwrapped_late
+    if unwrapped and WAIT[0] < christmas < WAIT[1]:
+        wait = timedelta(days=christmas) + wait * (1 - christmas / WAIT[1])
     if line.returned:
         line.reason, line.returned_at = reason, (at + wait).replace(microsecond=0)
     return line
 
 
-def priced(rng: random.Random, line: Line, month: int, thrift: float, bulk: float) -> Line:
-    offer = (DISCOUNT[0] + DISCOUNT[1] * thrift) * {10: 1.4, 11: 1.2, 6: 1.2}.get(month % 12, 0.95)
-    line.discount = rng.choice((5, 10, 10, 15, 20, 20, 25, 30)) if rng.random() < offer else 0
-    if line.product.days and not line.product.size_kind:
+def priced(rng: random.Random, line: Line, day: date, thrift: float, bulk: float) -> Line:
+    """The offer that a product is bought on, and how many."""
+    p, sale = line.product, day_of(day).sale
+    deal = sale * DEALS * (1 - 1 / p.calendar.sale)
+    if rng.random() < deal:
+        line.discount = rng.choice(DEAL_OFFERS)
+    elif rng.random() < DISCOUNT[0] + DISCOUNT[1] * thrift:
+        line.discount = rng.choice(OFFERS)
+    if p.days and not p.size_kind:
+        bulk = min(1.0, bulk + STOCK_UP * thrift * sale)
         line.qty = rng.choices((1, 2, 3, 4), (100 - 60 * bulk, 8 + 30 * bulk, 2 + 15 * bulk, 15 * bulk**2))[0]
     return line
 
@@ -716,6 +722,8 @@ class Customer:
         self.durables: dict[str, list[date]] = defaultdict(list)  # by subcategory
         self._bases: dict[int, dict[Product, float]] = {}
         self._drifts: dict[str, list[float]] = {}
+        self._seasons: dict[Any, dict[Calendar, float]] = {}
+        self._rushes: dict[tuple[int, Any], tuple[float, float]] = {}
         self.checkouts: list[Order] = []  # one line each
         self.pairs: dict[str, str] = {}  # sku -> pair_id
         self.due: list[tuple[date, Product, str | None, int]] = []  # (from when, what, size, slip)
@@ -723,8 +731,12 @@ class Customer:
         year, month = divmod(month_of(life.p["account_opened"]), 12)
         self.opened = date(year, month + 1, rng.randint(1, 24))
         first = max(AS_OF_WINDOW[0], self.opened + timedelta(days=21))
-        self.as_of = _clock(rng, first + timedelta(days=rng.randint(0, (AS_OF_WINDOW[1] - first).days)))
+        days = [first + timedelta(days=i) for i in range((AS_OF_WINDOW[1] - first).days + 1)]
+        self.as_of = _clock(rng, pick(rng, {day: busy_day(day) for day in days}))
         self.month = month_of(self.as_of)
+        traits, ignores = life.p, rng.random() < IGNORE_SALES * (1 - life.p["thrift"])
+        self.keen = 0.0 if ignores else KEEN[0] + KEEN[1] * traits["thrift"] + KEEN[2] * traits["impulsive"]
+        self.waits = 0.0 if ignores else WAITS * traits["thrift"]
 
     @property
     def tenure(self) -> str:
@@ -757,11 +769,11 @@ class Customer:
                     self.durables[p.subcategory].append(day)
 
     def _order_times(self) -> list[datetime]:
-        """Gaps of even or uneven length, on a clock that runs faster in December and in busy times."""
+        """Gaps of even or uneven length, on a clock that runs faster in sales, before Christmas and in busy times."""
         rng, traits, pace = stream(self.life.id, "days"), self.life.p, self.pace()
         first = self.opened + timedelta(days=rng.choice((0, 0, 0, 1, 2, 5)))  # an account is opened to buy something
         days = [first + timedelta(days=i) for i in range((self.as_of.date() - first).days)]
-        clock = list(accumulate(pace[month_of(day)] * self._rush(day) for day in days))
+        clock = list(accumulate(pace[month_of(day)] * self._after_events(day) * self.rush(day)[0] for day in days))
         n = max(1, int(traits["orders_per_year"] * clock[-1] / 365.25 * rng.uniform(*LUCK) + rng.random()))
         spread = RHYTHM[0] * (RHYTHM[1] / RHYTHM[0]) ** traits["burst"]
         gaps = [rng.gammavariate(spread**-2, 1) for _ in range(n)]  # the last one is still open at the checkout
@@ -769,13 +781,37 @@ class Customer:
         picked = [days[min(bisect_left(clock, t / passed[-1] * clock[-1]), len(days) - 1)] for t in passed[:-1]]
         return sorted(_clock(rng, day) for day in picked)
 
-    def _rush(self, day: date) -> float:
-        """The time of year, and the first months after an event."""
-        rate, month = MONTH_RATE[day.month - 1] / fmean(MONTH_RATE), month_of(day)
+    def _after_events(self, day: date) -> float:
+        rate, month = 1.0, month_of(day)
         for when, event, _, _ in self.life.events:
             if when - 3 * (event == "new_baby") <= month < when + 4:
                 rate *= BUSY.get(event, 1.0)
         return rate
+
+    def rush(self, day: date) -> tuple[float, float]:
+        """(orders on such a day over this person's average day that year, share of them that are gifts). It follows
+        from the calendars of what they buy, so that sales move orders in time but add none."""
+        key = day.year, day_of(day)
+        if key not in self._rushes:
+            share, giving = self._shares(day.year), GIFT_RATE * self.life.p["gift_giver"]
+            year = [day_of(date(day.year, 1, 1) + timedelta(days=i)) for i in range(365)]
+            own, gifts = {}, {}
+            for d in set(year):
+                own[d] = sum(n * c.on(d, self.keen, self.waits) for c, n in share.items())
+                own[d] = (1 - giving) * (RESTOCKS + (1 - RESTOCKS) * own[d])
+                gifts[d] = giving * GIFTS.on(d, self.keen, self.waits)
+            average = fmean(own[d] + gifts[d] for d in year)
+            for d in own:
+                self._rushes[day.year, d] = (own[d] + gifts[d]) / average, gifts[d] / (own[d] + gifts[d])
+        return self._rushes[key]
+
+    def _shares(self, year: int) -> dict[Calendar, float]:
+        """How this person's demand divides among the calendars, in the middle of the year or as close as known."""
+        middle = min(max(month_of(f"{year}-07"), month_of(self.opened)), self.month)
+        shares: Counter[Calendar] = Counter()
+        for p, want in self._base(middle).items():
+            shares[p.calendar] += want
+        return {c: n / shares.total() for c, n in shares.items()}
 
     def pace(self) -> dict[int, float]:
         """Orders in each month over the person's long-run average: wandering, the lasting effects of events,
@@ -825,9 +861,10 @@ class Customer:
 
     def _order(self, rng: random.Random, at: datetime) -> Order:
         day, size, lines, source, traits = at.date(), 1, [], "own", self.life.p
-        while size < 6 and rng.random() < self.more:
+        more = self.more + SALE_EXTRAS * traits["impulsive"] * day_of(day).sale * bool(self.keen)
+        while size < 6 and rng.random() < more:
             size += 1
-        if rng.random() < GIFT_RATE * traits["gift_giver"] * (2.2 if day.month > 10 else 1):
+        if rng.random() < self.rush(day)[1]:
             source, who = "gift", rng.choice(self.life.recipients)
             for _ in range(min(size, 2)):
                 lines += filter(None, [self.gift(rng, day, who, lines)])
@@ -836,16 +873,21 @@ class Customer:
             lines += filter(None, [self.spare(rng, day, lines)])
         rng.shuffle(lines)
         for line in lines:
-            settle(rng, priced(rng, line, month_of(day), traits["thrift"], traits["bulk"]), self.life, at)
+            settle(rng, priced(rng, line, day, traits["thrift"], traits["bulk"]), self.life, at)
             self._plan_next(rng, day, line)
         return Order(at, lines, *delivery(rng, source))
 
     def _own_basket(self, rng: random.Random, day: date, size: int) -> list[Line]:
         lines: list[Line] = []
+        season, rush = self._season(day), self.rush(day)[0]
         for item in [d for d in self.due if d[0] <= day][: min(size, 2)]:
+            # Orders bunch up in sales, but the soap does not run out any faster.
+            if rng.random() > season[item[1].calendar] * (1 + STOCK_UP * self.waits * day_of(day).sale) / rush:
+                continue
             self.due.remove(item)
             lines += filter(None, [self.again(rng, item, day, lines)])
         whim = IMPULSE_RATE[0] + IMPULSE_RATE[1] * self.life.p["impulsive"]
+        whim *= 1 + SALE_WHIMS * self.life.p["impulsive"] * day_of(day).sale * bool(self.keen)
         while len(lines) < size:
             line = self.impulse(rng, day, lines) if rng.random() < whim else None
             lines.append(line or self.wanted(rng, day, lines))
@@ -910,7 +952,7 @@ class Customer:
         return {p: p.popularity * class_taste.get(p.top_tag, 1.0) * (p.price / p.usual) ** tilt for p in self.catalogue}
 
     def _base(self, month: int) -> dict[Product, float]:
-        """Demand in a month before looking at what was bought already."""
+        """Demand in a month, whatever the season and what was bought already."""
         if month in self._bases:
             return self._bases[month]
         state, leaning, out = self.life.state(month), self.leaning, {}
@@ -923,12 +965,23 @@ class Customer:
             if (theme := state.origin.get(why)) and month - self.life.events[theme[1]][0] < 8:
                 pull[why] *= 2  # gearing up
         for p, (a, why) in fits.items():
-            want = a**3 * pull[why] * leaning[p] * p.season[month % 12]
+            want = a**3 * pull[why] * leaning[p]
             if p.price > state.comfort:
                 want *= math.exp(-0.5 * (math.log(p.price / state.comfort) / 0.9) ** 2)
             out[p] = want * (4 if p.nursery_rebuy else 1)
         self._bases[month] = out
         return out
+
+    @cached_property
+    def _calendars(self) -> list[Calendar]:
+        return list(dict.fromkeys(p.calendar for p in self.catalogue))
+
+    def _season(self, day: date) -> dict[Calendar, float]:
+        """What the time of year makes of this person's demand."""
+        key = day_of(day)
+        if key not in self._seasons:
+            self._seasons[key] = {c: c.on(key, self.keen, self.waits) for c in self._calendars}
+        return self._seasons[key]
 
     def demand(self, day: date, basket: list[Line]) -> dict[Product, float]:
         """How much this person wants each product today, for the household."""
@@ -940,10 +993,15 @@ class Customer:
         loyal = math.exp(LOYALTY * (traits["brand_loyal"] - 0.3))
         curious = math.exp(CURIOSITY * (traits["novelty"] - 0.5))
         fresh, pull_of_new = day - timedelta(days=120), 1 + traits["novelty"] + traits["status"]
+        season, comfort = self._season(day), self.life.state(month_of(day)).comfort
+        tempted = TEMPTED * day_of(day).sale * self.keen
         out = {}
         for p, want in self._base(month_of(day)).items():
             if (p in last and (not p.days or (day - last[p]).days < 0.8 * p.days)) or not p.on_sale(day):
                 continue
+            want *= season[p.calendar]
+            if tempted and p.price > comfort:
+                want *= (p.price / comfort) ** tempted
             if p.brand in brands:
                 want *= loyal
             if p.subcategory not in kinds:
@@ -1015,11 +1073,11 @@ class Customer:
 
     def impulse(self, rng: random.Random, day: date, basket: list[Line]) -> Line | None:
         month, taken = month_of(day), {x.product for x in basket}
-        state, weights = self.life.state(month), {}
+        state, season, weights = self.life.state(month), self._season(day), {}
         for p, (a, _) in self.life.judged(month, self.catalogue).items():
             if a < ATYPICAL_BELOW and p.on_sale(day) and p not in taken:
                 # Few people buy cat litter or a crib on a whim.
-                weights[p] = p.popularity * (0.2 if p.for_pet or p.child_age else 1) / max(1.0, p.price / state.comfort)
+                weights[p] = p.popularity * season[p.calendar] * (0.2 if p.for_pet or p.child_age else 1) / max(1.0, p.price / state.comfort)
         while p := pick(rng, weights):
             if self.would_be_odd(p, day):
                 return Line(p, "atypical", self.life.sizes.get(p.size_kind), state.affinity(p))
@@ -1030,13 +1088,14 @@ class Customer:
              only: Callable[[Product], bool] | None = None, wish: Callable[[Product], bool] = bool) -> Line | None:  # fmt: skip
         state, own = who.state(month_of(day)), self.life.state(month_of(day))
         taken, weights = {x.product for _, x in self.lines} | {x.product for x in basket}, {}
+        season = self._season(day)
         for p in self.catalogue:
             if not p.on_sale(day) or p in taken:
                 continue
             a = state.affinity(p)
             if a >= TYPICAL_FROM and who.size(p, state) and (not only or only(p)):
                 over = max(0.0, math.log(p.price / (0.8 * own.comfort)))
-                weights[p] = a * p.giftable * p.popularity * p.season[day.month - 1] * math.exp(-0.5 * (over / 0.7) ** 2)
+                weights[p] = a * p.giftable * p.popularity * season[p.calendar] * math.exp(-0.5 * (over / 0.7) ** 2)
         if not (p := choose(rng, weights, wish)):
             return None
         size, slip = who.size(p, state) if p.size_kind else None, 0
@@ -1099,6 +1158,39 @@ def poisson(rng: random.Random, rate: float) -> int:
     return n
 
 
+@lru_cache(maxsize=None)
+def _back_within(days: float) -> float:
+    """Share of returns that arrive within so many days, see `WAIT`."""
+    low, high, mode = WAIT
+    if days <= low or days >= high:
+        return float(days >= high)
+    if days <= mode:
+        return (days - low) ** 2 / ((high - low) * (mode - low))
+    return 1 - (high - days) ** 2 / ((high - low) * (high - mode))
+
+
+@lru_cache(maxsize=None)
+def _month_demand(calendar: Calendar, month: int, listed: date | None, gone: date | None,
+                  presents: float) -> tuple[float, float]:  # fmt: skip
+    """(demand in a month over an average month, share of its returns that arrive before the month is over).
+    `listed` and `gone` matter only when they fall in this month."""
+    first, after = _first_day(month), _first_day(month + 1)
+    total = soon = 0.0
+    for day in (first + timedelta(days=i) for i in range((after - first).days)):
+        if (listed and day < listed) or (gone and gone <= day):
+            continue
+        rate, left, christmas = calendar.on(day_of(day)), (after - day).days, (date(day.year, 12, 26) - day).days
+        back = _back_within(left)
+        if WAIT[0] < christmas < WAIT[1]:
+            back += presents * (_back_within((left - christmas) / (1 - christmas / WAIT[1])) - back)
+        total, soon = total + rate, soon + rate * back
+    return total / 30.4, soon / (total or 1)
+
+
+def _first_day(month: int) -> date:
+    return date(month // 12, month % 12 + 1, 1)
+
+
 def background_sales(catalogue: list[Product]) -> dict[Product, dict[int, Month]]:
     """Sales to all customers whose lives are not simulated. They know nothing of the ones who are."""
     out: dict[Product, dict[int, Month]] = {}
@@ -1106,10 +1198,14 @@ def background_sales(catalogue: list[Product]) -> dict[Product, dict[int, Month]
     for p in catalogue:
         rng, (risk, why) = stream("market", p.sku), average_return(p)
         level = UNITS * math.exp(UNITS_SPREAD * p.fame) * (COMFORT[3] / p.price) ** 0.3 * (2 if p.days else 1)
+        presents = 0.9 if p.unwrapped_late else 0.4 * p.giftable
         out[p] = {}
         for month in range(month_of(max(start, p.listed)), end + 1):
-            open_for = sum(p.on_sale(date(month // 12, month % 12 + 1, d)) for d in range(1, 29, 3)) / 10
-            rate = level * open_for * p.season[month % 12] * MONTH_RATE[month % 12]
+            begin, stop = (d if d and month_of(d) == month else None for d in (p.listed, p.discontinued))
+            if p.discontinued and month_of(p.discontinued) < month:
+                break
+            demand, now = _month_demand(p.calendar, month, begin, stop, presents)
+            rate = level * demand
             rate *= 1 - math.exp(-(month - month_of(p.listed) + 0.7) / 4)
             if p.newer and (since := month - month_of(p.newer.listed)) >= 0:
                 rate *= max(0.15, math.exp(-since / 3))
@@ -1117,8 +1213,8 @@ def background_sales(catalogue: list[Product]) -> dict[Product, dict[int, Month]
                 continue
             row = out[p][month] = Month(sold)
             returned = binomial(rng, sold, risk)
-            now = binomial(rng, returned, 0.55)  # returns take two weeks on average, so the rest is next month's
-            for when, n in ((month, now), (month + 1, returned - now)):
+            soon = binomial(rng, returned, now)
+            for when, n in ((month, soon), (month + 1, returned - soon)):
                 if n and when <= end:
                     row.back[when] = n
                     row.reasons.update(rng.choices(list(why), list(why.values()), k=n))
@@ -1151,6 +1247,11 @@ def product_age(p: Product, as_of: datetime, sold: Sold) -> str:
 Offer = tuple[Customer, Order]
 
 
+def season_of(c: Customer) -> str:
+    """Twins order in the same season, so that neither the date nor the offer tells them apart."""
+    return "sale" if day_of(c.as_of.date()).sale else "december" if c.as_of.month == 12 else "autumn"
+
+
 def add_checkouts(customers: list[Customer], catalogue: list[Product], sold: Sold) -> None:
     """`CHECKOUTS` per person. The atypical one borrows the product, price and delivery of a fitting checkout
     of someone else with a similar tenure, so the order by itself gives nothing away."""
@@ -1163,7 +1264,9 @@ def add_checkouts(customers: list[Customer], catalogue: list[Product], sold: Sol
         usable = {p for p, n in share.items() if n >= SHARED * there[p]}
         used: Counter[Product] = Counter()
         offers = [(c, o) for c in group for o in Picker(c, "checkouts", usable, sold, used).others(CHECKOUTS - 1)]
-        for c, (owner, order) in _match(group, odd, offers).items():
+        twins = [_match([c for c in group if season_of(c) == s], odd, [o for o in offers if season_of(o[0]) == s])
+                 for s in ("autumn", "sale", "december")]  # fmt: skip
+        for c, (owner, order) in ((c, offer) for found in twins for c, offer in found.items()):
             sku = order.lines[0].product.sku
             owner.pairs[sku] = c.pairs[sku] = opaque("P", owner.life.id, sku)
             c.checkouts.append(_mirror(c, order))
@@ -1241,7 +1344,7 @@ class Picker:
 
     def _place(self, line: Line) -> Order:
         """Offers and quantities do not follow the person's habits here: the twin of this checkout has others."""
-        settle(self.rng, priced(self.rng, line, self.c.month, 0.5, 0.2), self.c.life, self.c.as_of)
+        settle(self.rng, priced(self.rng, line, self.day, 0.5, 0.2), self.c.life, self.c.as_of)
         order = Order(self.c.as_of, [line], *delivery(self.rng, "gift" if line.kind == "gift" else "own"))
         self.c.checkouts.append(order)
         self.used[line.product] += 1

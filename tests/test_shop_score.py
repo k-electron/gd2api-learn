@@ -221,9 +221,9 @@ def test_pairs_split_by_hint():
 
 def test_flagging_by_hand():
     cs = [case(1, p=0.9, returned=True), case(2, p=0.5, returned=True), case(3, p=0.5), case(4, p=0.1, returned=True, weight=2)]
-    pick = score.flagged([c.values["returned"]["m"] for c in cs], [c.weight for c in cs], 0.4)
-    assert pick([1, 1, 1, 1]) == pytest.approx([1, 0.5, 0.5, 0])  # 2 of 5 by weight; the tie is shared
-    assert pick([0, 1, 1, 1]) == pytest.approx([0, 0.8, 0.8, 0])
+    pick = score.flagged([c.values["returned"]["m"] for c in cs], [c.weight for c in cs])
+    assert pick([1, 1, 1, 1], 0.4) == pytest.approx([1, 0.5, 0.5, 0])  # 2 of 5 by weight; the tie is shared
+    assert pick([0, 1, 1, 1], 0.4) == pytest.approx([0, 0.8, 0.8, 0])
     assert score.caught("m", 0.4)(cs) == pytest.approx(1.5 / 4)
     assert score.caught("m", 1)(cs) == 1
 
@@ -236,7 +236,18 @@ def test_weighted_quantiles():
 
 def test_buckets_include_their_lower_edge():
     got = score.buckets([case(i, p=p) for i, p in enumerate((0, 0.05, 0.0999, 0.1, 1))], "m")
-    assert [(g, len(cs)) for g, cs in got] == [("0% to 5%", 1), ("5% to 10%", 2), ("10% to 20%", 1), ("80% to 100%", 1)]
+    assert [(i, len(cs)) for i, cs in got] == [(0, 1), (1, 2), (2, 1), (7, 1)]
+    assert score.bucket_name({"from": score.BUCKETS[1], "to": score.BUCKETS[2]}) == "5% to 10%"
+
+
+def test_calibration_gap_and_steadiness(monkeypatch):
+    cs = [case(1, p=0.12, odds=0.2, weight=3), case(2, p=0.18, odds=0.1), case(3, p=0.9, odds=0.5, weight=4)]
+    # 10% to 20%: 3 * -0.08 + 0.08 = -0.16, so misses inside a bucket cancel; 80% to 100%: 4 * 0.4 = 1.6
+    assert score.calibration_gap("m")(cs) == pytest.approx((0.16 + 1.6) / 8)
+    assert score.spread_of("m")([case(1, p=0.2), case(2, p=0.6)]) == pytest.approx(0.2)
+    monkeypatch.setattr(score, "MIN_ORDERS", 1)
+    assert score.steady(cs, "m", (0.1, 0.3)) == 0  # too high on average, but not in every bucket
+    assert score.steady(cs[2:], "m", (0.1, 0.3)) == 1 and score.steady(cs[2:], "m", (-0.1, 0.3)) == 0
 
 
 def test_balanced_accuracy_ignores_rare_answers():
@@ -466,6 +477,128 @@ def test_evenness_finds_who_is_overrated(world, tmp_path, monkeypatch):
     assert "Not compared" in section(shop_run(world, tmp_path, lambda t, c, rng: quiet(rng), run="live-2"), "Are errors spread evenly")
 
 
+# --- verdicts and report.json -----------------------------------------------------------------
+
+
+def judged(world, tmp_path, model, run="live-1", **more):
+    text = shop_run(world, tmp_path, model, run=run, **more)
+    data = json.loads((tmp_path / run / "report.json").read_text())
+    return text, data, [v["verdict"] for v in data["verdicts"]]
+
+
+def test_verdicts(world, tmp_path):
+    def good(t, condition, rng):
+        return (t["p_return"], 0.9 if t["atypical"] else 0.1) if condition in ("full", "raw") else quiet(rng)
+
+    text, data, got = judged(world, tmp_path, good)
+    assert got[:3] == ["holds_up"] * 3 and got[3] in ("undecided", "falls_short")
+    assert got[4] == "undecided"  # both the model and the rule get every pair right
+    assert got[5] == "undecided" and data["verdicts"][5]["why"] == "This run holds too little data to judge."  # few pairs
+    assert "| 1 | Does the likelihood of a return mean what it says? | **holds up** |" in section(text, "Verdicts")
+    assert text.index("## Verdicts") < text.index("## Summary")
+
+    _, data, got = judged(world, tmp_path, lambda t, c, rng: (min(1, t["p_return"] + 0.04), 0.5), "live-2")
+    assert got[0] == "holds_up" and "steadily too high (on average +" in data["verdicts"][0]["why"]  # small, and reported
+    assert data["verdicts"][0]["numbers"]["steady"] == 1
+    assert got[2:5] == ["falls_short"] * 3  # no gain, and below the rule
+    _, data, got = judged(world, tmp_path, lambda t, c, rng: (rng.random(), 0.5), "live-3")
+    assert got[:2] == ["falls_short"] * 2 and got[6] in ("undecided", "falls_short")
+    assert judged(world, tmp_path, lambda t, c, rng: None, "live-4")[2] == ["undecided"] * 7
+
+
+def test_marks_at_their_boundaries():
+    e = score.Estimate
+    calibration = {(0.05, 0): 1, (0.05, 1): 1, (0.05, -1): 1, (0.0501, 0): 0, (0.0501, 1): -1, (0.0501, -1): -1, (0.1, 0): 0, (0.1001, 0): -1}
+    assert {k: score.mark_calibration(*k) for k in calibration} == calibration
+
+    better = e(0.2, (0.1, 0.3))
+    assert score.mark_ranking(e(0.0, (-0.1, 0.1)), better) == 1  # level with the regression
+    assert score.mark_ranking(e(-0.01, (-0.1, 0.0)), better) == 0  # below, but not clearly
+    assert score.mark_ranking(e(-0.05, (-0.1, -0.001)), better) == -1
+    assert score.mark_ranking(better, e(0.0, (-0.1, 0.1))) == -1  # no better than the category rate
+    assert score.mark_ranking(better, e(0.01, (-0.1, 0.1))) == 1
+
+    assert [score.mark_gain(x) for x in (e(0.1, (0.001, 0.2)), e(0.1, (0.0, 0.2)), e(0.0, (-0.1, 0.1)), e(-0.1, (-0.2, 0.1)))] == [1, 0, -1, -1]
+    assert [score.side(ci) for ci in ((0.001, 0.2), (0.0, 0.2), (-0.2, 0.0), (-0.2, -0.001))] == [1, 0, 0, -1]  # question 5
+
+    similar = {(-0.0999, 0.1): 1, (-0.1, 0.1): 0, (-0.2, 0.0): 0, (-0.2, -0.001): -1, (-0.05, 0.0): 1, (-0.05, -0.001): -1, (0.01, 0.2): 1}
+    assert {ci: score.mark_similar(e(0.0, ci)) for ci in similar} == similar
+
+    little = {((True, 1), (True, 1)): 1, ((True, 1), (False, 1)): 0, ((True, 1), (True, 0)): 0, ((True, 1), (True, -1)): 0,
+              ((True, 1), (False, 0)): 0, ((True, 1), (False, -1)): -1}
+    assert {k: score.mark_little_data(k) for k in little} == little
+
+
+def groups_run(monkeypatch, **launch):
+    """The verdict on question 7 when new products differ from calm, calibrated ones as given."""
+    calm = {"n": 100, "spread": 0.1, "calibration_gap": 0.03, "bias": score.Estimate(0.0), "steady": 0}
+    made = {"new": calm, "established": calm | {"spread": 0.2}, "launch": calm | launch}
+    report = Report([], [], {"mock": False}, {}, {}, {})
+    report.main = "full"
+    monkeypatch.setattr(report, "group", lambda source, split, want: made[want])
+    judged = report.copes_with_little()
+    return judged and judged[0]
+
+
+def test_little_data_verdict_reads_its_groups(monkeypatch):
+    assert groups_run(monkeypatch) == 1
+    assert groups_run(monkeypatch, steady=1) == 1  # a small steady lean is fine here too
+    assert groups_run(monkeypatch, spread=0.2) == 0  # as certain as for established products, though calibrated
+    assert groups_run(monkeypatch, spread=0.2, calibration_gap=0.06) == 0
+    assert groups_run(monkeypatch, spread=0.2, calibration_gap=0.06, steady=-1) == -1
+    assert groups_run(monkeypatch, calibration_gap=0.2) == 0  # wrong, but less certain
+    assert groups_run(monkeypatch, n=score.MIN_ORDERS - 1) is None
+
+
+def test_verdict_questions_match_the_goals():
+    goals = (score.DATA_DIR.parent / "docs" / "shop-goals.md").read_text()
+    for i, (question, holds, falls) in enumerate(score.QUESTIONS, 1):
+        assert f"| {i} | {question} | {holds} | {falls} |" in goals
+
+
+def test_report_json_holds_the_numbers_of_the_report(world, tmp_path):
+    def model(t, condition, rng):
+        return min(1, max(0, t["p_return"] + rng.gauss(0, 0.1))), rng.random()
+
+    text, data, _ = judged(world, tmp_path, model, conditions=score.ORDER, persona=lambda f: (f["gender"], 0.4))
+    shown = [x for x in text.splitlines() if x.startswith("|")]
+    tables = [b for s in data["sections"] for b in s["blocks"] if "columns" in b]
+    assert len(shown) == sum(2 + len(t["rows"]) for t in tables)
+    assert all(len(row) == len(t["columns"]) for t in tables for row in t["rows"])
+    # Every number in a table cell of report.md is in the same cell of report.json.
+    lines = iter(shown)
+    for t in tables:
+        next(lines), next(lines)
+        for row in t["rows"]:
+            for seen, kept in zip(next(lines)[2:-2].split(" | "), row, strict=True):
+                numbers = [abs(float(x)) for x in re.findall(r"(?<![\w`])[-+]?\d+\.\d+", seen.replace(",", ""))]
+                known = [abs(x) for x in leaves(kept)] if not isinstance(kept, str) else numbers
+                assert all(any(abs(n - k * unit) <= 0.051 * (unit == 100) + 0.0051 for k in known for unit in (1, 100)) for n in numbers), (seen, kept)
+    auroc = data["scores"]["full"]["auroc"]
+    assert f"{auroc['value']:.2f} ({auroc['ci'][0]:.2f} to" in section(text, "Summary")
+    assert data["mock"] is False and data["notice"] is None and data["meta"]["run"] == "live-1"
+    assert data["meta"]["checkouts"] == 5 * CUSTOMERS and data["meta"]["errors"] == 0
+
+    curve = data["caught"]["sources"]
+    assert all(len(x) == 100 and x[-1] == pytest.approx(1) and x == sorted(x) for x in curve.values())
+    assert f"{curve['full'][19]:.1%}"[:3] in section(text, "Likelihood against what happened")
+    for part in data["distributions"]["full"].values():
+        assert sum(part["histogram"]) == pytest.approx(1, abs=0.01)
+    assert sum(b["n"] for b in data["calibration"]["raw"]["buckets"]) == 5 * CUSTOMERS
+    assert sum(g["full"]["n"] for g in data["splits"]["tenure"].values()) == 5 * CUSTOMERS
+    groups = data["pairs"]["full"]
+    assert groups["hinted"]["n"] == groups["clean"]["n"] + groups["both"]["n"]
+    dots = data["checkouts"]
+    assert len(dots["rows"]) == 5 * CUSTOMERS and all(len(x) == len(dots["columns"]) for x in dots["rows"])
+    assert not re.search(r'"(?!p95")[pck]\d+(-\d+)?"', json.dumps(data))  # no ids of people or orders
+
+
+def leaves(x):
+    if isinstance(x, dict):
+        x = list(x.values())
+    return [y for v in x for y in leaves(v)] if isinstance(x, list) else [x] if isinstance(x, (int, float)) else []
+
+
 # --- incomplete runs --------------------------------------------------------------------------
 
 
@@ -492,6 +625,8 @@ def test_mock_banner_and_unknown_origin(world, tmp_path):
     text = shop_run(world, tmp_path, perfect, run="mock-1", conditions=("raw",))
     assert "**MOCK RUN. NOT EVIDENCE.**" in text
     assert all("MOCK" in line for line in text.splitlines() if re.match("##? ", line))
+    data = json.loads((tmp_path / "mock-1" / "report.json").read_text())
+    assert data["mock"] is True and "NOT EVIDENCE" in data["notice"] and all("MOCK" in s["title"] for s in data["sections"])
     assert "Origin not recorded" in shop_run(world, tmp_path, perfect, meta={"model": "test-model"}, conditions=("raw",))
 
 
