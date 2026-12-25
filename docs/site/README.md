@@ -1,10 +1,11 @@
 # The site
 
-Source of the web page that shows the architecture diagrams and the results of the shop test. Plain files with
-relative links: any static host will do, also below a path such as `/gd2api-learn/`.
+The web page that shows the architecture diagrams and the results of the shop test. GitHub Pages serves the `docs`
+folder of `main`; `docs/index.html` leads here, and whatever is pushed appears within a few minutes. Plain files with
+relative links, so any other static host will do too.
 
-- `index.html`: the diagrams. Needs the interactive `<name>.html` files beside it, which are not in git (1.2 MB
-  each); the first command under *Regenerating the diagrams* in [the guide](../architecture.md) makes them.
+- `index.html`: the diagrams. Shows the interactive `<name>.html` files beside it (1.2 MB each); the first command
+  under *Regenerating the diagrams* in [the guide](../architecture.md) makes them.
 - `results.html`: the charts. Reads `results.json` beside it, a copy of a run's `report.json`, and says so when there
   is none. Every sentence is computed from that file. Data from a mock run gets a large MOCK banner.
 

@@ -82,7 +82,7 @@ true odds, before any result from the full run.
 
 ## Where the results go
 
-`report.md` and `report.json` in the run folder, a summary in `docs/`, and charts on the private page
+`report.md` and `report.json` in the run folder, a summary in `docs/`, and charts on the website
 beside the architecture diagrams. All of them come from the same computation. Every question above gets
 a chart, including those where the API does badly.
 

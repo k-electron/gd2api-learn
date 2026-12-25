@@ -70,6 +70,6 @@ Add `--condition full` (repeatable) to pick what the model gets to see.
 - [`docs/api-facts.md`](docs/api-facts.md): the API on one page, with sources
 - `gd2/suites/` → `data/`: synthetic datasets, labels true by construction
 - [`docs/findings.md`](docs/findings.md): what we measured, on one page
-- [`docs/site/`](docs/site/): source of the web page with diagrams and charts
+- [`docs/site/`](docs/site/): the [website](https://k-electron.github.io/gd2api-learn/) with diagrams and charts
 - `runs/`: saved results and reports
 - [`CLAUDE.md`](CLAUDE.md): rules and ownership for coding agents
