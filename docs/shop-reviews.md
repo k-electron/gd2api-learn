@@ -37,7 +37,8 @@ category" rule already gets about 85%, so there is little room between a simple 
 - **Question 5 was nearly impossible to pass,** because a simple rule had become too good. Its main test was changed
   before the run; see [the goals](shop-goals.md).
 - **Small errors in the calendar:** snow shovels sold in spring, sunscreen in December.
-- **Too few new products** among the test orders (17%). More are being added; the checks they affect are repeated.
+- **Too few new products** among the test orders (17%). The next build raised this to 26%; the affected checks were
+  repeated in review 3.
 
 ## Review 3: the build for the live run (`49a4cd6`)
 
