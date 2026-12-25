@@ -163,6 +163,31 @@ true odds, and what happened.
 4. The same by product age, and for products with a predecessor.
 5. Ten single orders, picked by a fixed rule and not by hand: input summary, prediction, true odds, outcome.
 
+## Population (300 people)
+
+Counts here replace the 150 people, 750 checkouts and 493 products mentioned elsewhere. The aim is
+that the 300 customers resemble US adults in outline. The first 150 did not: too few under 25 and over
+65, too few pet owners (29%), too few in the South.
+
+| | target for all 300 | basis |
+|---|---|---|
+| Region | Northeast 17%, Midwest 20%, Southeast 29%, Southwest 13%, West 21% | 2024 regional shares (Pew, Census: South 39%, West 24%); the split of South and West into our five regions is ours |
+| Age | 18-24 12%, 25-34 17%, 35-44 17%, 45-54 15%, 55-64 16%, 65-74 13%, 75+ 10% | 65+ is sourced (18.0% of everyone, 21.5% are children, so about 23% of adults; Census 2024). The other bands are approximations from memory, not checked |
+| Children under 18 at home | 25% | 64% family households x 39% of families (Census 2024) |
+| Any pet / a dog | 58% / 40% | 58.6% / 42.6% of households (AVMA 2025) |
+| Lives with a partner | about 53% | 47% married couples (Census 2025) plus a guess for unmarried ones |
+| Rural / urban / suburban | 16% / 31% / 53% | rural 14-17% by definition used (USDA, Census); the rest is an approximation |
+
+**Not representative, on purpose or for want of data:** the share of new customers and of odd orders
+(set by the test design), personalities, incomes, order counts and tastes (written by an AI, no
+survey behind them). For scale: retailers expected 19.3% of 2025 online sales to be returned (NRF),
+by value; we use about 15% of order lines.
+
+Files: `personas_{d,e,f}.jsonl` (p151-p300), `traits_2.jsonl`, `catalogue_more.jsonl`; about 900
+products in all. Each person has 3 checkouts (about 900): one atypical where a match exists, two others.
+Conditions: `no_history`, `product_only`, `raw`, `full` on all checkouts; `raw_stats`, `raw_xml` on the
+same 300 checkouts; `persona` once per person. About 4,500 requests, under the 8,000 daily cap.
+
 ## Store records (JSONL in `store/`, exactly these fields)
 
 - **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}`. SKU is
