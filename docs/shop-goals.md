@@ -57,6 +57,8 @@ enough (the rule gets about 88%). The original test, all hinted pairs, is still 
 
 This change was made without any results from the full run, and because of the rule's score, not the model's.
 
+In the final build the rule gets 92% of all hinted pairs (218) and 87% of the main ones (99).
+
 ### No pass for an empty answer (2026-12-25, before the full run)
 
 Fake models showed that some marks could be met without any skill: the same 15% for every order is well

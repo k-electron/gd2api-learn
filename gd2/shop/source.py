@@ -1,4 +1,4 @@
-"""Loads and validates the hand-written source records: people, their temperament, and the
+"""Loads and validates the source records: people, their temperament, and the
 catalogue. Hidden side of the wall."""
 
 from __future__ import annotations

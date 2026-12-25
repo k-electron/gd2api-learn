@@ -10,7 +10,7 @@ model about a new order. Score against what the simulator knows.
 
 | Side | Directory | Contains |
 |---|---|---|
-| Source | `data/shop/source/` | hand-written personas and catalogue, including hidden product facts |
+| Source | `data/shop/source/` | personas written one by one by an AI, and the catalogue, including hidden product facts |
 | Hidden | `data/shop/hidden/` | truth: case kind, true return probability, outcome, persona facts at `as_of` |
 | Store | `data/shop/store/` | the store's own database. **The only side prompts may be built from** |
 
@@ -85,7 +85,7 @@ Values here override the same fields in the persona files.
 
 | Trait | What it changes in the ledger |
 |---|---|
-| `orders_per_year` | how often they buy in the long run (2 to 80); the pace varies, see *Pace over the years* |
+| `orders_per_year` | how often they buy in the long run (2 to 76); the pace varies, see *Pace over the years* |
 | `income`, `wealth` (1-5) | price level they reach for. They can differ: asset-rich pensioner, high earner in debt |
 | `standing` | taste and category mix, not price alone |
 | `thrift` | waits for sales and discounts, stocks up in them, picks the cheaper of similar items, whatever the income |
@@ -98,9 +98,9 @@ Values here override the same fields in the persona files.
 | `bulk` | larger baskets and quantities |
 | `burst` | clusters of orders with long gaps, against a steady rhythm |
 
-**People must differ within a demographic.** In every age-and-household group of 8 or more, orders per
-year span at least 5x, income covers at least 3 levels, and every trait has a standard deviation of
-at least 0.2. No two traits correlate above 0.4 across everyone, nor any trait with age or gender
+**People differ within a demographic.** In every age-and-household group of 8 or more, orders per
+year span at least 13x and income covers at least 4 levels. Most traits have a standard deviation of 0.2 or
+more in each group; the narrowest group, 18-29 with a partner (10 people), goes down to 0.1. No two traits correlate above 0.4 across everyone, nor any trait with age or gender
 above 0.3. There is no cap on the ledger, so that heavy buyers look like heavy buyers.
 
 Persona questions gain `affluence` (low, middle, high; from `wealth`) and `bargain_hunter` (`thrift`
@@ -145,7 +145,7 @@ product, and to keeping product age from giving away the answer: over half of th
 nobody could be out of character with them. The others go into pairs first, up to the cap; typical checkouts left
 without a twin then change to a recent product where one suits the person.
 
-Recent products are far more frequent here than in the store (about 5% of its order lines), and more so among typical
+Recent products are far more frequent here than in the store (about 6% of its order lines), and more so among typical
 checkouts (36%) than among atypical (19%) or gifts (5%). The two sides of a pair always have the same product age. Over
 all checkouts, age and units sold tell atypical from the rest hardly better than chance (AUROC 0.54-0.55), and with
 `weight` product age is equally rare in every kind.
@@ -190,7 +190,7 @@ The 300 customers should resemble US adults in outline.
 **Not representative, on purpose or for want of data:** the share of new customers and of odd orders
 (set by the test design), personalities, incomes, order counts and tastes (written by an AI, no
 survey behind them). For scale: retailers expected 19.3% of 2025 online sales to be returned (NRF),
-by value; we use about 15% of order lines.
+by value; here it is about 14% of order lines.
 
 Each person has 3 checkouts, 900 in all: one atypical where a match exists (it does for 297 people), two others.
 About 4,500 requests in all, under the 8,000 daily cap.
@@ -225,7 +225,7 @@ sizes are our judgement, not from data. Sale events fall on the real dates of ea
 
 | | When | What happens |
 |---|---|---|
-| Black Friday to Cyber Monday | Monday of Thanksgiving week to the Monday after | the year's peak. Demand against an ordinary day: electronics about 7x, toys 4-5x, home and beauty 4x, clothing 3x, groceries and pet food almost flat |
+| Black Friday to Cyber Monday | Monday of Thanksgiving week to the Monday after | the year's peak. Demand against an ordinary day: electronics about 7x, home, beauty and toys 4x, clothing 3x, groceries and pet food almost flat |
 | December | until the 20th | gifts, toys, fragrance, festive goods; falls off sharply after |
 | January | | few orders. Presents are looked at on Christmas Day and come back after it: most by New Year, the rest until mid-January. Fitness, vitamins and storage up |
 | July sale | the week from the Monday on or after the 12th | about a third to a half of Black Friday |
@@ -234,7 +234,7 @@ sizes are our judgement, not from data. Sale events fall on the real dates of ea
 
 - **Orders move, they do not multiply.** A person's day-by-day rate follows the calendars of what they buy and
   averages 1 over the year, so `orders_per_year` still holds. Things that ran out are rebought at their own pace.
-- **People respond differently.** About a fifth ignore sales. For the others the response grows with `thrift` and
+- **People respond differently.** About one in six ignore sales. For the others the response grows with `thrift` and
   `impulsive`. Thrifty people hold back in the 18 days before a sale and stock up in it; impulsive ones add lines and
   whims. Dear things tempt a little more.
 - **Offers** in a sale are deeper (15-50% against 5-30%) and more frequent, most of all where demand peaks.
@@ -242,7 +242,8 @@ sizes are our judgement, not from data. Sale events fall on the real dates of ea
   There is no sale term.
 - **Test orders** fall more often on busy days, as real ones do, so about one in six is in Black Friday week. The two
   sides of an atypical pair are in the same season (before the sale, in it, or December), with the same product,
-  price and offer. A person's test orders all share one date, so every kind is spread evenly over the seasons.
+  price and offer. A person's test orders all share one date, so the kinds are spread much alike
+  over the seasons. Size slips are few, and only 2 of the 39 fall in the sale.
 
 A deal bought in sale week is ordinary behaviour: it is atypical only if it does not fit the person.
 
@@ -250,7 +251,7 @@ A deal bought in sale week is ordinary behaviour: it is atypical only if it does
 
 - **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}, predecessor_sku,
   discontinued_on`. SKU is
-  `DEPT-SUBC-BRND-NNNN`, e.g. `SPRT-RUNN-VELO-0142`; an ordered variant adds size or colour,
+  `DEPT-SUBC-BRND-NNNN`, e.g. `SPRT-RUNN-VELO-0142`; a product that comes in sizes adds the ordered size,
   `SPRT-RUNN-VELO-0142-39`. Attributes are what a listing shows (`department`, `sizes`, `colour`,
   `material`, `age_range`, `pack_size`...). Brands are invented.
 - **customers**: `customer_id, account_opened, region, loyalty_tier, marketing_opt_in`.
@@ -269,8 +270,8 @@ A deal bought in sale week is ordinary behaviour: it is atypical only if it does
 
 Clock runs 2021-01 to 2026-12. Each person has one `as_of` in 2026-09-01..2026-12-15, more
 often on busy days. Tenure at `as_of`: about
-25% new (1-3 orders), 35% medium (4-15), 40% established (16+). Demand follows interests at that date, children's
-ages, pets, partner, means, season, launches and withdrawals, and rebuying of consumables. Around 15% of ordered
+23% new (1-3 orders), 34% medium (4-15), 43% established (16+). Demand follows interests at that date, children's
+ages, pets, partner, means, season, launches and withdrawals, and rebuying of consumables. About 14% of ordered
 lines are returned overall. The same source always gives the same files.
 
 **The true return probability** is a logistic function. The strengths are assumptions, in one table
@@ -294,7 +295,7 @@ real data backs its size.
 **What suits whom.** Affinity (0-1) compares a product's tags with the person's interests; `typical` needs 0.4,
 `atypical` less than 0.1. Beyond the tags (rules in `source.py`):
 
-- **Broadly usable goods** (`broad`: groceries, headphones, printers, pillows, mugs, plain clothes; just under half the
+- **Broadly usable goods** (`broad`: groceries, headphones, printers, pillows, mugs, plain clothes; about half the
   catalogue) are never atypical, whatever they cost. Specialist items of the same kinds are not broad.
 - **Children** need some things because of their age (nappies, clothes, school supplies). Others depend on an interest:
   every child has 4 of about 20, drawn once and kept for good, so earlier orders show them. A child's interest also
@@ -392,7 +393,7 @@ Scoring joins truth afterwards.
   | `store_rate` | the store-wide return rate |
   | `category_rate` | the category's rate |
   | `customer_rate` | the customer's own rate, smoothed |
-  | `product_rate` | the product's own rate in rated months; the store-wide rate if it has no sales yet |
+  | `product_rate` | the product's own rate in rated months; the store-wide rate if it has no rated sales yet |
   | `product_shrunk` | that rate, steadied: with few sales it starts from its predecessor's rate, or else its subcategory's |
   | `logistic` | a logistic regression on the ledger and the order |
   | `logistic_full` | the same, plus the product's track record |
@@ -407,7 +408,7 @@ Scoring joins truth afterwards.
 - **Pairs:** same SKU, one fitting customer and one not. How often is the unfitting one rated higher? 50% is
   guessing. A pair is *hinted* if the fitting customer's ledger holds a hint (`hinted`). The **main test**, which decides
   question 5, keeps the hinted pairs in which the unfitting customer's listed orders already hold the product's category,
-  because the rule gets nearly all hinted pairs right. All hinted pairs are shown beside it, with n for both, and
+  because the rule gets about 92% of all hinted pairs right, and about 87% of these. All hinted pairs are shown beside it, with n for both, and
   three groups of all pairs: only the fitting customer has a hint (*clean*), both have one, the fitting customer has none.
   Clean pairs alone would favour the rule, because "no hint" resembles what it measures. Without a hint for the
   fitting customer, no reader of the ledger could be expected to get the pair right.
@@ -437,13 +438,14 @@ Scoring joins truth afterwards.
     question 7 in both groups. A mark met without it is undecided; `skill` in `report.json` holds the check.
   - The calibration gap compares mean likelihood with mean true odds inside each range above, averaged over orders.
     Up to 5 points holds up, even with a steady lean, which is reported. Above 5 a steady lean falls short; without
-    one, 5 to 10 is undecided. *Steadily* means clearly so on average, and in every range with 30 orders or more.
+    one, 5 to 10 is undecided. *Steadily* means clearly so on average, and leaning the same way in every
+    range with 30 orders or more.
   - *At least level*, *no better* and *no gain* go by the measured value; *beats* and *below* the rule need an
     interval that excludes zero.
   - *Similar* for people who break type means that the interval rules out being 10 or more points worse. If the interval
     also excludes zero, it is clearly worse and falls short. Clearly worse than guessing for people
     who break type also falls short.
-  - New customers and new products are judged separately, each by the marks for the gap and its lean. Both must hold
+  - New customers and new products (`launch`) are judged separately, each by the marks for the gap and its lean. Both must hold
     up; one that falls short is enough to fall short. How much the likelihoods vary is reported beside those of
     established customers and products, but decides nothing.
   - Too little data, or the same answer for every order where a ranking is needed, means undecided.

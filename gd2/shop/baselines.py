@@ -102,7 +102,7 @@ class TrackRecord:
     """What the store could count about each product, for full months before a given moment.
 
     Joins the monthly totals of all other customers with the order lines of the simulated ones. A sale
-    counts once its 30 days for a return are over, and a return only once it has arrived.
+    counts once the calendar month after it has ended, and a return only once it has arrived.
     """
 
     def __init__(self, products: dict[str, dict[str, Any]], months: Sequence[dict[str, Any]],
@@ -268,7 +268,7 @@ def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
     plus facts about the order and the customer: `category`, `subcategory`, `product`, `order` (features of the
     order alone), `category_seen` (among the past orders that a request lists), `summary`, `items_past_year`.
 
-    Store-wide rates, category rates and the regression are fixed at the earliest checkout, so they
+    Store-wide rates, category rates and both regressions are fixed at the earliest checkout, so they
     cannot include anything later. Customer and product figures run up to each checkout.
     """
     store = load_store(store_dir)

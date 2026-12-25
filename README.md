@@ -29,7 +29,7 @@ gd2 repeat noul_facts --limit 20   # is it deterministic?
 gd2 quota          # usage so far
 ```
 
-Add `--mock` to `learn`, `eval` or `repeat` to try them offline. Mock numbers are made up.
+Add `--mock` to `learn`, `eval`, `repeat` or `shop eval` to try them offline. Mock numbers are made up.
 
 ### The simulated shop
 
