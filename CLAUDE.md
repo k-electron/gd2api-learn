@@ -28,3 +28,8 @@ rely on memory for API details; the API launched in November 2026.
 
 Style: Python 3.11+, stdlib + httpx only, small functions, comments only for the non-obvious.
 Test: `python -m pytest -q -n auto` (parallel; tests never touch the network).
+
+## Shop simulation (`gd2/shop/`)
+
+Spec: `docs/shop-spec.md`. **Prompts are built from `data/shop/store/` only.** Never let persona or truth
+data reach an API input, a store record, an ID or an `Item`. `tests/test_shop_wall.py` enforces this.

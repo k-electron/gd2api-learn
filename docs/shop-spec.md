@@ -1,0 +1,151 @@
+# Shop simulation: spec
+
+**Question.** Given only what a general online store records, can `gemini-decision-2` tell that a new
+order is out of character for a customer, and that it is likely to be returned?
+
+**Method.** Simulate people with full lives. Let them shop. Keep what the store would record. Ask the
+model about a new order. Score against what the simulator knows.
+
+## The wall
+
+| Side | Directory | Contains |
+|---|---|---|
+| Source | `data/shop/source/` | hand-written personas and catalogue, including hidden product facts |
+| Hidden | `data/shop/hidden/` | truth: case kind, true return probability, outcome, persona facts at `as_of` |
+| Store | `data/shop/store/` | the store's own database. **The only side prompts may be built from** |
+
+1. `gd2/shop/view.py` (store database -> API input) reads `store/` only. It must work with `source/`
+   and `hidden/` deleted, and must not import `simulate.py` or `source.py`.
+2. Store records carry only the fields listed below. Unknown fields are an error, not a warning.
+3. Nothing after a case's `as_of` moment may appear, including returns that have not happened yet and
+   store-wide statistics that include later events.
+4. Derived numbers ("stats") must be computed by `view.py` from the store database.
+5. IDs are opaque: no order, prefix or numbering that hints at persona, case kind or label.
+6. Test orders are **not** in `orders.jsonl`; they are in `store/checkouts.jsonl` (an order being
+   placed, which the store does see). Case kind and labels live only in `hidden/truth.jsonl`.
+
+## Vocabulary (shared by personas, catalogue and simulator)
+
+Interest tags: `cooking baking coffee tea barbecue snacks gardening diy home_decor furniture bedding
+cleaning kitchen_appliances audio gaming computing phone smart_home photography tv running cycling yoga
+strength hiking swimming team_sports fishing golf skincare makeup haircare shaving fragrance vitamins
+mobility womenswear menswear formalwear outerwear workwear jewellery fiction nonfiction business_books
+crafts painting music_making board_games puzzles stationery home_office travel car dog cat fish_tank
+bird party religious_festive`
+
+Life events (`timeline[].event`): `new_baby pregnancy_loss moved_home first_home new_job job_loss
+retirement marriage divorce bereavement new_pet pet_died new_hobby dropped_hobby injury_or_illness
+started_studies child_left_home became_carer income_up income_down`
+
+Child-related demand is not a tag. It is derived from household birth dates: products carry
+`child_age` in years (`-0.5` to `0` means pregnancy and newborn preparation).
+
+## Source records (JSONL, one object per line)
+
+`source/personas_*.jsonl`, 150 people in three files of 50:
+
+```json
+{"id": "p001", "backstory": "2-4 sentences, concrete, includes how life changed since 2021",
+ "gender": "woman|man|nonbinary", "born": "1988-04",
+ "household": [{"relation": "partner|child|parent|housemate|grandchild_visiting", "born": "2022-09"}],
+ "region": "one of: Northeast Southeast Midwest Southwest West", "setting": "urban|suburban|rural",
+ "income": 1, "sizes": {"top": "M", "bottom": "M", "shoe": 39},
+ "clothing": {"womenswear": 0.9, "menswear": 0.1},
+ "interests": {"cooking": 0.8, "dog": 0.6}, "pets": ["dog"],
+ "timeline": [{"when": "2023-05", "event": "new_hobby", "note": "takes up trail running",
+               "interests": {"running": 0.9, "yoga": 0.2}}],
+ "orders_per_year": 14, "account_opened": "2021-06", "return_habit": 0.3, "impulsive": 0.4,
+ "gift_giver": 0.5, "breaks_type": "null, or how this person defies the obvious stereotype"}
+```
+`income` is 1-5. Weights and habits are 0-1. `timeline[].interests` sets new weights from that month on
+(0 removes one). `account_opened` is between 2021-01 and 2026-11.
+
+`source/catalogue.jsonl`, about 450 products in 10 categories:
+
+```json
+{"store": {<store product record>},
+ "hidden": {"tags": {"running": 1.0}, "child_age": null, "defect_rate": 0.02,
+            "fit_bias": -1, "consumable_days": null, "giftable": 0.3}}
+```
+`fit_bias`: -1 runs small, 0 true, 1 runs large. `consumable_days`: typical days until rebought.
+
+## Store records (JSONL in `store/`, exactly these fields)
+
+- **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}`. SKU is
+  `DEPT-SUBC-BRND-NNNN`, e.g. `SPRT-RUNN-VELO-0142`; an ordered variant adds size or colour,
+  `SPRT-RUNN-VELO-0142-39`. Attributes are what a listing shows (`department`, `sizes`, `colour`,
+  `material`, `age_range`, `pack_size`...). Brands are invented.
+- **customers**: `customer_id, account_opened, region, loyalty_tier, marketing_opt_in`.
+  No name, age, gender, household or address.
+- **orders**: `order_id, customer_id, ordered_at, gift_option, ship_to ("home"|"other"),
+  lines[{line_id, sku, size, qty, unit_price, discount_pct}]`.
+- **returns**: `order_id, line_id, returned_at, reason`; reason is one of
+  `too_small too_large defective not_as_described changed_mind arrived_late no_reason_given`.
+- **checkouts**: `checkout_id, customer_id, as_of, gift_option, ship_to, line{sku, size, qty,
+  unit_price, discount_pct}`. One line each.
+
+## Simulation
+
+Clock runs 2021-01 to 2026-12. Each person has one `as_of` in 2026-09-01..2026-12-15. Tenure at
+`as_of`: about 25% new (1-3 orders), 35% medium (4-15), 40% established (16+). At most 60 order lines
+per person. Demand follows interests at that date, children's ages, pets, income, season, and rebuying
+of consumables. Around 15% of ordered lines are returned overall.
+
+True return probability is a logistic function of: category base rate, the person's `return_habit`,
+product defect rate and fit bias, size unlike the person's true size, price high for this person,
+gift, **and being out of character**. Out of character raises the odds; it never decides alone.
+Coefficients sit in one table in `simulate.py`, with a comment saying they are assumptions.
+
+**Checkouts**, 5 per person (750), all at `as_of`:
+
+| kind | atypical? | meaning |
+|---|---|---|
+| `typical` | no | fits the person now |
+| `progression` | no | first purchase of a kind, but it follows from their story, and the ledger holds earlier hints |
+| `gift` | no* | unlike the person, bought for someone else. Gift option set about 60% of the time |
+| `size_slip` | no | a usual sort of item, in a size unlike what they keep |
+| `atypical` | **yes** | does not fit the person or anyone they buy for |
+
+\* Labelled separately and left out of the atypical score, because "out of character" is arguable.
+A `progression` case is only used where the ledger holds at least two earlier hints; otherwise use
+another kind. New customers get fewer kinds, as their ledger allows. Every `atypical` checkout shares
+its SKU with a `typical` or `progression` checkout of another person of similar tenure
+(`pair_id` in truth), so product-only knowledge cannot separate the two.
+
+`hidden/truth.jsonl`: `checkout_id, persona_id, kind, atypical, p_return, returned, cause, pair_id,
+tenure, weight, facts{}`. `weight` makes the case mix match how often each kind happens in the
+simulated orders; use it for calibration. `facts` at `as_of`: `gender, age_band
+(18-29|30-44|45-59|60+), child_under_5, child_5_to_12, teen, has_dog, has_cat, recent_event`
+(latest timeline event within 12 months, or `none`).
+
+## What the model is asked
+
+Conditions, same checkouts:
+
+| condition | input | n |
+|---|---|---|
+| `no_history` | product and checkout only | 750 |
+| `raw` | + customer record and full ledger (JSON) | 750 |
+| `raw_stats` | + figures computed from the store database | 750 |
+| `raw_xml` | same content as `raw`, as XML | 250 |
+| `persona` | customer and ledger, no checkout; questions about the person | 150 |
+
+Checkout questions: `returned` (noul), `return_risk` (score, 5 levels), `atypical` (noul).
+Persona questions: one per fact above. `atypical` is left out of `no_history`.
+
+`Item.expected` stays empty and `Item.meta` holds only `checkout_id` / `customer_id` and `condition`.
+Scoring joins truth afterwards.
+
+## Yardsticks
+
+- **Ceiling:** the simulator's `p_return`. It uses hidden facts, so no one with store data can reach it.
+- **Baselines from store data only:** store-wide rate; category rate; customer's own smoothed rate;
+  logistic regression trained on the store's past orders and returns before each `as_of`.
+- **Pairs:** same SKU, one fitting customer and one not. How often does the model rate the unfitting
+  one higher? 50% is guessing.
+
+## What this can and cannot show
+
+It can show whether the model picks up patterns in a purchase ledger that we put there. It cannot show
+accuracy on real returns: the return rules are ours. Personas were written by an AI, so they may be more
+stereotyped, and easier to guess, than real people.
