@@ -1,4 +1,5 @@
-"""Loads and validates the hand-written source records: people and catalogue. Hidden side of the wall."""
+"""Loads and validates the hand-written source records: people, their temperament, and the
+catalogue. Hidden side of the wall."""
 
 from __future__ import annotations
 
@@ -34,13 +35,20 @@ PERSON = set(
     "id backstory gender born household region setting income sizes clothing interests pets timeline "
     "orders_per_year account_opened return_habit impulsive gift_giver breaks_type".split()
 )
+SCALES = set("return_habit impulsive gift_giver thrift status brand_loyal novelty indecisive bulk burst".split())
+STANDINGS = {"working", "middle", "upper_middle", "upper"}
+TRAITS = SCALES | {"id", "orders_per_year", "income", "wealth", "standing", "why"}
 STORE_PRODUCT = set("sku title brand category subcategory price listed_on attributes".split())
+VERSIONING = {"predecessor_sku", "discontinued_on"}  # may be left out of a source record, never of the store's
 HIDDEN_PRODUCT = set("tags child_age defect_rate fit_bias consumable_days giftable".split())
 
 MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+DAY = re.compile(r"20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
 SKU = re.compile(r"[A-Z]{4}-[A-Z]{4}-[A-Z]{4}-\d{4}")
 
 Record = dict[str, Any]
+
+ALL_HAVE_TRAITS = True
 
 
 def _weights(d: Any, allowed: set[str]) -> bool:
@@ -75,17 +83,31 @@ def person_problems(p: Record) -> list[str]:
     return [name for name, ok in checks.items() if not ok]
 
 
+def trait_problems(t: Record) -> list[str]:
+    if set(t) != TRAITS:
+        return [f"fields differ from the spec: {sorted(set(t) ^ TRAITS)}"]
+    checks = {
+        "orders_per_year": 0 < t["orders_per_year"] <= 100,
+        "income": t["income"] in range(1, 6),
+        "wealth": t["wealth"] in range(1, 6),
+        "standing": t["standing"] in STANDINGS,
+    } | {k: 0 <= t[k] <= 1 for k in SCALES}
+    return [name for name, ok in checks.items() if not ok]
+
+
 def product_problems(r: Record) -> list[str]:
+    if set(r) == {"update", "discontinued_on"}:
+        return [] if SKU.fullmatch(r["update"]) and DAY.fullmatch(r["discontinued_on"]) else ["malformed update"]
     if set(r) != {"store", "hidden"}:
         return ["needs exactly store and hidden"]
     s, h = r["store"], r["hidden"]
-    if set(s) != STORE_PRODUCT or set(h) != HIDDEN_PRODUCT:
-        return [f"fields differ from the spec: {sorted((set(s) ^ STORE_PRODUCT) | (set(h) ^ HIDDEN_PRODUCT))}"]
+    if set(s) - VERSIONING != STORE_PRODUCT or set(h) != HIDDEN_PRODUCT:
+        return [f"fields differ from the spec: {sorted(((set(s) - VERSIONING) ^ STORE_PRODUCT) | (set(h) ^ HIDDEN_PRODUCT))}"]
     age = h["child_age"]
     checks = {
         "sku": bool(SKU.fullmatch(s["sku"])),
         "price": s["price"] > 0,
-        "listed_on": "2015" <= s["listed_on"] <= "2026-12-31",
+        "listed_on": bool(DAY.fullmatch(s["listed_on"])) and "2015" <= s["listed_on"] <= "2026-12-31",
         "attributes": isinstance(s["attributes"], dict),
         "tags": _weights(h["tags"], TAGS) and bool(h["tags"] or age is not None),
         "child_age": age is None or isinstance(age, (int, float)) or (len(age) == 2 and age[0] <= age[1]),
@@ -95,6 +117,11 @@ def product_problems(r: Record) -> list[str]:
         "giftable": 0 <= h["giftable"] <= 1,
     }
     return [name for name, ok in checks.items() if not ok]
+
+
+def _fail(errors: list[str]) -> None:
+    if errors:
+        raise ValueError("invalid source records:\n" + "\n".join(errors))
 
 
 def _load(paths: list[Path], problems: Callable[[Record], list[str]], key: Callable[[Record], str]) -> list[Record]:
@@ -114,14 +141,43 @@ def _load(paths: list[Path], problems: Callable[[Record], list[str]], key: Calla
                 found = [f"malformed: {e!r}"]
             errors += [f"{path.name}:{number}: {x}" for x in found]
             records.append(r)
-    if errors:
-        raise ValueError("invalid source records:\n" + "\n".join(errors))
+    _fail(errors)
     return records
 
 
 def load_people(source: Path = SOURCE_DIR) -> list[Record]:
-    return _load(sorted(Path(source).glob("personas_*.jsonl")), person_problems, lambda p: p["id"])
+    """Every persona, with the values of traits*.jsonl in place of the persona's own."""
+    people = _load(sorted(Path(source).glob("personas_*.jsonl")), person_problems, lambda p: p["id"])
+    traits = _load(sorted(Path(source).glob("traits*.jsonl")), trait_problems, lambda t: t["id"])
+    by_id = {t["id"]: t for t in traits}
+    if not ALL_HAVE_TRAITS:
+        people = [p for p in people if p["id"] in by_id]
+    _fail([f"{who}: a persona without traits, or the reverse" for who in sorted({p["id"] for p in people} ^ set(by_id))])
+    return [p | by_id[p["id"]] for p in people]
 
 
 def load_catalogue(source: Path = SOURCE_DIR) -> list[Record]:
-    return _load([Path(source) / "catalogue.jsonl"], product_problems, lambda r: r["store"]["sku"])
+    """Every product of every catalogue*.jsonl file, after the lines that only update one."""
+    rows = _load(sorted(Path(source).glob("catalogue*.jsonl")), product_problems,
+                 lambda r: r["store"]["sku"] if "store" in r else "update " + r["update"])  # fmt: skip
+    products = {r["store"]["sku"]: r for r in rows if "store" in r}
+    for r in products.values():
+        r["store"] = r["store"] | {k: r["store"].get(k) for k in ("predecessor_sku", "discontinued_on")}
+    errors = []
+    for r in rows:
+        if "update" in r and r["update"] in products:
+            products[r["update"]]["store"]["discontinued_on"] = r["discontinued_on"]
+        elif "update" in r:
+            errors.append(f"update of an unknown product {r['update']}")
+    replaced = set()
+    for sku, r in products.items():
+        s, before = r["store"], r["store"]["predecessor_sku"]
+        if s["discontinued_on"] and s["discontinued_on"] <= s["listed_on"]:
+            errors.append(f"{sku}: discontinued before it was listed")
+        if before and (before not in products or before in replaced
+                       or products[before]["store"]["listed_on"] >= s["listed_on"]
+                       or products[before]["store"]["subcategory"] != s["subcategory"]):  # fmt: skip
+            errors.append(f"{sku}: {before} cannot be its predecessor")
+        replaced.add(before)
+    _fail(errors)
+    return list(products.values())

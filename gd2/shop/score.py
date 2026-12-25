@@ -13,7 +13,7 @@ import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from functools import cache
+from functools import cache, lru_cache
 from itertools import accumulate, groupby
 from operator import add, itemgetter, mul
 from pathlib import Path
@@ -51,7 +51,7 @@ NAMES = {"store_rate": "store-wide rate", "category_rate": "category rate", "cus
          CEILING: "true odds (ceiling)", "never_bought": "never bought this kind", "unusual_share": "unusual share"}
 
 
-@dataclass
+@dataclass(eq=False)  # compared by identity, so that cases can key a cache
 class Case:
     """One checkout with its truth and every prediction made for it: values[question][source]."""
 
@@ -68,6 +68,7 @@ class Case:
     hinted: bool = True  # the ledger holds some support for the item
     age: str = "established"  # of the product
     successor: bool = False  # the product replaces an earlier version
+    breaks_type: bool = False  # the customer defies an obvious stereotype
     summary: str = ""
     items_past_year: int = 0
     values: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(dict))
@@ -83,16 +84,16 @@ Counts = Sequence[int]
 Evaluator = Callable[[Counts], float | None]
 
 
-def _dot(a: Iterable[float], b: Iterable[float]) -> float:
-    return sum(map(mul, a, b))
+# math.sumprod is several times faster but needs Python 3.12.
+_dot: Callable[[Iterable[float], Iterable[float]], float] = getattr(math, "sumprod", lambda a, b: sum(map(mul, a, b)))
 
 
 def _pick(indexes: Sequence[int]) -> Callable[[Sequence[Any]], Sequence[Any]]:
     return itemgetter(*indexes) if len(indexes) > 1 else lambda xs: [xs[i] for i in indexes]
 
 
-def _ranker(xs: Sequence[float]) -> Callable[[Counts], list[int]]:
-    """Counts -> for each x, twice the number of draws below it, ties counting half."""
+def _below(xs: Sequence[float]) -> Callable[[Counts], tuple[Sequence[int], Sequence[int]]]:
+    """Counts -> for each x, the number of draws strictly below it, and the number at or below it."""
     order = sorted(range(len(xs)), key=xs.__getitem__)
     first, last, i = [0] * len(xs), [0] * len(xs), 0
     while i < len(xs):
@@ -104,19 +105,28 @@ def _ranker(xs: Sequence[float]) -> Callable[[Counts], list[int]]:
         i = j
     ordered, before, through = _pick(order), _pick(first), _pick(last)
 
-    def ranks(ns: Counts) -> list[int]:
+    def value(ns: Counts) -> tuple[Sequence[int], Sequence[int]]:
         running = [0, *accumulate(ordered(ns))]
-        return list(map(add, before(running), through(running)))
-    return ranks
+        return before(running), through(running)
+    return value
+
+
+def _ranker(xs: Sequence[float]) -> Callable[[Counts], list[int]]:
+    """Counts -> twice the rank of each x, ties sharing theirs."""
+    below = _below(xs)
+    return lambda ns: list(map(add, *below(ns)))
 
 
 def auroc_of(ps: Sequence[float], hits: Sequence[bool]) -> Evaluator:
-    below, yes, no = _ranker(ps), [int(h) for h in hits], [int(not h) for h in hits]
+    below, yes, no = _below(ps), [int(h) for h in hits], [int(not h) for h in hits]
 
     def value(ns: Counts) -> float | None:
         positives, negatives = list(map(mul, ns, yes)), list(map(mul, ns, no))
         pairs = sum(positives) * sum(negatives)
-        return _dot(positives, below(negatives)) / (2 * pairs) if pairs else None
+        if not pairs:
+            return None
+        lower, level = below(negatives)  # ties count half
+        return (_dot(positives, lower) + _dot(positives, level)) / (2 * pairs)
     return value
 
 
@@ -182,19 +192,30 @@ def _draws(n_clusters: int, n_boot: int) -> list[list[int]]:
     rng = random.Random(m.SEED)
     out = []
     for _ in range(n_boot):
-        drawn = Counter(rng.choices(range(n_clusters), k=n_clusters))
-        out.append([drawn[i] for i in range(n_clusters)])
+        times = [0] * n_clusters
+        for i in rng.choices(range(n_clusters), k=n_clusters):
+            times[i] += 1
+        out.append(times)
     return out
+
+
+def _resample(value: Evaluator, clusters: Sequence[Hashable], n_boot: int) -> list[float | None]:
+    """The value on each resample; empty when there are too few clusters to resample."""
+    number = {c: i for i, c in enumerate(dict.fromkeys(clusters))}
+    if len(number) < m.MIN_BOOTSTRAP_CLUSTERS:
+        return []
+    spread = _pick([number[c] for c in clusters])
+    return [value(spread(drawn)) for drawn in _draws(len(number), n_boot)]
+
+
+def _middle(values: Iterable[float | None]) -> m.Interval | None:
+    known = sorted(v for v in values if v is not None)
+    return (m.quantile(known, 0.025), m.quantile(known, 0.975)) if known else None
 
 
 def interval(value: Evaluator, clusters: Sequence[Hashable]) -> m.Interval | None:
     """Same result as metrics.cluster_bootstrap, faster."""
-    number = {c: i for i, c in enumerate(dict.fromkeys(clusters))}
-    if len(number) < m.MIN_BOOTSTRAP_CLUSTERS:
-        return None
-    spread = _pick([number[c] for c in clusters])
-    values = [v for drawn in _draws(len(number), N_BOOT) if (v := value(spread(drawn))) is not None]
-    return (m.quantile(values, 0.025), m.quantile(values, 0.975)) if values else None
+    return _middle(_resample(value, clusters, N_BOOT))
 
 
 @dataclass(frozen=True)
@@ -202,6 +223,7 @@ class Stat:
     """A number computed from cases. `prepare` returns its evaluator for one set of cases."""
 
     prepare: Callable[[Sequence[Case]], Evaluator]
+    parts: tuple[Stat, Stat, Callable[[float, float], float | None]] | None = None  # when made of two others
 
     def __call__(self, cases: Sequence[Case]) -> float | None:
         return self.prepare(cases)([1] * len(cases)) if cases else None
@@ -217,14 +239,17 @@ class Stat:
         return Stat(prepare)
 
 
+@cache
 def auc(source: str, question: str = "returned", target: str = "returned") -> Stat:
     return Stat(lambda cs: auroc_of([c.values[question][source] for c in cs], [getattr(c, target) for c in cs]))
 
 
+@cache
 def spots_atypical(source: str) -> Stat:
     return auc(source, "atypical", "atypical")
 
 
+@cache
 def rank(source: str, question: str = "returned") -> Stat:
     return Stat(lambda cs: spearman_of([c.values[question][source] for c in cs], [c.odds for c in cs]))
 
@@ -240,27 +265,30 @@ def correlation(x: Callable[[Case], float], y: Callable[[Case], float]) -> Stat:
     return Stat(prepare)
 
 
+@cache
 def brier(source: str) -> Stat:
     return average(lambda c: (c.values["returned"][source] - c.returned) ** 2)
 
 
+@cache
 def gap(source: str) -> Stat:
     return average(lambda c: abs(c.values["returned"][source] - c.odds))
 
 
+@cache
 def bias(source: str) -> Stat:
     return average(lambda c: c.values["returned"][source] - c.odds)
+
+
+def _both(how: Callable[[float, float], float | None], x: float | None, y: float | None) -> float | None:
+    return None if x is None or y is None else how(x, y)
 
 
 def _combine(a: Stat, b: Stat, how: Callable[[float, float], float | None]) -> Stat:
     def prepare(cs: Sequence[Case]) -> Evaluator:
         left, right = a.prepare(cs), b.prepare(cs)
-
-        def value(ns: Counts) -> float | None:
-            x, y = left(ns), right(ns)
-            return None if x is None or y is None else how(x, y)
-        return value
-    return Stat(prepare)
+        return lambda ns: _both(how, left(ns), right(ns))
+    return Stat(prepare, (a, b, how))
 
 
 def minus(a: Stat, b: Stat) -> Stat:
@@ -285,33 +313,69 @@ def caught(source: str, share: float) -> Stat:
     return Stat(prepare)
 
 
+@lru_cache(maxsize=512)
+def _replicates(stat: Stat, cases: tuple[Case, ...], n_boot: int) -> list[float | None]:
+    """The stat on every resample. All stats see the same resamples of the same cases, so a difference
+    is taken resample by resample from its two halves, which are computed once and shared."""
+    if stat.parts:
+        a, b, how = stat.parts
+        return [_both(how, x, y) for x, y in zip(_replicates(a, cases, n_boot), _replicates(b, cases, n_boot))]
+    return _resample(stat.prepare(cases), [c.customer for c in cases], n_boot)
+
+
 def estimate(cases: Sequence[Case], stat: Stat) -> tuple[float | None, m.Interval | None]:
     """Value and 95% interval, resampling customers, because one customer's checkouts are alike."""
     value = stat(cases)
-    return value, None if value is None else interval(stat.prepare(cases), [c.customer for c in cases])
+    return value, None if value is None else _middle(_replicates(stat, tuple(cases), N_BOOT))
 
 
-def pair_test(cases: Sequence[Case], source: str, rival: str | None = None, hinted: bool | None = None) -> dict[str, Any]:
-    """Same product, one customer it does not fit and one it does: how often is the first rated
-    more atypical? Ties count half. With a rival, the rate is the difference, source minus rival.
-    `hinted` keeps the pairs whose fitting customer has, or lacks, support for the item in the ledger.
-    A customer can be in several pairs on either side, so the interval is computed resampling each
-    side in turn and the wider one is kept."""
+Pair = tuple[Case, Case]  # same product: a customer it does not fit, a customer it fits
+
+
+def pairs_of(cases: Sequence[Case], hinted: bool | None = None) -> list[Pair]:
+    """`hinted` keeps the pairs whose fitting customer has, or lacks, support for the item in the ledger."""
     groups: dict[Any, list[Case]] = defaultdict(list)
     for c in cases:
         if c.pair is not None:
             groups[c.pair].append(c)
+    return [(a, b) for members in groups.values() for a in members if a.kind == "atypical"
+            for b in members if b.kind in FITTING and b.customer != a.customer and hinted in (None, b.hinted)]
 
-    def win(a: Case, b: Case, who: str) -> float:
-        pa, pb = a.values["atypical"][who], b.values["atypical"][who]
-        return 1.0 if pa > pb else 0.5 if pa == pb else 0.0
 
-    pairs = [(a, b) for members in groups.values() for a in members if a.kind == "atypical"
-             for b in members if b.kind in FITTING and b.customer != a.customer and hinted in (None, b.hinted)]
-    wins = [win(a, b, source) - (win(a, b, rival) if rival else 0) for a, b in pairs]
-    cis = [interval(mean_of(wins), [pair[side].customer for pair in pairs]) for side in (0, 1)] if pairs else [None]
-    return {"n": len(pairs), "rate": m.mean(wins),
-            "ci": None if None in cis else max(cis, key=lambda ci: ci[1] - ci[0])}
+def pair_interval(value: Evaluator, pairs: Sequence[Pair]) -> m.Interval | None:
+    """A customer can be in several pairs on either side, so each side is resampled in turn and the
+    wider interval is kept."""
+    cis = [interval(value, [pair[side].customer for pair in pairs]) for side in (0, 1)]
+    return None if None in cis else max(cis, key=lambda ci: ci[1] - ci[0])
+
+
+def pair_wins(pairs: Sequence[Pair], source: str) -> list[float]:
+    """1 where the unfitting customer is rated more atypical, 0.5 for a tie."""
+    rated = [(a.values["atypical"][source], b.values["atypical"][source]) for a, b in pairs]
+    return [1.0 if pa > pb else 0.5 if pa == pb else 0.0 for pa, pb in rated]
+
+
+def pair_test(cases: Sequence[Case], source: str, rival: str | None = None, hinted: bool | None = None) -> dict[str, Any]:
+    """How often is the unfitting customer rated more atypical? With a rival, the difference, source
+    minus rival."""
+    return _pair_rate(pairs_of(cases, hinted), source, rival)
+
+
+def _pair_rate(pairs: Sequence[Pair], source: str, rival: str | None = None) -> dict[str, Any]:
+    wins = pair_wins(pairs, source)
+    if rival:
+        wins = [x - y for x, y in zip(wins, pair_wins(pairs, rival))]
+    return {"n": len(pairs), "rate": m.mean(wins), "ci": pair_interval(mean_of(wins), pairs) if pairs else None}
+
+
+def split_means(xs: Sequence[float], first: Sequence[bool]) -> Evaluator:
+    """Mean of the first group minus mean of the rest."""
+    a, b = mean_of(xs, [int(f) for f in first]), mean_of(xs, [int(not f) for f in first])
+
+    def value(ns: Counts) -> float | None:
+        x, y = a(ns), b(ns)
+        return None if x is None or y is None else x - y
+    return value
 
 
 # --- wording ----------------------------------------------------------------------------------
@@ -747,13 +811,17 @@ class Report:
 
     # 6 ---------------------------------------------------------------------------------------
 
-    def persona(self) -> list[str]:
-        """What the model infers about the person from the ledger alone."""
+    def judged_facts(self) -> dict[str, list[tuple[m.Row, str]]]:
         by_fact: dict[str, list[tuple[m.Row, str]]] = defaultdict(list)
         for r in m.answered(self.persona_rows):
             truth = self.facts.get(r.meta.get("customer_id"), {})
             if r.question in truth:
                 by_fact[r.question].append((r, label(truth[r.question])))
+        return by_fact
+
+    def persona(self) -> list[str]:
+        """What the model infers about the person from the ledger alone."""
+        by_fact = self.judged_facts()
         if not by_fact:
             return ["No question about the customers themselves was answered in this run."]
         lines, tenures, better, worse = [], [], [], []
@@ -790,6 +858,59 @@ class Report:
                 "- The commonest answer is taken from these same customers, which slightly favours it.", "",
                 "**By length of history** (model vs always saying the commonest answer). These groups are small, so read them loosely."]
         return out + table(["Fact", *TENURES], tenures)
+
+    def stereotypes(self) -> list[str]:
+        """Compare customers who defy an obvious stereotype with those who do not."""
+        breaks = {c.customer: c.breaks_type for c in self.cases.values()}
+        out = [f"Some customers defy an obvious stereotype ({sum(breaks.values())} of {len(breaks)}). A model that leans on "
+               "stereotypes does well on the others and worse on them; one that reads the ledger does about as well on both."]
+        found = []
+
+        def verdict(what: str, diff: float, ci: m.Interval | None, enough: bool) -> str:
+            if not enough or ci is None:
+                return f"- {what}: too few to tell."
+            said = {1: "better where the stereotype is broken, so no sign of leaning on it",
+                    -1: "worse where the stereotype is broken, as leaning on it would look", 0: "no clear difference, which does not rule out leaning on it"}
+            return f"- {what}: {said[side(ci)]} ({_points(diff)}, {ci_text(ci, _points)})."
+
+        if lead := self.atypical_main:
+            pairs = pairs_of(self.on("atypical", lead), hinted=True)
+            defies = [a.breaks_type or b.breaks_type for a, b in pairs]
+            groups = [[p for p, d in zip(pairs, defies) if d is want] for want in (True, False)]
+            lines = []
+            for x in (lead, RULE):
+                rates = [_pair_rate(g, x) for g in groups]
+                value = split_means(pair_wins(pairs, x), defies)
+                diff = value([1] * len(pairs)) if pairs else None
+                ci = None if diff is None else pair_interval(value, pairs)
+                lines.append([name(x), *(cell(t["rate"], t["ci"], pct) + f", n={t['n']}" for t in rates), cell(diff, ci, _points)])
+                if x == lead and pairs:
+                    found.append(verdict("Pairs", diff, ci, min(map(len, groups)) >= MIN_ORDERS))
+            out += ["", "**Unfitting customer rated higher**, on pairs with a hint. A pair counts as breaking a stereotype when either of its "
+                    "two customers does. The rule knows no stereotypes, so its row shows whether one group is simply harder."]
+            out += table(["Source", "Breaks a stereotype", "Does not", "Difference"], lines)
+
+        lines = []
+        by_fact = self.judged_facts()
+        for fact in sorted(by_fact, key=lambda f: f != "gender"):
+            pairs = by_fact[fact]
+            hits = [float(label(r.predicted) == t) for r, t in pairs]
+            defies = [breaks[r.meta["customer_id"]] for r, _ in pairs]
+            groups = [[h for h, d in zip(hits, defies) if d is want] for want in (True, False)]
+            value = split_means(hits, defies)
+            diff, enough = value([1] * len(hits)), min(map(len, groups)) >= MIN_GROUP
+            ci = interval(value, range(len(hits))) if enough else None
+            lines.append([fact, *(cell(m.mean(g), m.wilson(sum(g), len(g)), pct) + f", n={len(g)}" for g in groups),
+                          cell(diff, ci, _points) if enough else "too few to tell"])
+            if fact == "gender":
+                found.append(verdict("Gender", diff, ci, enough))
+        if lines:
+            out += ["**Facts about the customer guessed right.**"]
+            out += table(["Fact", "Breaks a stereotype", "Does not", "Difference"], lines)
+        if not found:
+            return [*out, "", "This run answered nothing that could show it."]
+        note = f"- With {len(lines)} facts compared, one can look clear by luck; gender is the one to judge by." if len(lines) > 1 else ""
+        return [*out, *found, note]
 
     # 7 ---------------------------------------------------------------------------------------
 
@@ -924,6 +1045,7 @@ class Report:
                             ("What helps: the customer's history or the product's track record?", self.effects),
                             ("Out-of-character orders", self.atypical),
                             ("What the model infers about the customer", self.persona),
+                            ("Does it lean on stereotypes?", self.stereotypes),
                             ("Are errors spread evenly over customers?", self.evenness),
                             ("Does \"atypical\" feed the return estimate?", self.link),
                             ("All sources, all measures", self.comparison),
@@ -1012,7 +1134,8 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
         who = customer[cid]
         case = cases[cid] = Case(cid, who, t["kind"], t["atypical"] is True, t["p_return"], bool(t["returned"]),
                                  t["weight"], t["tenure"], t["pair_id"], predictions[cid]["never_bought"] > 0, t["hinted"],
-                                 t["product_age"], t["has_predecessor"], predictions[cid]["summary"], predictions[cid]["items_past_year"])
+                                 t["product_age"], t["has_predecessor"], t["breaks_type"],
+                                 predictions[cid]["summary"], predictions[cid]["items_past_year"])
         case.values["returned"] = {k: predictions[cid][k] for k in baselines.RETURN_BASELINES} | {CEILING: case.odds}
         case.values["atypical"] = {k: predictions[cid][k] for k in baselines.ATYPICAL_BASELINES}
         facts[who], tenure[who] = t["facts"], t["tenure"]

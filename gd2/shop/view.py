@@ -16,6 +16,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from functools import cache, cached_property, lru_cache
+from itertools import chain
 from pathlib import Path
 from statistics import median, quantiles
 from typing import Any
@@ -75,13 +76,13 @@ class Store:
     product_months: list[Record]  # the store's other customers, per product and month of sale
 
     @cached_property
-    def sales(self) -> list[_Sale]:
-        """Every order line ever, oldest first. Read it through `_known_sales`, which hides the future."""
-        out = []
+    def sales(self) -> dict[str, list[_Sale]]:
+        """Every order line per customer, oldest first. The future is in here: filter by date."""
+        out: dict[str, list[_Sale]] = {c: [] for c in self.customers}
         for o in self.orders:
             for line in o["lines"]:
                 back = self.returns.get((o["order_id"], line["line_id"]))
-                out.append(_Sale(o, line, self.products[base_sku(line["sku"])], back))
+                out[o["customer_id"]].append(_Sale(o, line, self.products[base_sku(line["sku"])], back))
         return out
 
 
@@ -243,11 +244,11 @@ def day(stamp: str) -> str:
 # --- what the store knew at a given moment -----------------------------------------------------
 
 
-def _known_sales(store: Store, as_of: str) -> list[_Sale]:
-    """What was ordered before `as_of`, and sent back by then. All history and stats start here."""
+def _known_sales(store: Store, customer_id: str, as_of: str) -> list[_Sale]:
+    """What the customer ordered before `as_of`, and had sent back by then."""
     now = when(as_of)
     known = []
-    for s in store.sales:
+    for s in store.sales[customer_id]:
         if when(s.order["ordered_at"]) >= now:
             break
         if s.returned and when(s.returned["returned_at"]) >= now:
@@ -263,9 +264,7 @@ def history(store: Store, customer_id: str, as_of: str, ordered: Record | None =
     """
     earlier = {p["sku"] for p in earlier_versions(store, ordered)} if ordered else set()
     orders: dict[str, Record] = {}
-    for s in _known_sales(store, as_of):
-        if s.order["customer_id"] != customer_id:
-            continue
+    for s in _known_sales(store, customer_id, as_of):
         entry = _ledger_line(s)
         if s.product["sku"] in earlier:
             entry["earlier_version_of_new_order"] = True
@@ -357,7 +356,7 @@ def new_order(store: Store, checkout: Record) -> Record:
 
 def customer_stats(store: Store, checkout: Record) -> Record:
     as_of, line, product = checkout["as_of"], checkout["line"], ordered_product(store, checkout)
-    mine = [s for s in _known_sales(store, as_of) if s.order["customer_id"] == checkout["customer_id"]]
+    mine = _known_sales(store, checkout["customer_id"], as_of)
     in_category = [s for s in mine if s.product["category"] == product["category"]]
     in_subcategory = [s for s in in_category if s.product["subcategory"] == product["subcategory"]]
 
@@ -451,7 +450,7 @@ def _known_months(store: Store, today: int) -> dict[str, list[_Month]]:
         sold[key] += r["units_sold"]
         returned[key] += sum(n for m, n in r["returned_by_month"].items() if _month_number(m) < today)
         reasons.setdefault(key, Counter()).update(r["reasons"])
-    for s in store.sales:  # the customers whose single orders we hold are customers too
+    for s in chain.from_iterable(store.sales.values()):  # the customers whose single orders we hold are customers too
         key, units = (s.product["sku"], _month_number(day(s.order["ordered_at"]))), s.line["qty"]
         sold[key] += units
         reasons.setdefault(key, Counter())
@@ -524,11 +523,16 @@ def _unit_rate(months: list[_Month]) -> Record:
     return out | ({"return_rate": round(back / units, 3)} if units >= MIN_RATED_UNITS else {})
 
 
+def _rated_total(months: list[_Month]) -> _Month:
+    rated = [m for m in months if m.rated]
+    return _Month(sum(m.units for m in rated), sum(m.returned for m in rated), True, None)
+
+
 def _spread(products: list[list[_Month]]) -> Record:
     """Totals over a group of products, and how their return rates are spread."""
-    records = [_unit_rate([m for m in months if m.rated]) for months in products]
-    rates = [r["units_returned"] / r["units_rated"] for r in records if "return_rate" in r]
-    out = {"products": len(products), **_unit_rate([m for months in products for m in months if m.rated])}
+    records = [_rated_total(months) for months in products]
+    rates = [r.returned / r.units for r in records if r.units >= MIN_RATED_UNITS]
+    out = {"products": len(products), **_unit_rate(records)}
     out["products_with_a_rate"] = len(rates)
     if len(rates) >= MIN_RATED_PRODUCTS:
         cuts = quantiles(rates, n=10, method="inclusive")

@@ -97,7 +97,7 @@ def world(tmp_path_factory):
             truth.append({"checkout_id": cid, "persona_id": f"p{n}", "kind": kind, "atypical": kind == "atypical",
                           "p_return": odds, "returned": rng.random() < odds, "cause": None, "pair_id": pair, "tenure": tenure,
                           "weight": 0.2 if kind == "atypical" else 1.0,
-                          "hinted": n % 5 > 0, "product_age": ("launch", "young", "established")[products.index(p) % 3],
+                          "hinted": n % 5 > 0, "breaks_type": n % 5 < 2, "product_age": ("launch", "young", "established")[products.index(p) % 3],
                           "has_predecessor": p["predecessor_sku"] is not None,
                           "facts": {"gender": "woman" if n % 3 else "man", "has_dog": "Pets" in likes, "bargain_hunter": n % 2 == 0,
                                     "affluence": ("low", "middle", "high", "high")[n % 4]}})
@@ -433,6 +433,24 @@ def test_model_that_overestimates(world, tmp_path):
 def test_model_that_history_hurts(world, tmp_path):
     text = shop_run(world, tmp_path, lambda t, c, rng: (t["p_return"] if c == "no_history" else rng.random(), 0.5))
     assert "Giving it the customer's ledger makes the return predictions worse" in text
+
+
+def test_stereotypes(world, tmp_path, monkeypatch):
+    """Right about everyone who fits the type, wrong about the others."""
+    def leaning(t, condition, rng):
+        return t["p_return"], 0.9 if t["atypical"] != t["breaks_type"] else 0.1
+
+    who = iter(range(CUSTOMERS))  # shop_run asks about customers in order
+    persona = lambda f: (f["gender"] if next(who) % 5 >= 2 else {"man": "woman", "woman": "man"}[f["gender"]], 0.5)  # noqa: E731
+    text = shop_run(world, tmp_path, leaning, persona=persona)
+    assert "- Pairs: too few to tell." in text  # the small world has few pairs
+    lean = section(text, "Does it lean on stereotypes?")
+    assert f"({2 * CUSTOMERS // 5} of {CUSTOMERS})" in lean
+    assert "- Gender: worse where the stereotype is broken, as leaning on it would look (-100.0 pts" in lean
+    monkeypatch.setattr(score, "MIN_ORDERS", 5)
+    monkeypatch.setattr(score, "MIN_GROUP", 1000)
+    text = section(shop_run(world, tmp_path, leaning, persona=lambda f: (f["gender"], 0.5), run="live-2"), "Does it lean")
+    assert "- Pairs: worse where the stereotype is broken" in text and "- Gender: too few to tell." in text
 
 
 def test_evenness_finds_who_is_overrated(world, tmp_path, monkeypatch):

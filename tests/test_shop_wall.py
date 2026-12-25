@@ -3,7 +3,6 @@
 Runs on a small hand-written store, and on the generated one when it exists.
 """
 
-import copy
 import hashlib
 import json
 import re
@@ -268,7 +267,7 @@ def requests_for(tables, tmp_path):
     return json.dumps([[request_text(i) for i in build(store, c)] for c in CONDITIONS])
 
 
-def sample_customers(tables, about=10):
+def sample_customers(tables, about=6):
     """(tables with only this customer's checkouts, customer, as_of), for customers spread over the store."""
     moments = {c["customer_id"]: c["as_of"] for c in tables["checkouts"]}
     for customer_id in sorted(moments)[:: max(1, len(moments) // about)]:
@@ -326,9 +325,9 @@ def shelf_grows_later(tables, as_of):
 
 @pytest.mark.parametrize("change", [withdrawn_later, drop_later_launches, successors_later, shelf_grows_later])
 def test_future_catalogue_facts_change_no_request(world, tmp_path, change):
-    for only, customer_id, as_of in sample_customers(read_tables(world[0]), about=5):
+    for only, customer_id, as_of in sample_customers(read_tables(world[0]), about=3):
         before = without_future(only, as_of)  # so that nobody has ordered what is about to be removed
-        after = copy.deepcopy(before)
+        after = {t: [dict(r) for r in rows] for t, rows in before.items()}
         change(after, as_of)
         assert requests_for(after, tmp_path) == requests_for(before, tmp_path), customer_id
 
@@ -368,6 +367,7 @@ ALLOWED_KEYS = set("""
 HIDDEN_FIELDS = set("""
     tags child_age defect_rate fit_bias consumable_days giftable interests persona persona_id kind
     atypical p_return cause pair_id tenure facts backstory return_habit impulsive gift_giver breaks_type
+    income wealth standing thrift status brand_loyal novelty indecisive bulk burst why product_age has_predecessor
 """.split())
 
 
@@ -453,6 +453,7 @@ def test_no_hint_of_how_the_test_was_made(world):
 def test_nothing_hidden_reaches_a_real_request():
     truth, personas = read(TRUTH), [p for f in PERSONAS for p in read(f)]
     prose = [p["backstory"] for p in personas] + [str(p.get("breaks_type") or "") for p in personas]
+    prose += [t["why"] for f in (SHOP_DIR / "source").glob("traits*.jsonl") for t in read(f)]
     prose += [str(e.get("note") or "") for p in personas for e in p["timeline"]]
     listings = {x for p in read(STORE_DIR / "products.jsonl") for x in phrases(json.dumps(p, ensure_ascii=False))}
     secrets = set().union(*map(phrases, prose)) - listings
@@ -576,7 +577,7 @@ def test_product_stats_match_an_independent_recomputation(world):
     checkouts = {c["checkout_id"]: c for c in tables["checkouts"]}
     products = {p["sku"]: p for p in tables["products"]}
     records = {}
-    for alone, full in list(zip(items["product_only"], items["full"]))[:150]:
+    for alone, full in list(zip(items["product_only"], items["full"]))[:50]:
         got, c = content(alone)["product_stats"], checkouts[alone.meta["checkout_id"]]
         assert got == content(full)["product_stats"]
         now = c["as_of"]

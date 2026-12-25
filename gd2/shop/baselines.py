@@ -250,7 +250,7 @@ def _summary(c: Line, mine: Sequence[Line], counted: tuple[int, int]) -> str:
     back, units = counted
     extra = "".join([f", size {c.size}" if c.size else "", ", as a gift" if c.gift else ""])
     product = f"{units:,} sold, {back / units:.0%} returned" if units else "no sales old enough to count"
-    return (f"{c.product['title']} ({c.product['subcategory']}{extra}), ${c.price:,.2f}. Customer: {len(mine)} past items, "
+    return (f"{c.product['title']} ({c.product['subcategory']}{extra}), ${c.price:,.2f}. Customer: {len(mine)} past item{'s' if len(mine) != 1 else ''}, "
             f"{sum(y.returned_by(c.at) for y in mine)} returned. Product: {product}.")
 
 
