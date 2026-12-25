@@ -52,6 +52,8 @@
     #frame { margin-inline: 0; border-width: 1px; }
   }
   /* Diagrams are tall: with the text beside them, more of each one fits on the screen. */
+  #results { display: flex; align-items: center; justify-content: center; min-height: 48px; margin-top: 16px; padding: 0 16px;
+    background: #1a1a19; color: #fff; border: 1px solid #d8d8d4; font-weight: 600; text-decoration: none; }
   @media (min-width: 900px) {
     body { display: grid; grid-template: repeat(4, auto) 1fr / 280px minmax(0, 1fr); column-gap: 32px; }
     main { display: contents; }
@@ -66,7 +68,7 @@
 <header>
   <h1>gd2api-learn architecture</h1>
   <p>How a repo that tests Google's Gemini Decisions API is put together, in eight diagrams.</p>
-  <p><a href="results.html" style="display: inline-flex; align-items: center; min-height: 44px; font-weight: 600">Results</a></p>
+  <p><a id="results" href="results.html">See the test results</a></p>
 </header>
 <nav id="names" aria-label="Diagrams"></nav>
 <main>
