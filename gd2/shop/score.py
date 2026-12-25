@@ -680,20 +680,24 @@ class Report:
 
         out += ["Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one "
                 "it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.", "",
-                "**Pairs with a hint** are those where the ledger of the customer it fits holds some support for the item. "
-                "**Pairs without** have none, so no reader of the ledger could be expected to get these right. \"Minus rule\" is "
-                "the lead over *unusual share* on the same pairs."]
-        lines = []
+                "**The first table** holds all pairs where the ledger of the customer it fits shows some support for the item, a *hint*. "
+                "\"Minus rule\" is the lead over *unusual share* on the same pairs."]
+        groups = {"Only the fitting customer has a hint (clean)": lambda a, b: b.hinted and not a.hinted,
+                  "Both have a hint": lambda a, b: b.hinted and a.hinted,
+                  "The fitting customer has none": lambda a, b: not b.hinted}
+        main, split = [], []
         for s in sources:
-            cases, row = self.on("atypical", s), [name(s)]
-            for hinted in (True, False):
-                pairs = pair_test(cases, s, hinted=hinted)
-                row += [pairs["n"], cell(pairs["rate"], pairs["ci"], pct)]
-                if hinted:
-                    edge = pair_test(cases, s, RULE, hinted=True)
-                    row.append("-" if s == RULE else cell(edge["rate"], edge["ci"], _points))
-            lines.append(row)
-        out += table(["Source", "Pairs with a hint", "Unfitting customer rated higher", "Minus rule", "Pairs without", "Rated higher"], lines)
+            pairs = pairs_of(self.on("atypical", s))
+            hinted = [p for p in pairs if p[1].hinted]
+            rate, edge = _pair_rate(hinted, s), _pair_rate(hinted, s, RULE)
+            main.append([name(s), rate["n"], cell(rate["rate"], rate["ci"], pct), "-" if s == RULE else cell(edge["rate"], edge["ci"], _points)])
+            rates = [_pair_rate([p for p in pairs if keep(*p)], s) for keep in groups.values()]
+            split.append([name(s), *(cell(t["rate"], t["ci"], pct) + f", n={t['n']}" for t in rates)])
+        out += table(["Source", "Pairs", "Unfitting customer rated higher", "Minus rule"], main)
+        out += ["**The same by who has a hint.** Where the fitting customer has none, no reader of the ledger could be expected to get "
+                "the pair right. Where both have one, the ledger points both ways. Restricting to clean pairs favours the simple rule, "
+                "because \"no hint\" resembles what the rule measures; that is why the first table keeps both kinds."]
+        out += table(["Source", *groups], split)
         out += ["*Never bought this kind* asks only whether the customer has bought in this category and subcategory before. "
                 "*Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind "
                 "of thing is partly what out of character means, so this rule is a strong opponent by construction.", ""]

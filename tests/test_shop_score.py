@@ -97,7 +97,7 @@ def world(tmp_path_factory):
             truth.append({"checkout_id": cid, "persona_id": f"p{n}", "kind": kind, "atypical": kind == "atypical",
                           "p_return": odds, "returned": rng.random() < odds, "cause": None, "pair_id": pair, "tenure": tenure,
                           "weight": 0.2 if kind == "atypical" else 1.0,
-                          "hinted": n % 5 > 0, "breaks_type": n % 5 < 2, "product_age": ("launch", "young", "established")[products.index(p) % 3],
+                          "hinted": n % 5 > 0 if kind != "atypical" else n % 3 == 0, "breaks_type": n % 5 < 2, "product_age": ("launch", "young", "established")[products.index(p) % 3],
                           "has_predecessor": p["predecessor_sku"] is not None,
                           "facts": {"gender": "woman" if n % 3 else "man", "has_dog": "Pets" in likes, "bargain_hunter": n % 2 == 0,
                                     "affluence": ("low", "middle", "high", "high")[n % 4]}})
@@ -357,7 +357,7 @@ def quiet(rng):
 def test_near_perfect_model(world, tmp_path):
     def model(t, condition, rng):
         # The odd one out is spotted unless the ledger of the customer it fits says nothing for the item.
-        return (t["p_return"], 0.9 if t["atypical"] or not t["hinted"] else 0.1) if condition == "full" else quiet(rng)
+        return (t["p_return"], 0.9 if t["atypical"] or t["pair_id"] and not t["hinted"] else 0.1) if condition == "full" else quiet(rng)
 
     text = shop_run(world, tmp_path, model, persona=lambda f: (f["gender"], 0.9 if f["has_dog"] else 0.2))
     summary = section(text, "Summary")
@@ -374,8 +374,12 @@ def test_near_perfect_model(world, tmp_path):
     assert "`raw_xml` minus `raw` | 0 | not in this run" in helps
 
     odd = section(text, "Out-of-character orders")
-    full = next(x for x in odd.splitlines() if x.startswith("| `full`")).split(" | ")
-    assert full[2] == "100.0%" and full[5].startswith("50.0%")  # with a hint, and without one: all ties
+    main, split = [[y.strip("| ") for y in x.split(" | ")] for x in odd.splitlines() if x.startswith("| `full`")][:2]
+    assert main[2] == "100.0%"
+    rates, sizes = zip(*(x.split(", n=") for x in split[1:]))
+    assert rates == ("100.0%", "100.0%", "50.0%")  # clean, both hinted, and no hint: all ties
+    assert int(sizes[0]) + int(sizes[1]) == int(main[1]) and int(sizes[1]) > 0
+    assert "favours the simple rule" in odd
     assert "Left out for having too few pairs to conclude anything: `raw`" in odd
 
     persona = section(text, "What the model infers")
