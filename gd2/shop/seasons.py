@@ -27,7 +27,14 @@ SHAPES = {  # month by month, before sales and Christmas
     "outdoor": [0.6, 0.6, 0.9, 1.2, 1.5, 1.6, 1.5, 1.2, 0.9, 0.7, 0.6, 0.6],
     "swimming": [0.6, 0.5, 0.7, 1, 1.6, 2, 2, 1.4, 0.7, 0.5, 0.4, 0.4],
     "travel": [0.9, 0.9, 1, 1.2, 1.5, 1.6, 1.3, 0.9, 0.8, 0.8, 0.8, 0.9],
-    "festive": [0.2, 0.3, 0.9, 1, 0.5, 0.3, 0.3, 0.3, 0.6, 1.4, 2, 2],
+    "party": [0.7, 0.7, 0.8, 0.9, 1.3, 1.5, 1.3, 1, 0.9, 1, 1.1, 1.6],
+    "christmas": [0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.2, 0.5, 1.6, 4, 5],
+    "diwali": [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.8, 1.8, 3.8, 2.6, 0.8],
+    "ramadan": [0.9, 2.4, 3, 2.4, 0.8, 0.6, 0.4, 0.4, 0.4, 0.4, 0.4, 0.5],
+    "halloween": [0.7, 1, 0.8, 0.9, 0.7, 0.7, 0.7, 0.8, 1.7, 3.2, 0.6, 1],
+    "snow": [2.4, 1.6, 0.5, 0.05, 0.02, 0.02, 0.02, 0.05, 0.2, 0.7, 2.2, 3],
+    "leaves": [0.3, 0.3, 0.8, 1, 1, 0.9, 0.8, 0.8, 1.3, 2.2, 2, 0.7],
+    "sun": [0.5, 0.5, 0.7, 1, 1.6, 2, 2, 1.5, 0.8, 0.5, 0.4, 0.4],
     "winter": [1.4, 1.1, 0.6, 0.25, 0.1, 0.05, 0.05, 0.15, 1, 1.9, 2.1, 1.6],
     "summer": [0.1, 0.2, 0.6, 1.3, 2.1, 2.4, 2.1, 1.3, 0.4, 0.15, 0.1, 0.1],
     "gifts": [0.5, 0.9, 0.7, 0.7, 1.1, 1, 0.7, 0.7, 0.8, 0.9, 1.1, 1.1],
@@ -99,7 +106,7 @@ def day_of(day: date) -> Day:
 
 GIFTS = Calendar("gifts", 3.0, 3.0)  # when presents are bought, whatever they are
 
-# Calendars by category, then by subcategory, then by words in the title; the last that applies counts.
+# Calendars by category, then by subcategory, then by words in the title, then for single titles; the last that applies counts.
 CATEGORIES = {
     "Electronics": Calendar("flat", 6.8, 1.6),
     "Home & Kitchen": Calendar("flat", 3.8, 1.4),
@@ -115,7 +122,7 @@ CATEGORIES = {
 SUBCATEGORIES = {
     "Computers & Accessories": Calendar("computers", 6.5, 1.4),
     "Storage & Laundry": Calendar("storage", 3.0, 1.0),
-    "Party & Seasonal": Calendar("festive", 2.5, 1.8),
+    "Party & Seasonal": Calendar("party", 2.5, 1.0),
     "Fragrance": Calendar("flat", 3.8, 2.5),
     "Health & Mobility Aids": Calendar("flat", 1.5, 1.0),
     "Personal & Oral Care": Calendar("even", 2.0, 1.1),
@@ -154,10 +161,31 @@ WORDS = [  # (words, shape), for clothes, bedding and the like
      "summer"),
     (re.compile(r"\b(Backpack|Lunch Box)\b"), "school"),
 ]  # fmt: skip
+TITLES = [  # single products whose year is not that of their kind
+    (re.compile(r"Christmas Tree|Nativity|Menorah"), Calendar("christmas", 1.6, 1.0)),
+    (re.compile(r"Diya Lamps"), Calendar("diwali", 1.2, 1.0)),
+    (re.compile(r"Crescent Moon|Prayer Rug"), Calendar("ramadan", 1.2, 1.0)),
+    (re.compile(r"Fun Size Candy"), Calendar("halloween", 1.1, 1.2)),
+    (re.compile(r"Chocolate Assortment|Truffles|Snack Box"), Calendar("gifts", 1.5, 2.4)),
+    (re.compile(r"Snow Shovel"), Calendar("snow", 1.4, 1.0)),
+    (re.compile(r"Leaf Blower"), Calendar("leaves", 2.2, 1.0)),
+    (re.compile(r"Bird Feeder|Indoor Herb Garden|Houseplant|Indoor Putting Mat"), Calendar("flat", 2.0, 1.6)),
+    (re.compile(r"Karaoke"), Calendar("gifts", 3.5, 2.4)),
+    (re.compile(r"Sunscreen"), Calendar("sun", 1.6, 0.9)),
+    (re.compile(r"Flea and Tick"), Calendar("outdoor", 1.2, 1.0)),
+    (re.compile(r"Flip Flops|Cropped Tank|Quick-Dry Shorts"), Calendar("summer", 1.8, 0.9)),
+    (re.compile(r"Bubble Machine|Backyard|Basketball Hoop|Baseball Glove|Pickleball"), Calendar("outdoor", 2.4, 1.4)),
+    (re.compile(r"Combat Boots|Chelsea Boots|Moc Toe Boots|Bib Overalls"), Calendar("winter", 2.2, 1.0)),
+    (re.compile(r"Rain Jacket|Trucker Jacket"), Calendar("flat", 2.6, 1.1)),
+    (re.compile(r"Indoor Trainer"), Calendar("fitness", 3.2, 1.2)),
+]  # fmt: skip
 WORDS_APPLY = {"Clothing & Shoes", "Kids' Clothing", "Kids' Shoes", "Baby Clothing", "Bedding & Bath", "School & Study"}
 
 
 def calendar_for(category: str, subcategory: str, title: str) -> Calendar:
+    for words, own in TITLES:
+        if words.search(title):
+            return own
     calendar = SUBCATEGORIES.get(subcategory, CATEGORIES[category])
     if {category, subcategory} & WORDS_APPLY:
         for words, shape in WORDS:

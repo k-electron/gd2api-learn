@@ -293,7 +293,7 @@
 {"customer_id": "CAC57TC5FZ", "account_opened": "2024-10-20", "region": "Midwest", "loyalty_tier": "silver", "marketing_opt_in": false}
 {"customer_id": "C7YZPVYWB8", "account_opened": "2024-03-01", "region": "Southeast", "loyalty_tier": "silver", "marketing_opt_in": false}
 {"customer_id": "CDPBWE9FCS", "account_opened": "2024-11-07", "region": "Southeast", "loyalty_tier": "silver", "marketing_opt_in": false}
-{"customer_id": "CZTDDXQKVG", "account_opened": "2026-09-12", "region": "Midwest", "loyalty_tier": "none", "marketing_opt_in": false}
+{"customer_id": "CZTDDXQKVG", "account_opened": "2026-09-12", "region": "Midwest", "loyalty_tier": "silver", "marketing_opt_in": false}
 {"customer_id": "CD5C2Y4R8Q", "account_opened": "2024-09-03", "region": "Southwest", "loyalty_tier": "none", "marketing_opt_in": true}
 {"customer_id": "CJYHBTXS67", "account_opened": "2026-07-10", "region": "Southeast", "loyalty_tier": "none", "marketing_opt_in": false}
 {"customer_id": "CP8JSR2BAS", "account_opened": "2025-01-08", "region": "West", "loyalty_tier": "none", "marketing_opt_in": true}

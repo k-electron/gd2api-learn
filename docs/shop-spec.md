@@ -138,10 +138,17 @@ adding up the background sales and our own customers' orders:
 
 Successors, withdrawals and launches after `as_of` are neither shown nor counted.
 
-**Checkouts by product age** at `as_of`: about 9% `launch` (under 60 days old, or under 30 units sold in full
-months before), 8% `young` (up to a year), the rest `established`, spread over all kinds. At least 60
+**Checkouts by product age** at `as_of`: about 14% `launch` (under 60 days old, or under 30 units sold in full
+months before), 12% `young` (up to a year), the rest `established`, spread over all kinds. At least 60
 are of a product with a predecessor. The first aim was 20% and 25-30%. It gave way to the cap of 6 checkouts per
-product: half of the recent products are broadly usable, so nobody could be out of character with them.
+product, and to keeping product age from giving away the answer: over half of the recent products are broadly usable, so
+nobody could be out of character with them. The others go into pairs first, up to the cap; typical checkouts left
+without a twin then change to a recent product where one suits the person.
+
+Recent products are far more frequent here than in the store (about 5% of its order lines), and more so among typical
+checkouts (36%) than among atypical (19%) or gifts (5%). The two sides of a pair always have the same product age. Over
+all checkouts, age and units sold tell atypical from the rest hardly better than chance (AUROC 0.54-0.55), and with
+`weight` product age is equally rare in every kind.
 
 The simple methods use the same record; see *Yardsticks*.
 
@@ -185,7 +192,7 @@ The 300 customers should resemble US adults in outline.
 survey behind them). For scale: retailers expected 19.3% of 2025 online sales to be returned (NRF),
 by value; we use about 15% of order lines.
 
-Each person has 3 checkouts, 900 in all: one atypical where a match exists (it does for 289 people), two others.
+Each person has 3 checkouts, 900 in all: one atypical where a match exists (it does for 297 people), two others.
 About 4,500 requests in all, under the 8,000 daily cap.
 
 ## Pace over the years
@@ -212,8 +219,8 @@ what they buy, never what suits them: affinity and `atypical` depend on the back
 
 ## Seasons and sale events
 
-Each kind of product has its own year: `seasons.py` gives demand per day by category, subcategory or, for clothes and
-bedding, words in the title. The simulated people and the background sales use the same calendars. All
+Each kind of product has its own year: `seasons.py` gives demand per day by category, subcategory or words in
+the title; snow shovels, sunscreen, Christmas trees, prayer rugs and other goods with a year of their own have their own calendar. The simulated people and the background sales use the same calendars. All
 sizes are our judgement, not from data. Sale events fall on the real dates of each year.
 
 | | When | What happens |
@@ -295,7 +302,9 @@ real data backs its size.
 - **Sports are told apart**: tennis says nothing about soccer cleats.
 - **Close interests count as one** when judging what is odd: a quilter's sketchbook, a baker's saucepan.
 - **Size and age**: each dog has a size, from the story where a breed is named; pets are young, grown or old, and beds
-  have a size. Goods for another size or age are rarely bought, and never called atypical for someone who has the pet.
+  have a size. Goods for another size or age are rarely bought, but never called atypical for someone who has such a
+  pet: the store cannot know its size.
+- **Travel** counts little outside luggage: a neck pillow does not make a trekker.
 - **Durable things last** (phones 2.5 years, sofas 8): no second one before that, unless the first was returned, it is a
   gift, or a new version tempts someone who likes novelty.
 - **The strongest interest** gets extra weight while a ledger of 3-14 lines shows nothing of it.
@@ -305,10 +314,10 @@ real data backs its size.
 | kind | atypical? | about | meaning |
 |---|---|---|---|
 | `typical` | no | 47% | fits the person now |
-| `progression` | no | 6% | first purchase of a kind, but it follows from their story, and the listed orders hold at least two hints from the last 30 months |
-| `gift` | no* | 10% | unlike the person, bought for someone else. Gift option set about 60% of the time, and never on anything else |
+| `progression` | no | 7% | first purchase of a kind, but it follows from their story, and the listed orders hold at least two hints from the last 30 months |
+| `gift` | no* | 9% | unlike the person, bought for someone else. Gift option set about 60% of the time, and never on anything else |
 | `size_slip` | no | 4% | a usual sort of item, one size (rarely two) off the one that the listed orders show they keep |
-| `atypical` | **yes** | 32% | does not fit the person or anyone they buy for |
+| `atypical` | **yes** | 33% | does not fit the person or anyone they buy for |
 
 \* Labelled separately and left out of the atypical score, because "out of character" is arguable.
 New customers get fewer kinds, as their ledger allows. Every `atypical` checkout copies product, price, quantity
@@ -321,12 +330,13 @@ Outside the pairs, a broadly usable product does hint that an order is not atypi
 
 - `checkout_id, persona_id, kind, atypical, tenure`, and `pair_id` (null without a twin).
 - `p_return, returned, cause`: the true chance, one random draw with it, and the main cause.
-- `weight`: makes the case mix match how often each kind happens in the simulated orders; use it for calibration.
+- `weight`: makes the case mix match the simulated orders, in how often each kind happens and how old the products are;
+  use it for calibration.
 - `product_age` (`launch|young|established`), `has_predecessor`.
 - `hinted`: the listed orders hold something that speaks for just this product: its subcategory (in the same
   department), a strong interest it shares, or something with the same topic for a child who is now the right age.
   Another sport, faith or animal does not count, and broadly usable goods count for less. Without a hint, even a
-  fitting order looks odd to the store. About 5% of the atypical sides of headline pairs have one all the same: a past whim.
+  fitting order looks odd to the store. About 7% of the atypical sides of headline pairs have one all the same: a past whim.
 - `breaks_type`: this person was written to defy the obvious stereotype.
 - `facts{}` at `as_of`: `gender, age_band (18-29|30-44|45-59|60+), child_under_5, child_5_to_12, teen, has_dog,
   has_cat, recent_event` (latest timeline event within 12 months, or `none`), `affluence, bargain_hunter`.
@@ -421,17 +431,23 @@ Scoring joins truth afterwards.
   Redrawing both at once and multiplying the counts held it 96-100% of the time, with intervals about 1.1 to 1.7 times as wide.
 - **Verdicts:** the report opens with the seven questions of [shop-goals.md](shop-goals.md), each judged *holds up*,
   *falls short* or *undecided* by the marks set there. Where a mark leaves room, the report says how it was read:
+  - A question can hold up only if the model is also clearly better than guessing on the orders in question: a rank
+    correlation with the true odds above zero, or more than 50% of pairs right, by the 95% interval. Questions 3
+    and 4 check this in the setting with more information, question 6 on the pairs where a stereotype is broken,
+    question 7 in both groups. A mark met without it is undecided; `skill` in `report.json` holds the check.
   - The calibration gap compares mean likelihood with mean true odds inside each range above, averaged over orders.
     Up to 5 points holds up, even with a steady lean, which is reported. Above 5 a steady lean falls short; without
     one, 5 to 10 is undecided. *Steadily* means clearly so on average, and in every range with 30 orders or more.
   - *At least level*, *no better* and *no gain* go by the measured value; *beats* and *below* the rule need an
     interval that excludes zero.
   - *Similar* for people who break type means that the interval rules out being 10 or more points worse. If the interval
-    also excludes zero, it is clearly worse and falls short.
+    also excludes zero, it is clearly worse and falls short. Clearly worse than guessing for people
+    who break type also falls short.
   - *Less certain* means that likelihoods vary less than for established customers or products, and
     *calibrated* uses the marks for the gap. New customers and new products must both hold up; one group that is
     confident and wrong is enough to fall short.
-  - Too little data means undecided.
+  - Too little data, or the same answer for every order where a ranking is needed, means undecided.
+  - A 95% interval misses about 1 time in 20, so with seven questions one lucky verdict would be no surprise.
 
 ## What this can and cannot show
 

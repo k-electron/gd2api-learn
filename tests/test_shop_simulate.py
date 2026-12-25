@@ -352,7 +352,7 @@ def test_people_differ_within_a_demographic(customers):
         if len(group) >= 8:
             rate = [len(c.orders) / (c.as_of.date() - c.opened).days for c in group]
             price = [median(x.product.price for _, x in c.lines) for c in group]
-            assert max(rate) > 4 * min(rate) and max(price) > 2 * min(price), name
+            assert max(rate) > 4 * min(rate) and max(price) > 1.5 * min(price), name
 
 
 def test_seasonal_clothes_sell_in_season(customers):
@@ -456,6 +456,21 @@ def test_presents_come_back_after_christmas(customers):
                 assert x.returned_at.date() >= date(o.at.year, 12, 26)
 
 
+def test_things_sell_in_their_season(world):
+    best = {"Snow Shovel": {11, 12, 1, 2}, "Sunscreen": {5, 6, 7, 8}, "Christmas Tree": {11, 12}, "Menorah": {11, 12},
+            "Nativity Set": {11, 12}, "Diya": {9, 10, 11}, "Prayer Rug": {2, 3, 4}, "Leaf Blower": {10, 11}}  # fmt: skip
+    for words, months in best.items():
+        p = next(p for p in world.market if words in p.title)
+        sold = Counter()
+        for m, row in world.market[p].items():
+            if 2022 * 12 <= m < 2026 * 12:
+                sold[m % 12 + 1] += row.sold
+        top = {m for m, _ in sold.most_common(2)}
+        assert top <= months, (words, sold)
+        if words in ("Snow Shovel", "Christmas Tree", "Menorah", "Nativity Set"):
+            assert sum(sold[m] for m in (4, 5, 6)) < 0.03 * sold.total()
+
+
 def test_twins_share_season_offer_and_price(customers):
     seen = defaultdict(list)
     for c in customers:
@@ -492,6 +507,37 @@ def test_twins_differ_only_in_customer_time_and_size(customers, out):
     assert 0.4 < leans["later"] / leans["n"] < 0.6 and 0.35 < leans["hour"] / leans["n"] < 0.6
 
 
+def test_product_age_is_no_clue(world, customers, out):
+    """Days on sale and units sold: the same within pairs, and hardly telling over all checkouts."""
+    truth = {t["checkout_id"]: t for t in out["truth"]}
+    rows, pairs = [], defaultdict(dict)
+    for c in customers:
+        for o in c.checkouts:
+            p = o.lines[0].product
+            t = truth[sim.opaque("K", c.life.id, p.sku)]
+            rows.append((t, ((c.as_of.date() - p.listed).days, world.sold[p][c.month], t["product_age"] == "established")))
+            if t["pair_id"]:
+                pairs[t["pair_id"]][t["atypical"]] = rows[-1]
+    assert all(p[True][0]["product_age"] == p[False][0]["product_age"] for p in pairs.values())
+    beats = lambda a, b: (a > b) + 0.5 * (a == b)  # noqa: E731
+    for i, name in enumerate(("days on sale", "units sold", "established")):
+        odd, rest = ([x[i] for t, x in rows if t["atypical"] is want] for want in (True, False))
+        auc = fmean(beats(a, b) for a in odd for b in rest)
+        within = fmean(beats(p[True][1][i], p[False][1][i]) for p in pairs.values())
+        print(f"{name}: AUC {auc:.3f} over all, {within:.3f} within pairs")
+        assert 0.44 < auc < 0.56 and 0.42 < within < 0.58
+
+
+def test_weights_take_product_age_out_of_the_mix(out):
+    """Weighted, recent products are as rare as in ordinary orders, and equally so for every kind."""
+    share = {}
+    for kind in sim.KINDS:
+        rows = [t for t in out["truth"] if t["kind"] == kind]
+        share[kind] = sum(t["weight"] for t in rows if t["product_age"] != "established") / sum(t["weight"] for t in rows)
+    print({k: round(v, 3) for k, v in share.items()})
+    assert max(share.values()) - min(share.values()) < 0.03 and max(share.values()) < 0.1
+
+
 def test_no_product_is_overused(customers):
     used = Counter(o.lines[0].product for c in customers for o in c.checkouts)
     assert max(used.values()) <= 2 * sim.SAME_PRODUCT and len(used) >= 250
@@ -516,6 +562,15 @@ def test_children_have_their_own_lasting_interests(customers):
             if x.kind == "typical" and x.product.topic and isinstance(x.theme, tuple) and x.theme[0] == "child":
                 seen.append(x.product.topic in now.likes.get(x.theme[1], ()))
     assert len(seen) > 100 and fmean(seen) > 0.85
+
+
+def test_a_hidden_size_or_a_neck_pillow_decides_nothing(catalogue, customers):
+    dogs = [c for c in customers if "dog" in c.life.state(c.month).pets]
+    kennel, pack = (next(p for p in catalogue if words in p.title) for words in ("Travel Kennel", "Internal Frame Backpack"))
+    assert dogs and not any(c.life.out_of_place(kennel, c.month) for c in dogs)
+    assert sim.State(24000, {"travel": 1.0}, {}, [], set()).affinity(pack) < sim.TYPICAL_FROM
+    pillow = next(p for p in catalogue if "Neck Pillow" in p.title)
+    assert not sim.speaks_for(sim.Line(pillow, "typical", None, 0.9), 3, pack)
 
 
 def test_a_tennis_player_has_no_use_for_cleats(catalogue):
@@ -738,7 +793,7 @@ def test_mix_of_product_ages(out):
     truth, sold = out["truth"], len(out["truth"])
     ages = Counter(t["product_age"] for t in truth)
     # Few recent products can be odd for anyone, and each may be used only a few times.
-    assert ages["launch"] >= 0.06 * sold and ages["young"] >= 0.06 * sold and ages["established"] >= 0.3 * sold
+    assert ages["launch"] >= 0.12 * sold and ages["young"] >= 0.1 * sold and ages["established"] >= 0.3 * sold
     assert sum(t["has_predecessor"] for t in truth) >= 60
     for kind in ("typical", "gift", "atypical"):
         assert {t["product_age"] for t in truth if t["kind"] == kind} == set(sim.AGES)

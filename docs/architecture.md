@@ -203,6 +203,7 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
 - **Test orders come last.** Each person gets three. Where possible one is out of character, and it is the *same
   product* that fits someone else, so the product alone cannot give it away. Things anyone might buy, such as
   headphones or mugs, are never called out of character. No product is used more than six times.
+  New products are over-represented on purpose, to see how the API copes with little data; case weights undo it.
 - Checked by [`test_shop_simulate.py`](../tests/test_shop_simulate.py).
 
 ## 9. What each test condition sees, and how it is scored
@@ -253,7 +254,8 @@ Then three numbers meet for each order:
 - **The true chance is the ceiling.** Luck aside, nothing can beat it, and it uses facts the store does not have. Scores are read
   against it and against the simple rivals, never against 100%.
 - **Verdicts first.** The report opens with seven questions, each judged *holds up*, *falls short* or *undecided* by
-  marks [fixed before the full run](shop-goals.md). The [spec](shop-spec.md#yardsticks) says how the marks are read.
+  marks [fixed before the full run](shop-goals.md). None holds up unless the model is clearly better than guessing.
+  The [spec](shop-spec.md#yardsticks) says how the marks are read.
 - **`report.md` and `report.json` come from one computation**, so text and charts cannot disagree. The keys are listed at
   the top of [`score.py`](../gd2/shop/score.py).
 - Checked by [`test_shop_score.py`](../tests/test_shop_score.py), with made-up models that are perfect, random, biased or

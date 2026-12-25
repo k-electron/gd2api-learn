@@ -23,7 +23,7 @@ from functools import cached_property, lru_cache
 from itertools import accumulate
 from pathlib import Path
 from statistics import fmean, median
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from ..schema import DATA_DIR
 from .catalogue import child_size
@@ -192,8 +192,10 @@ SHARED = 0.1  # a product can be a fitting checkout if it would be odd for at le
 # How old a product is at the checkout -> how often a checkout asks for one. Few products are new, and not
 # everyone has a use for one, so far more are asked for than the spec's 20% launch and 30% young. Where nothing
 # young suits, a launch is taken, and the reverse.
-AGES = {"launch": 0.14, "young": 0.82, "established": 0.04}
-NEW_TO_SHOP = 0.35  # second checkouts drawn for a launch or young product, even one that could be nobody's atypical one
+AGES = {"launch": 0.5, "young": 0.45, "established": 0.05}
+NEW_TO_SHOP = 0.9  # typical checkouts without a twin that change to a launch or young product, if one suits
+RECENT = {"launch": 0.15, "young": 0.85}  # and which of the two
+YOUNG_FIRST = 5  # with a product that is a launch on some dates and young on later ones, the young side is scarcer
 SAME_PRODUCT = 3  # checkouts of one product, not counting the atypical ones, of which there are at most as many
 LAUNCH_DAYS, LAUNCH_UNITS = 60, 30
 
@@ -267,7 +269,9 @@ class Product:
         self.listed = date.fromisoformat(s["listed_on"])
         self.wear = WEARS.get(s["attributes"].get("department"))
         self.sizes: list[str] = s["attributes"].get("sizes") or []
-        self.tags: dict[str, float] = h["tags"]
+        self.tags: dict[str, float] = dict(h["tags"])
+        if "travel" in self.tags and s["subcategory"] != "Bags & Luggage":  # a neck pillow is no sign of a trekker
+            self.tags["travel"] = min(self.tags["travel"], 0.3)
         self.top_tag = max(self.tags, key=self.tags.get, default="")
         self.brand = s["brand"]
         self.discontinued = date.fromisoformat(s["discontinued_on"]) if s.get("discontinued_on") else None
@@ -611,7 +615,7 @@ class Life:
                           for b in self.state(month).children):  # fmt: skip
             return False
         state, strong = self.state(month), {t for t, w in p.tags.items() if w >= 0.5}
-        if p.for_elders and state.elder:
+        if (p.for_elders and state.elder) or p.animals & state.pets:  # a dog's size is known to nobody else
             return False
         if any(state.taste.get(k, 0) >= 0.5 for kin in KIN if strong & kin for k in kin):
             return False
@@ -1315,7 +1319,7 @@ def background_sales(catalogue: list[Product]) -> dict[Product, dict[int, Month]
     return out
 
 
-Sold = dict[Product, dict[int, int]]  # units in all full months before a month of the checkout window
+Sold = dict[Product, dict[int, int]]  # units in all full months before a month, from a year before the first checkout
 
 
 def units_sold(customers: list[Customer], market: dict[Product, dict[int, Month]]) -> Sold:
@@ -1324,7 +1328,7 @@ def units_sold(customers: list[Customer], market: dict[Product, dict[int, Month]
     for c in customers:
         for o, x in c.lines:
             units[x.product][month_of(o.at)] += x.qty
-    window = range(month_of(AS_OF_WINDOW[0]), month_of(AS_OF_WINDOW[1]) + 1)
+    window = range(month_of(AS_OF_WINDOW[0]) - 13, month_of(AS_OF_WINDOW[1]) + 1)
     return {p: {now: sum(n for m, n in months.items() if m < now) for now in window} for p, months in units.items()}
 
 
@@ -1358,70 +1362,112 @@ def add_checkouts(customers: list[Customer], catalogue: list[Product], sold: Sol
         share = Counter(p for c in group for p in odd[c])
         there = Counter(p for c in group for p in catalogue if p.on_sale(c.as_of.date()))
         usable[tenure] = {p for p, n in share.items() if n >= SHARED * there[p]}
+    ages = {c: {p: product_age(p, c.as_of, sold) for p in catalogue if p.on_sale(c.as_of.date())} for c in customers}
+    pickers = [Picker(c, "checkouts", usable[c.tenure], ages[c], used)
+               for c in sorted(customers, key=lambda c: opaque("T", c.life.id))]  # fmt: skip
+    share_out_recent(pickers, odd)
     offers: dict[tuple[str, str], list[Offer]] = defaultdict(list)
-    for c in sorted(customers, key=lambda c: opaque("T", c.life.id)):  # first come, first served
-        picker = Picker(c, "checkouts", usable[c.tenure], sold, used)
-        offers[c.tenure, season_of(c)] += [(c, o) for o in picker.others(CHECKOUTS - 1)]
+    for x in pickers:  # first come, first served
+        offers[x.c.tenure, season_of(x.c)] += [(x.c, o) for o in x.others(CHECKOUTS - 1)]
     for (tenure, season), found in offers.items():
         group = [c for c in customers if (c.tenure, season_of(c)) == (tenure, season)]
-        for c, (owner, order) in _match(group, odd, found).items():
+        for c, (owner, order) in _match(group, odd, found, ages).items():
             sku = order.lines[0].product.sku
             owner.pairs[sku] = c.pairs[sku] = opaque("P", owner.life.id, sku)
             c.checkouts.append(_mirror(c, order))
+    for x in pickers:
+        x.renew()
     for c in customers:  # only where the matching ran short
         while len(c.checkouts) < CHECKOUTS:
-            Picker(c, f"spare{len(c.checkouts)}", usable[c.tenure], sold, used).fitting()
+            Picker(c, f"spare{len(c.checkouts)}", usable[c.tenure], ages[c], used).fitting()
+
+
+def share_out_recent(pickers: list["Picker"], odd: dict[Customer, set[Product]]) -> None:
+    """Few recent products can be odd for anyone. Each goes to people whom it fits and who have a possible twin, one
+    product per person, those with the fewest takers first, so that as many pairs as possible are about a recent one."""
+    place = lambda x, p: (x.c.tenure, season_of(x.c), p, x.age[p])  # noqa: E731
+    twins = Counter(place(x, p) for x in pickers for p in odd[x.c])
+    takers: dict[Product, list[Picker]] = defaultdict(list)
+    for x in pickers:
+        for p in x.announced or x.recent:
+            if p in x.usable and x.age[p] != "established" and twins[place(x, p)]:
+                takers[p].append(x)
+    for p in sorted(takers, key=lambda p: (len(takers[p]), p.sku)):
+        rng = stream("recent", p.sku)
+        for _ in range(SAME_PRODUCT):
+            if x := pick(rng, {x: x.want[p] * (YOUNG_FIRST if x.age[p] == "young" else 1)
+                              for x in takers[p] if not x.c.checkouts and twins[place(x, p)] > 0}):
+                twins[place(x, p)] -= 1
+                x.begun.append(x._fit({p: 1.0}))
 
 
 class Picker:
     """Chooses the checkouts of one person that are not atypical."""
 
-    def __init__(self, c: Customer, name: str, usable: set[Product], sold: Sold,
+    def __init__(self, c: Customer, name: str, usable: set[Product], age: dict[Product, str],
                  used: Counter[Product]) -> None:  # fmt: skip
-        self.c, self.usable, self.used, self.rng = c, usable, used, stream(c.life.id, name)
+        self.c, self.usable, self.age, self.used, self.rng = c, usable, age, used, stream(c.life.id, name)
         self.day, self.state = c.as_of.date(), c.life.state(c.month)
-        self.age = {p: product_age(p, c.as_of, sold) for p in c.catalogue if p.on_sale(self.day)}
-        demand = c.demand(self.day, []).items()
-        self.want = {p: w for p, w in demand if self.state.affinity(p) >= TYPICAL_FROM and used[p] < SAME_PRODUCT}
-        if len(self.want) < CHECKOUTS:  # few interests, and most of what serves them already bought
-            fits = c.life.fits(c.month, c.catalogue)
-            self.want = {p: p.popularity for p, (a, _) in fits.items() if a >= TYPICAL_FROM and p in self.age and used[p] < SAME_PRODUCT}
+        self.want = {p: w for p, w in c.demand(self.day, []).items() if self.state.affinity(p) >= TYPICAL_FROM}
+        # A progression is rare, so it is taken wherever the ledger allows one.
+        self.announced = [p for p in self.want if c.is_progression(p, c.month)]
+        # New customers get a recent product only where their few orders speak for it.
+        self.recent = [p for p in self.want if age[p] != "established" and (c.tenure != "new" or c.hints(p, c.month))]
+        self.begun: list[Order] = []
+
+    def left(self, p: Product) -> bool:
+        """What anyone may buy needs no room for atypical checkouts."""
+        return self.used[p] < SAME_PRODUCT * (2 if p.broad else 1)
+
+    def wants(self, only: Iterable[Product] | None = None) -> dict[Product, float]:
+        had = {o.lines[0].product for o in self.c.checkouts}
+        some = {p: self.want[p] for p in (self.want if only is None else only) if self.left(p) and p not in had}
+        if some or only is not None:
+            return some
+        fits = self.c.life.fits(self.c.month, self.c.catalogue)  # few interests, and what serves them already bought
+        return {p: p.popularity for p, (a, _) in fits.items()
+                if a >= TYPICAL_FROM and p in self.age and self.left(p) and p not in had}  # fmt: skip
 
     def others(self, n: int) -> list[Order]:
         """n checkouts, of which those that could be someone else's atypical one are returned."""
         c, rng = self.c, self.rng
-        # A progression is rare, so it is taken wherever the ledger allows one.
-        announced = {p: w for p, w in self.want.items() if c.is_progression(p, c.month)}
-        fitting = [self._fit(announced)] if announced else []
+        fitting = self.begun
+        if not fitting and (announced := self.wants(self.announced)):
+            fitting.append(self._fit(announced))
         if len(c.checkouts) < n and rng.random() < GIFT_SHARE:
-            foreign = lambda p: self.state.affinity(p) < ATYPICAL_BELOW and self.used[p] < SAME_PRODUCT  # noqa: E731
+            foreign = lambda p: self.state.affinity(p) < ATYPICAL_BELOW and self.left(p)  # noqa: E731
             if line := c.gift(rng, self.day, rng.choice(c.life.recipients), [], foreign, self._aged(set(self.age))):
                 self._place(line)
         if len(c.checkouts) < n and rng.random() < SLIP_SHARE:
             self._size_slip()
-        recent = {p: w for p, w in self.want.items() if self.age[p] != "established"
-                  and (c.tenure != "new" or c.hints(p, c.month))}  # fmt: skip
         while len(c.checkouts) < n:
-            new = fitting and recent and rng.random() < NEW_TO_SHOP
-            fitting.append(self._fit(recent, shared=False) if new else self.fitting())
+            fitting.append(self.fitting())
         return fitting
+
+    def renew(self) -> None:
+        """Change typical checkouts without a twin to recent products, preferably ones that are odd for nobody."""
+        c, rng = self.c, self.rng
+        for order in [o for o in c.checkouts if o.lines[0].kind == "typical" and o.lines[0].product.sku not in c.pairs]:
+            recent = self.wants(self.recent)
+            if self.age[order.lines[0].product] != "established" or not recent or rng.random() > NEW_TO_SHOP:
+                continue
+            c.checkouts.remove(order)
+            self.used[order.lines[0].product] -= 1
+            age = pick(rng, RECENT)
+            self._fit(recent, lambda p: p not in self.usable, lambda p: self.age[p] == age, shared=False)
 
     def fitting(self) -> Order:
         c, rng = self.c, self.rng
         known = {x.product.subcategory for _, x in c.lines}
         if c.tenure == "new" and rng.random() < SUPPORTED:
-            supported = {p: w for p, w in self.want.items() if c.hints(p, c.month)}
-            return self._fit(supported or self.want)
+            return self._fit(self.wants(p for p in self.want if c.hints(p, c.month)) or self.wants())
         if c.tenure != "new" and rng.random() < FIRST_TIME:
-            return self._fit(self.want, lambda p: p.subcategory not in known)
-        return self._fit(self.want)
+            return self._fit(self.wants(), lambda p: p.subcategory not in known)
+        return self._fit(self.wants())
 
     def _fit(self, want: dict[Product, float], *wishes: Callable[[Product], Any], shared: bool = True) -> Order:
-        had = {o.lines[0].product for o in self.c.checkouts}
-        want = {p: w for p, w in want.items() if p not in had} or {p: w for p, w in self.want.items() if p not in had}
-        free = {p for p in want if p in self.usable or not shared}
         p = choose(self.rng, want,
-                   free.__contains__, self._aged(free), *wishes, lambda p: not self.used[p])  # fmt: skip
+                   lambda p: not shared or p in self.usable, *wishes, lambda p: not self.used[p])  # fmt: skip
         if not p:
             raise ValueError(f"{self.c.life.id}: nothing in the catalogue suits this person")
         return self._place(self.c.fitting(self.rng, p, self.day, slips=False))
@@ -1439,7 +1485,7 @@ class Picker:
         c, sizes = self.c, self.c.life.sizes
         kept = Counter(x.product.size_kind for _, x in c.own
                        if x.size and x.size == sizes.get(x.product.size_kind) and not x.returned)  # fmt: skip
-        p = choose(self.rng, {p: w for p, w in self.want.items() if kept[p.size_kind] >= 2
+        p = choose(self.rng, {p: w for p, w in self.wants().items() if kept[p.size_kind] >= 2
                               and c.life.size(p, self.state) == sizes[p.size_kind]}, self._aged(set(self.want)))  # fmt: skip
         if p and (found := slipped(self.rng, p, sizes[p.size_kind])):
             self._place(Line(p, "size_slip", found[0], self.state.affinity(p), found[1], self.state.theme(p)))
@@ -1453,11 +1499,14 @@ class Picker:
         return order
 
 
-def _match(group: list[Customer], odd: dict[Customer, set[Product]], offers: list[Offer]) -> dict[Customer, Offer]:
+def _match(group: list[Customer], odd: dict[Customer, set[Product]], offers: list[Offer],
+           ages: dict[Customer, dict[Product, str]]) -> dict[Customer, Offer]:  # fmt: skip
     """One offer each, every offer taken once, as many as possible (augmenting paths). In random order, so that
     the fitting checkouts left without a twin are like the ones that have one."""
     taker: dict[Customer, int] = {}
-    takers = [[c for c in group if o.lines[0].product in odd[c]] for _, o in offers]
+    age_of = lambda c, o: ages[c].get(o.lines[0].product)  # noqa: E731
+    takers = [[c for c in group if o.lines[0].product in odd[c] and age_of(c, o) == age_of(owner, o)]
+              for owner, o in offers]  # fmt: skip
     for i, people in enumerate(takers):
         stream("match", offers[i][0].life.id, str(i)).shuffle(people)
 
@@ -1470,7 +1519,8 @@ def _match(group: list[Customer], odd: dict[Customer, set[Product]], offers: lis
                     return True
         return False
 
-    for i in sorted(range(len(offers)), key=lambda i: opaque("M", offers[i][0].life.id, i)):
+    # Recent products first, as an offer once taken stays taken.
+    for i in sorted(range(len(offers)), key=lambda i: (age_of(*offers[i]) == "established", opaque("M", offers[i][0].life.id, i))):
         give(i, set())
     return {c: offers[taker[c]] for c in group if c in taker}
 
@@ -1531,12 +1581,19 @@ def loyalty(c: Customer) -> str:
     return "gold" if past_year >= 12 else "silver" if past_year >= 5 else "none"
 
 
-def kind_weights(customers: list[Customer]) -> dict[str, float]:
-    """Share of each kind among simulated order lines, over its share among checkouts. No checkout is one
-    of two things to choose from, so those second lines are left out."""
-    lines = Counter(x.kind for c in customers for _, x in c.lines if not x.spare)
-    checkouts = Counter(o.lines[0].kind for c in customers for o in c.checkouts)
-    return {k: lines[k] / lines.total() / (checkouts[k] / checkouts.total()) for k in KINDS if checkouts[k]}
+def case_weights(world: World) -> dict[tuple[str, str], float]:
+    """By kind and product age, for the mix of ordinary orders: each kind counts as often as among all order lines, and
+    within each kind the product ages as among the lines of the last year. So age says nothing about kind.
+    No checkout is one of two things to choose from, so those second lines are left out."""
+    bought = [(c, o, x) for c in world.customers for o, x in c.lines if not x.spare]
+    kinds = Counter(x.kind for _, _, x in bought)
+    ages = Counter(product_age(x.product, o.at, world.sold) for c, o, x in bought if (c.as_of - o.at).days <= 365)
+    cells = Counter((o.lines[0].kind, product_age(o.lines[0].product, c.as_of, world.sold))
+                    for c in world.customers for o in c.checkouts)  # fmt: skip
+    return {
+        (kind, age): kinds[kind] / kinds.total() * ages[age] / sum(ages[a] for k, a in cells if k == kind) / (n / cells.total())
+        for (kind, age), n in cells.items()
+    }
 
 
 def month_name(month: int) -> str:
@@ -1551,7 +1608,7 @@ def tables(world: World) -> dict[str, list[dict[str, Any]]]:
          "reasons": dict(sorted(row.reasons.items())), "returned_by_month": {month_name(k): n for k, n in row.back.items()}}
         for p, months in world.market.items() for m, row in months.items()
     ]  # fmt: skip
-    weights = kind_weights(world.customers)
+    weights = case_weights(world)
     for c in world.customers:
         out["customers"].append({
             "customer_id": c.id, "account_opened": c.opened.isoformat(), "region": c.life.p["region"],
@@ -1579,8 +1636,8 @@ def tables(world: World) -> dict[str, list[dict[str, Any]]]:
             out["truth"].append({
                 "checkout_id": checkout_id, "persona_id": c.life.id, "kind": x.kind, "atypical": x.kind == "atypical",
                 "p_return": round(x.p_return, 4), "returned": x.returned, "cause": x.cause,
-                "pair_id": c.pairs.get(x.product.sku), "tenure": c.tenure, "weight": round(weights[x.kind], 4),
-                "product_age": product_age(x.product, c.as_of, world.sold), "has_predecessor": bool(x.product.older),
+                "pair_id": c.pairs.get(x.product.sku), "tenure": c.tenure, "weight": round(weights[x.kind, age := product_age(x.product, c.as_of, world.sold)], 4),
+                "product_age": age, "has_predecessor": bool(x.product.older),
                 "hinted": bool(c.hints(x.product, c.month)), "breaks_type": bool(c.life.p["breaks_type"]),
                 "facts": who,
             })  # fmt: skip
@@ -1618,7 +1675,7 @@ def summary(world: World, truth: list[dict[str, Any]]) -> str:
         if ts := [t for t in truth if t["kind"] == k]:
             ages = Counter(t["product_age"] for t in ts)
             text.append(f"{k:<12} {kinds[k] / len(lines):>11.1%} {len(ts):>9} {fmean(t['p_return'] for t in ts):>7.3f} "
-                        f"{fmean(t['returned'] for t in ts):>8.3f} {ts[0]['weight']:>7.2f} {share(ts, 'hinted'):>7} "
+                        f"{fmean(t['returned'] for t in ts):>8.3f} {fmean(t['weight'] for t in ts):>7.2f} {share(ts, 'hinted'):>7} "
                         f"{ages['launch'] / len(ts):>7.0%} {ages['young'] / len(ts):>7.0%}")  # fmt: skip
     ages = Counter(t["product_age"] for t in truth)
     text.append("product age: " + ", ".join(f"{k} {ages[k]} ({ages[k] / len(truth):.0%})" for k in AGES))
