@@ -7,6 +7,7 @@ the same kind of AI, so shared blind spots are possible. Label errors are estima
 |---|---|---|---|---|
 | 1 | 150 people, 750 checkouts | fit to run; we chose to improve it | none found | atypical about 10%; typical about 19%, 49% for new customers |
 | 2 | 300 people, 900 checkouts (`5954e01`) | **fix first** | none found | about 15-20% of pairs |
+| 2, second pass | rebuilt with seasons (`8f45e15`) | fit to run | none found | 3% of pairs clearly wrong, 16% with debatable |
 
 ## Review 1: what changed
 
@@ -25,4 +26,14 @@ carry gift options; hints must concern the product; clothes for a partner come i
 It also put the best possible score at about 90-95% of headline pairs. The simple "never bought this
 category" rule already gets about 85%, so there is little room between a simple rule and a perfect reader.
 
-*The fixes are being built; a second pass will be recorded here.*
+## Review 2, second pass (`8f45e15`): fit to run
+
+- **Labels:** in 2 of 70 fresh pairs (3%, interval 1-10%) one side was clearly wrong; counting debatable ones, 11
+  of 70 (16%).
+- **Leaks:** none. Date, discount and sale status give nothing away.
+- **Pairs aside,** the order alone hints a little at whether it is odd (0.60 where 0.50 is chance), because everyday
+  goods are never odd. Scores outside pairs must be read against 0.60.
+- **Question 5 was nearly impossible to pass,** because a simple rule had become too good. Its main test was changed
+  before the run; see [the goals](shop-goals.md).
+- **Small errors in the calendar:** snow shovels sold in spring, sunscreen in December.
+- **Too few new products** among the test orders (17%). More are being added; the checks they affect are repeated.

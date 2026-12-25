@@ -42,6 +42,16 @@ Writing the code showed that three pass marks were open to interpretation:
   calibrated" uses the marks of question 1. New customers and new products must both hold up; one of them
   being confident and wrong is enough to fall short.
 
+### Question 5: a harder main test (2026-12-25, before the full run)
+
+After the labels were tightened, the second review found that the "unusual share" rule alone gets 95% of the
+hinted pairs right. Beating that is close to impossible: a model right 98% of the time would clearly win
+only about 3 times in 10. The main test is therefore now the hinted pairs in which **the odd order's category
+is already among that customer's visible past orders**. There "never bought this kind of thing" is not
+enough (the rule gets about 88%). The original test, all hinted pairs, is still reported beside it.
+
+This change was made without any results from the full run, and because of the rule's score, not the model's.
+
 ## Where the results go
 
 `report.md` and `report.json` in the run folder, a summary in `docs/`, and charts on the private page
