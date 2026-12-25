@@ -246,7 +246,8 @@ function build(data) {
   const real = data.mock === false, who = real ? "Google's API" : data.mock ? "the made-up stand-in" : "the model";
   const said = `what ${real ? "Google" : who} said`, lead = data.lead.returned, spot = data.lead.atypical;
   const verdict = Object.fromEntries(data.verdicts.map((v) => [v.number, v]));
-  const answer = (number) => html("b", {}, ANSWER[verdict[number].verdict] + " ");
+  const answer = (number) => [html("b", {}, ANSWER[verdict[number].verdict] + " "),
+    verdict[number].skill?.decided ? "The mark is met, but the model is not clearly better than guessing. " : ""];
   const main = $("main");
   main.replaceChildren();
 
@@ -275,9 +276,9 @@ function build(data) {
     data.meta.stopped_early && html("p", {}, html("b", {}, "The run stopped early. "), "Everything below covers only the answers it got."),
     lead && data.scores[lead].n < data.meta.checkouts && html("p", {}, `Return questions were answered for ${data.scores[lead].n} of the ${data.meta.checkouts} test orders. The true odds and the regressions are scored on all of them, so compare with care.`),
     data.meta.errors > 0 && html("p", {}, `${count(data.meta.errors, "request")} failed and ${data.meta.errors === 1 ? "is" : "are"} left out.`),
-    html("p", { class: "soft" }, "The questions and their pass marks were fixed before the run."),
+    html("p", { class: "soft" }, "The questions and their pass marks were fixed before the run. None can hold up unless the model is also clearly better than guessing."),
     html("ol", { class: "verdicts" }, data.verdicts.map((v, i) => {
-      const [number, meaning] = deciding(v, side(data.pairs[spot]?.hinted.ci, 0.5));
+      const [number, meaning] = deciding(v);
       const bar = (text, previous) => text === "the same" ? previous : text;
       const target = ["means", "ranks", "helps", "helps", "misfits", "person", "little"][i];
       return html("li", {},
@@ -399,11 +400,11 @@ function build(data) {
   if (!types?.breaks.n || !types.fits.n) section("person", "Does it read the person, or the stereotype?", nothing("this"));
   else {
     const simple = data.stereotypes.unusual_share, gap = types.difference, groups = [["fits", "No stereotype broken"], ["breaks", "A stereotype is broken"]];
-    const level = side(pairs?.hinted.ci, 0.5);
+    const level = side(types.breaks.ci, 0.5);
     section("person", "Does it read the person, or the stereotype?",
       html("p", {}, answer(6), `It gets ${pct(types.breaks.rate)} of pairs right where a customer breaks a stereotype, and ${pct(types.fits.rate)} elsewhere: ` +
         `${signedPoints(gap.value)} (${interval(gap.ci, inPoints)}). For the simple rule, which knows no stereotypes, the difference is ${signedPoints(simple.difference.value)}.` +
-        (level > 0 ? "" : ` But on these pairs it is ${guessing(pairs?.hinted.ci)}, so equal scores would not show that it reads the person.`)),
+        (level > 0 ? "" : ` But where a stereotype is broken it is ${guessing(types.breaks.ci)}, so equal scores would not show that it reads the person.`)),
       legend(two),
       dots("Share of pairs right, by stereotype", {
         rows: groups.map(([key, name]) => ({ name, note: count(types[key].n, "pair"), faint: types[key].n < MIN_ORDERS, marks: [
@@ -457,7 +458,7 @@ function build(data) {
     html("ul", { class: "notes" },
       note("The true odds are the ceiling.", `The simulator gave every order its own chance of coming back, then drew the outcome at random. Even those odds rate a returned order above a kept one only ${pct(data.scores.ceiling.auroc.value)} of the time. The rest is luck, so read every score against that, not against 100%.`),
       note("One order proves nothing.", "If the likelihood is 20% and the order comes back, that is no mistake: one in five such orders should. Only groups of orders can show whether a likelihood is right."),
-      note("Undecided is a result.", "It means that the run supports neither pass mark, good or bad. It does not mean \"probably fine\"."),
+      note("Undecided is a result.", "It means that the run meets neither mark, or meets the good one without the model being clearly better than guessing. It does not mean \"probably fine\"."),
       note("Intervals.", "A 95% interval is the range that this much data leaves plausible. \"Clearly\" means that it excludes no difference."),
       note("Weights.", "The test holds more unusual orders than a real shop. Rates are weighted back to how often each kind occurs; numbers of orders are plain counts."),
       limits.map(([, title, text]) => note(title, text.replaceAll("`", "")))),
@@ -467,10 +468,16 @@ function build(data) {
     html("p", { class: "soft" }, `Headline charts use what ${who} said when shown ${SHOWN[lead] || lead || "nothing: no return question was answered"}.`));
 }
 
-/** The one number behind a verdict: [number, what it is]. `spots`: 1 when it tells pairs apart better than guessing. */
-function deciding(v, spots) {
+/** The one number behind a verdict: [number, what it is]. Says so when only the check against guessing kept it undecided. */
+function deciding(v) {
+  const [number, meaning] = measured(v);
+  if (!v.skill?.decided) return [number, meaning];
+  return [number, `${meaning}. The mark is met, but the model is not clearly better than guessing (${v.skill.checks.filter((c) => !c.clear).map((c) => c.on).join("; ")})`];
+}
+
+function measured(v) {
   const n = v.numbers, versus = (e, format) => interval(e.ci, format);
-  if (!Object.keys(n).length) return ["", "Too little data to judge."];
+  if (!Object.keys(n).length) return ["", "Too little data, or the same answer for every order."];
   switch (v.number) {
     case 1: return [points(n.calibration_gap.value), "from the true odds, on average"];
     case 2: {
@@ -480,7 +487,7 @@ function deciding(v, spots) {
     }
     case 3: case 4: return [signed(n.gain.value), `in rank correlation (${versus(n.gain, signed)})`];
     case 5: return [signedPoints(n.minus_rule.value), `against the simple rule (${versus(n.minus_rule, inPoints)})`];
-    case 6: return [signedPoints(n.difference.value), `where a stereotype is broken (${versus(n.difference, inPoints)})${spots > 0 ? "" : ", but it does no better than guessing on these pairs"}`];
+    case 6: return [signedPoints(n.difference.value), `where a stereotype is broken (${versus(n.difference, inPoints)})`];
     case 7: {
       const groups = [["new customers", n.tenure_new], ["new products", n.product_age_launch]].map(([name, g]) => {
         const less = g.spread < g.established_spread, mark = g.calibration_gap <= 0.05 ? 1 : g.steady || g.calibration_gap > 0.1 ? -1 : 0;

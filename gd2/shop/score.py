@@ -11,7 +11,10 @@ number cannot be computed. A source is a condition (`full`, `raw`, ...) or a sim
   names          {source: label}
   meta           run, model, times, requests, errors, tokens, customers, checkouts
   lead           the conditions that headline the return and the atypical sections
-  verdicts       the questions of docs/shop-goals.md: verdict (holds_up, falls_short, undecided), why, numbers
+  verdicts       the questions of docs/shop-goals.md: verdict (holds_up, falls_short, undecided), why, numbers, and
+                 skill: was the model clearly better than guessing on the orders in question? {clear, decided, checks:
+                 [{on, measure (rank or pairs), guessing (0 or 0.5), estimate, clear}]}. `decided` is true when the
+                 mark was met and only this check kept the verdict at undecided. null when nothing could be judged
   scores         {source: n, likelihood (average), auroc, rank, skill, brier, gap, bias}
   effects        condition a minus condition b on the same orders: rank, auroc, gap
   calibration    {condition: totals, buckets by likelihood: n, likelihood, true_odds, came_back, miss}
@@ -717,9 +720,10 @@ def mark_gain(gain: Estimate) -> int:
     return -1 if gain.value <= 0 else int(side(gain.ci) > 0)
 
 
-def mark_similar(breaks_minus_fits: Estimate) -> int:
-    """Clearly worse falls short, however small the difference; similar means that 10 points worse is ruled out."""
-    if side(breaks_minus_fits.ci) < 0:
+def mark_similar(breaks_minus_fits: Estimate, breaks: m.Interval | None) -> int:
+    """Clearly worse falls short, however small the difference; similar means that 10 points worse is ruled out.
+    `breaks` is the interval of the pairs right among those who break type: clearly worse than guessing falls short."""
+    if side(breaks_minus_fits.ci) < 0 or side(breaks, 0.5) < 0:
         return -1
     return int(breaks_minus_fits.ci[0] > -MISCALIBRATED)
 
@@ -731,7 +735,53 @@ def mark_little_data(groups: Sequence[tuple[bool, int]]) -> int:
     return int(all(calibrated > 0 and less_certain for less_certain, calibrated in groups))
 
 
-Judged = tuple[int, str, dict[str, Any]]  # mark, why, numbers used
+class Check(NamedTuple):
+    """Is the model clearly better than guessing on these orders or pairs?"""
+
+    on: str
+    measure: str  # "rank" or "pairs"
+    estimate: Estimate
+
+    @property
+    def guessing(self) -> float:
+        return 0.5 if self.measure == "pairs" else 0.0
+
+    @property
+    def clear(self) -> bool:
+        return side(self.estimate.ci, self.guessing) > 0
+
+    def __str__(self) -> str:
+        value, ci = self.estimate
+        said = "no rank correlation, because every answer is the same" if value is None else \
+            f"{pct(value)} of pairs right ({ci_text(ci, pct)})" if self.measure == "pairs" else f"rank correlation {two(value)} ({ci_text(ci)})"
+        return f"{said} on {self.on}"
+
+
+def with_skill(mark: int, checks: Sequence[Check]) -> int:
+    """No pass for an empty answer: a mark met by a model that is not clearly better than guessing is undecided."""
+    return min(mark, int(all(c.clear for c in checks)))
+
+
+class Judged(NamedTuple):
+    met: int  # the question's own mark
+    why: str
+    numbers: dict[str, Any]
+    checks: tuple[Check, ...]
+
+    @property
+    def mark(self) -> int:
+        return with_skill(self.met, self.checks)
+
+    @property
+    def skill(self) -> dict[str, Any]:
+        return {"clear": all(c.clear for c in self.checks), "decided": self.mark < self.met,
+                "checks": [{"on": c.on, "measure": c.measure, "guessing": c.guessing, "estimate": c.estimate, "clear": c.clear} for c in self.checks]}
+
+    @property
+    def reason(self) -> str:
+        found = "; ".join(map(str, self.checks))
+        end = " The mark is met, but not by a model that is clearly better than guessing, so this stays undecided." if self.mark < self.met else ""
+        return f"{self.why} Against guessing: {found}.{end}"
 
 
 def once(method: Callable) -> Callable:
@@ -876,9 +926,11 @@ class Report:
                  self.spots_misfits(), self.reads_the_person(), self.copes_with_little()]
         out = []
         for i, ((question, holds, falls), judged) in enumerate(zip(QUESTIONS, found, strict=True), 1):
-            mark, why, numbers = judged or (0, "This run holds too little data to judge.", {})
+            mark = judged.mark if judged else 0
             out.append({"number": i, "question": question, "holds_up_if": holds, "falls_short_if": falls,
-                        "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark], "why": why, "numbers": numbers})
+                        "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark],
+                        "why": judged.reason if judged else "Cannot be judged: too little data, or the same answer for every order.",
+                        "numbers": judged.numbers if judged else {}, "skill": judged.skill if judged else None})
         return out
 
     def means_what_it_says(self) -> Judged | None:
@@ -888,65 +940,74 @@ class Report:
         miss, lean = got["calibration_gap"], got["bias"]
         way = steady(self.on("returned", s), s, lean.ci)
         how = {1: "steadily too high", -1: "steadily too low", 0: "not steadily too high or too low"}[way]
-        return (mark_calibration(miss.value, way),
+        return Judged(mark_calibration(miss.value, way),
                 f"`{s}`: calibration gap {100 * miss.value:.1f} points; {how} (on average {_points(lean.value)}, {ci_text(lean.ci, _points)}).",
-                {"calibration_gap": miss, "bias": lean, "steady": way})
+                {"calibration_gap": miss, "bias": lean, "steady": way}, (Check("the test orders", "rank", self.value(rank, s)),))
 
     def ranks_orders(self) -> Judged | None:
         own, rival, simple = (self.value(rank, "full", *x) for x in ((), ("logistic_full",), ("category_rate",)))
         if None in (*rival, *simple):
             return None
-        return (mark_ranking(rival, simple),
-                f"Rank correlation {two(own.value)}: {signed(rival.value)} against the regression ({ci_text(rival.ci, signed)}), "
+        return Judged(mark_ranking(rival, simple),
+                f"Rank correlation: {signed(rival.value)} against the regression ({ci_text(rival.ci, signed)}), "
                 f"{signed(simple.value)} against the category rate ({ci_text(simple.ci, signed)}).",
-                {"rank": own, "minus_regression": rival, "minus_category_rate": simple})
+                {"rank": own, "minus_regression": rival, "minus_category_rate": simple}, (Check("the test orders", "rank", own),))
 
     def helps(self, condition: str) -> Judged | None:
         gain = self.value(rank, condition, "no_history")
         if None in gain:
             return None
-        return (mark_gain(gain), f"Rank correlation changes by {signed(gain.value)} ({ci_text(gain.ci, signed)}).", {"gain": gain})
+        own = estimate(self.on("returned", condition, "no_history"), rank(condition))
+        shown = {"raw": "the customer's history", "product_only": "the product's track record"}[condition]
+        return Judged(mark_gain(gain), f"Rank correlation changes by {signed(gain.value)} ({ci_text(gain.ci, signed)}).", {"gain": gain},
+                      (Check(f"the test orders, shown with {shown}", "rank", own),))
 
     def spots_misfits(self) -> Judged | None:
         lead = self.atypical_main
         if lead is None or None in (got := self.pairs(lead)["main"])["minus_rule"]:
             return None
         edge, rule, wider = got["minus_rule"], self.pairs(RULE)["main"], self.pairs(lead)["hinted"]
-        return (side(edge.ci),
+        own = Estimate(got["rate"], got["ci"])
+        return Judged(side(edge.ci),
                 f"`{lead}` gets {pct(got['rate'])} of {got['n']} pairs right, {_points(edge.value)} against the rule ({ci_text(edge.ci, _points)}). "
                 f"On all {wider['n']} hinted pairs: {pct(wider['rate'])}, {_points(wider['minus_rule'].value)} "
                 f"({ci_text(wider['minus_rule'].ci, _points)}).",
-                {"pairs": got["n"], "model": Estimate(got["rate"], got["ci"]), "rule": Estimate(rule["rate"], rule["ci"]), "minus_rule": edge, "all_hinted": wider})
+                {"pairs": got["n"], "model": own, "rule": Estimate(rule["rate"], rule["ci"]), "minus_rule": edge, "all_hinted": wider},
+                (Check("these harder pairs", "pairs", own),))
 
     def reads_the_person(self) -> Judged | None:
         lead = self.atypical_main
         if lead is None or None in (diff := (got := self.by_type(lead))["difference"]) or min(got[g]["n"] for g in ("breaks", "fits")) < MIN_ORDERS:
             return None
-        rule = self.by_type(RULE)["difference"]
-        return (mark_similar(diff),
-                f"`{lead}` gets {pct(got['breaks']['rate'])} of pairs right where a stereotype is broken and {pct(got['fits']['rate'])} elsewhere: "
+        rule, breaks = self.by_type(RULE)["difference"], got["breaks"]
+        return Judged(mark_similar(diff, breaks["ci"]),
+                f"`{lead}` gets {pct(breaks['rate'])} of pairs right where a stereotype is broken, and {pct(got['fits']['rate'])} elsewhere: "
                 f"{_points(diff.value)} ({ci_text(diff.ci, _points)}). The same difference for the rule: {_points(rule.value)}.",
-                got | {"rule_difference": rule})
+                got | {"rule_difference": rule},
+                (Check("pairs where a stereotype is broken", "pairs", Estimate(breaks["rate"], breaks["ci"])),))
 
     def copes_with_little(self) -> Judged | None:
         s = self.main
         if s is None:
             return None
-        said, numbers, groups = [], {}, []
-        for what, split, little in (("New customers", "tenure", "new"), ("New products", "product_age", "launch")):
+        said, numbers, groups, checks = [], {}, [], []
+        for what, on, split, little in (("New customers", "orders by new customers", "tenure", "new"),
+                                        ("New products", "orders of new products", "product_age", "launch")):
             got, usual = self.group(s, split, little), self.group(s, split, "established")
             if min(got["n"], usual["n"]) < MIN_ORDERS or None in (got["calibration_gap"], got["spread"], usual["spread"]):
                 return None
             groups.append((got["spread"] < usual["spread"], mark_calibration(got["calibration_gap"], got["steady"])))
+            checks.append(Check(on, "rank", got["rank"]))
             how = {1: ", steadily too high", -1: ", steadily too low", 0: ""}[got["steady"]]
             said.append(f"{what}: likelihoods vary by {100 * got['spread']:.1f} points, against {100 * usual['spread']:.1f} for established ones; "
                         f"calibration gap {100 * got['calibration_gap']:.1f} points{how}.")
             numbers[f"{split}_{little}"] = {k: got[k] for k in ("n", "spread", "calibration_gap", "bias", "steady")} | {"established_spread": usual["spread"]}
-        return mark_little_data(groups), " ".join(said), numbers
+        return Judged(mark_little_data(groups), " ".join(said), numbers, tuple(checks))
 
     def judgement(self) -> list[str]:
         out = ["The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. \"Clearly\" means that the 95% "
-               "interval of a difference excludes zero."]
+               "interval of a difference excludes zero. A question can hold up only if the model is also clearly better than guessing on the "
+               "orders in question; a mark met without that is undecided."]
         out += table(["#", "Question", "Verdict", "Why"], [
             [v["number"], v["question"], Shown(f"**{v['verdict'].replace('_', ' ')}**", v["verdict"]), v["why"]] for v in self.verdicts()])
         return out + ["Where the marks leave room, they were read as follows.", "", *READING]
@@ -1646,6 +1707,9 @@ QUESTIONS = (  # question, holds up if, falls short if: word for word from docs/
     ("Does it cope with little data? (new customers, new products)", "less certain, still calibrated", "confident and wrong"),
 )
 READING = [
+    "- **All.** *Better than guessing* means a rank correlation with the true odds above zero, or more than 50% of pairs right, with an "
+    "interval that excludes zero or 50%. Questions 3 and 4 check it in the setting with more information, question 6 on the pairs where a "
+    "stereotype is broken, question 7 in both groups. Without this, the same likelihood for every order could look well calibrated.",
     f"- **1.** The calibration gap compares average likelihood with average true odds inside each range of likelihood, and averages the "
     f"distances over all orders. Up to 5 points holds up, even with a steady lean. Above 5 a steady lean falls short; without one, 5 to 10 "
     f"is undecided. *Steadily* too high means clearly so on average, and so in every range with {MIN_ORDERS} orders or more.",
@@ -1654,7 +1718,7 @@ READING = [
     "- **5.** Judged on the hinted pairs in which the unfitting customer has bought in the product's category before, within the past orders "
     "that a request lists. *Beats* and *below* need an interval that excludes zero.",
     "- **6.** *Similar* means that the interval rules out being 10 or more points worse. If it also excludes zero, the result is clearly "
-    "worse and falls short.",
+    "worse and falls short. Clearly worse than guessing for people who break type also falls short.",
     "- **7.** *Less certain* means that likelihoods vary less than for established customers or products. *Calibrated* and *wrong* use the "
     "marks of question 1. Both groups must hold up; one that is confident and wrong is enough to fall short.",
 ]
@@ -1667,7 +1731,8 @@ LIMITS = [
     "would do in a real one.",
     "- **An AI wrote the customers.** They may be more stereotyped, and easier to guess, than real people.",
     "- **One run.** The service can change without notice, and other wording of the questions could score differently.",
-    "- **Many comparisons.** With this many numbers, a few will look clear by luck.",
+    "- **Many comparisons.** A 95% interval misses about 1 time in 20, so among many numbers a few look clear by luck, and with seven "
+    "questions one lucky verdict would be no surprise.",
     "- **The regressions learned from the same rules they are scored on.** They have thousands of past orders to learn from, and "
     "use every order of a customer. The model sees one customer at a time, and at most the latest 100 lines.",
 ]

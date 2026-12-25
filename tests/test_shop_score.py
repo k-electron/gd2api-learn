@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import math
 import random
@@ -546,7 +547,7 @@ def test_verdicts(world, tmp_path):
     text, data, got = judged(world, tmp_path, good)
     assert got[:3] == ["holds_up"] * 3 and got[3] in ("undecided", "falls_short")
     assert got[4] == "undecided"  # both the model and the rule get every pair right
-    assert got[5] == "undecided" and data["verdicts"][5]["why"] == "This run holds too little data to judge."  # few pairs
+    assert got[5] == "undecided" and data["verdicts"][5]["why"] == "Cannot be judged: too little data, or the same answer for every order."  # few pairs
     assert "| 1 | Does the likelihood of a return mean what it says? | **holds up** |" in section(text, "Verdicts")
     assert text.index("## Verdicts") < text.index("## Summary")
 
@@ -575,27 +576,107 @@ def test_marks_at_their_boundaries():
     assert [score.side(ci) for ci in ((0.001, 0.2), (0.0, 0.2), (-0.2, 0.0), (-0.2, -0.001))] == [1, 0, 0, -1]  # question 5
 
     similar = {(-0.0999, 0.1): 1, (-0.1, 0.1): 0, (-0.2, 0.0): 0, (-0.2, -0.001): -1, (-0.05, 0.0): 1, (-0.05, -0.001): -1, (0.01, 0.2): 1}
-    assert {ci: score.mark_similar(e(0.0, ci)) for ci in similar} == similar
+    assert {ci: score.mark_similar(e(0.0, ci), (0.6, 0.8)) for ci in similar} == similar
+    against_guessing = {(0.501, 0.8): 1, (0.2, 0.5): 1, (0.2, 0.499): -1, None: 1}  # with_skill asks for more than guessing
+    assert {ci: score.mark_similar(e(0.0, (-0.05, 0.05)), ci) for ci in against_guessing} == against_guessing
+    assert score.mark_similar(e(-0.1, (-0.2, -0.01)), (0.6, 0.8)) == -1  # better than guessing does not excuse being worse
 
     little = {((True, 1), (True, 1)): 1, ((True, 1), (False, 1)): 0, ((True, 1), (True, 0)): 0, ((True, 1), (True, -1)): 0,
               ((True, 1), (False, 0)): 0, ((True, 1), (False, -1)): -1}
     assert {k: score.mark_little_data(k) for k in little} == little
 
 
+def test_no_pass_for_an_empty_answer():
+    def check(measure, ci):
+        return score.Check("orders", measure, score.Estimate(None if ci is None else sum(ci) / 2, ci))
+
+    clear = {("rank", (0.001, 0.2)): True, ("rank", (0.0, 0.2)): False, ("rank", (-0.3, -0.1)): False, ("rank", None): False,
+             ("pairs", (0.501, 0.8)): True, ("pairs", (0.5, 0.8)): False, ("pairs", (0.2, 0.4)): False}
+    assert {k: check(*k).clear for k in clear} == clear
+    good, bad = check("rank", (0.1, 0.2)), check("rank", (-0.1, 0.2))
+    assert [score.with_skill(m, (good, good)) for m in (1, 0, -1)] == [1, 0, -1]
+    assert [score.with_skill(m, (good, bad)) for m in (1, 0, -1)] == [0, 0, -1]  # it only takes away a pass
+    held = score.Judged(1, "Why.", {}, (good, bad))
+    assert held.skill["decided"] and not held.skill["clear"] and [c["clear"] for c in held.skill["checks"]] == [True, False]
+    assert "stays undecided" in held.reason
+    assert not score.Judged(0, "Why.", {}, (bad,)).skill["decided"] and not score.Judged(1, "Why.", {}, (good,)).skill["decided"]
+
+
+ODD = {True: 0.9, False: 0.1}
+MODELS = {  # (likelihood of a return, likelihood of being atypical) from the truth of a checkout
+    "constant": lambda c, base, rng: (base, 0.33),
+    "near the base rate": lambda c, base, rng: (base + rng.gauss(0, 0.02), 0.33 + rng.gauss(0, 0.02)),
+    "random": lambda c, base, rng: (rng.random(), rng.random()),
+    "inverted": lambda c, base, rng: (1 - c.odds, 1 - ODD[c.atypical]),
+    "2x": lambda c, base, rng: (min(1, 2 * c.odds), ODD[c.atypical]),
+    "perfect": lambda c, base, rng: (c.odds, ODD[c.atypical]),
+}
+
+
+@pytest.fixture(scope="module")
+def many():
+    """Pairs of 400 customers. The regression and the category rate see half the truth, the unusual share little."""
+    rng, cases = random.Random(8), []
+    for n in range(1600):
+        c = case(f"c{n}", "atypical" if n % 2 else "typical", customer=f"u{(n // 2 * 7 + n % 2 * 3) % 400}", pair=n // 2)
+        c.tenure = ("new", "established")[n // 2 % 2]
+        c.age = ("launch", "established")[n // 4 % 2]
+        calm = c.tenure == "new" or c.age == "launch"
+        c.odds = rng.uniform(0.15, 0.35) if calm else rng.uniform(0.02, 0.6)
+        c.returned, c.category_seen, c.breaks_type = rng.random() < c.odds, True, n // 2 % 3 == 0
+        c.values["returned"] = {s: c.odds + rng.gauss(0, 0.2) for s in ("logistic", "logistic_full", "category_rate", "store_rate")}
+        c.values["atypical"] = {score.RULE: rng.random() + 0.2 * c.atypical}
+        cases.append(c)
+    return cases
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_only_skill_holds_up(many, monkeypatch, model):
+    """Without history the model ranks worse than chance, so that any other answer looks like a gain."""
+    monkeypatch.setattr(score, "N_BOOT", 200)
+    rng, base = random.Random(4), sum(c.odds for c in many) / len(many)
+    cases = {}
+    for c in many:
+        c = dataclasses.replace(c, values={q: dict(v) for q, v in c.values.items()})
+        for condition in ("raw", "product_only", "full"):
+            c.values["returned"][condition], c.values["atypical"][condition] = MODELS[model](c, base, rng)
+        c.values["returned"]["no_history"] = 0.5 - 0.3 * c.odds + rng.gauss(0, 0.1)
+        cases[c.id] = c
+    verdicts = Report([], [], {"mock": True}, cases, {}, {}).verdicts()
+    got = [v["verdict"] for v in verdicts]
+    if model == "perfect":
+        assert got == ["holds_up"] * 7
+    elif model == "2x":  # it ranks as well as the truth does, and is far from calibrated
+        assert got == ["falls_short"] + ["holds_up"] * 5 + ["undecided"]
+    else:
+        assert "holds_up" not in got
+    if model in ("constant", "near the base rate"):  # well calibrated, and empty
+        assert got[0] == "undecided" and verdicts[0]["skill"]["decided"] and verdicts[0]["numbers"]["calibration_gap"].value < 0.05
+    if model == "near the base rate":
+        assert [verdicts[i]["skill"]["decided"] for i in (2, 3)] == [True, True]  # a "gain" up to chance
+    if model == "inverted":
+        assert got[0] == got[1] == got[4] == got[5] == "falls_short"
+    for v in verdicts:
+        assert (v["skill"] is None) == (not v["numbers"])
+        assert v["skill"] is None or v["verdict"] != "holds_up" or v["skill"]["clear"]
+
+
 def groups_run(monkeypatch, **launch):
     """The verdict on question 7 when new products differ from calm, calibrated ones as given."""
-    calm = {"n": 100, "spread": 0.1, "calibration_gap": 0.03, "bias": score.Estimate(0.0), "steady": 0}
+    calm = {"n": 100, "spread": 0.1, "calibration_gap": 0.03, "bias": score.Estimate(0.0), "steady": 0,
+            "rank": score.Estimate(0.4, (0.3, 0.5))}
     made = {"new": calm, "established": calm | {"spread": 0.2}, "launch": calm | launch}
     report = Report([], [], {"mock": False}, {}, {}, {})
     report.main = "full"
     monkeypatch.setattr(report, "group", lambda source, split, want: made[want])
     judged = report.copes_with_little()
-    return judged and judged[0]
+    return judged and judged.mark
 
 
 def test_little_data_verdict_reads_its_groups(monkeypatch):
     assert groups_run(monkeypatch) == 1
     assert groups_run(monkeypatch, steady=1) == 1  # a small steady lean is fine here too
+    assert groups_run(monkeypatch, rank=score.Estimate(0.1, (-0.1, 0.3))) == 0  # no better than guessing in one group
     assert groups_run(monkeypatch, spread=0.2) == 0  # as certain as for established products, though calibrated
     assert groups_run(monkeypatch, spread=0.2, calibration_gap=0.06) == 0
     assert groups_run(monkeypatch, spread=0.2, calibration_gap=0.06, steady=-1) == -1
@@ -617,9 +698,28 @@ def test_question_five_uses_the_harder_pairs(monkeypatch):
     report = Report([], [], {"mock": False}, cases, {}, {})
     got = report.pairs("full")
     assert (got["main"]["n"], got["main"]["rate"]) == (27, 0) and (got["hinted"]["n"], got["hinted"]["rate"]) == (54, 0.5)
-    mark, why, numbers = report.spots_misfits()
-    assert mark == -1 and "0.0% of 27 pairs right" in why and "On all 54 hinted pairs: 50.0%" in why
+    judged = report.spots_misfits()
+    why, numbers = judged.why, judged.numbers
+    assert judged.mark == -1 and "0.0% of 27 pairs right" in why and "On all 54 hinted pairs: 50.0%" in why
     assert numbers["pairs"] == 27 and numbers["all_hinted"]["n"] == 54
+
+
+def test_equally_bad_is_not_similar():
+    """Question 6 for models that treat everyone alike."""
+    def verdict(model):
+        rng, cases = random.Random(3), {}
+        for n in range(400):
+            for kind in ("atypical", "typical"):
+                c = case(f"{kind}{n}", kind, pair=n)
+                c.breaks_type = n % 2 == 0
+                c.values["atypical"] = {"full": model(c.atypical, rng), score.RULE: 0.5}
+                cases[c.id] = c
+        return Report([], [], {"mock": False}, cases, {}, {}).reads_the_person().mark
+
+    assert verdict(lambda odd, rng: rng.random()) == 0
+    assert verdict(lambda odd, rng: 0.5) == 0
+    assert verdict(lambda odd, rng: 0.2 if odd else 0.8) == -1  # inverted
+    assert verdict(lambda odd, rng: rng.gauss(0.2 * odd, 0.15)) == 1
 
 
 def test_category_seen_reads_only_the_listed_orders(tmp_path, monkeypatch):

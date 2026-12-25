@@ -54,6 +54,15 @@ enough (the rule gets about 88%). The original test, all hinted pairs, is still 
 
 This change was made without any results from the full run, and because of the rule's score, not the model's.
 
+### No pass for an empty answer (2026-12-25, before the full run)
+
+Fake models showed that some marks could be met without any skill: the same 15% for every order is well
+calibrated, and history "helps" a model that ranks worse than chance without it. So one rule covers all:
+**a question can hold up only if, on the orders it is about, the model is clearly better than guessing**
+(95% interval). For likelihoods that means a rank correlation with the true odds above zero, in the setting
+with more information for questions 3 and 4, and in each group for question 7. For question 6 it means
+more than 50% of pairs. Marks met without it give undecided.
+
 ## Where the results go
 
 `report.md` and `report.json` in the run folder, a summary in `docs/`, and charts on the private page
