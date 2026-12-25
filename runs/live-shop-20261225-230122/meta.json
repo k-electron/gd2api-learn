@@ -1,0 +1,26 @@
+{
+  "model": "gemini-decision-2",
+  "mock": false,
+  "started": 1798239686.754049,
+  "updated": 1798239887.926791,
+  "finished": null,
+  "suites": [
+    "shop_no_history",
+    "shop_product_only",
+    "shop_raw",
+    "shop_full",
+    "shop_raw_stats",
+    "shop_raw_xml",
+    "shop_persona"
+  ],
+  "planned_items": 4500,
+  "answered": 55,
+  "errors": 0,
+  "stopped_early": null,
+  "requests_sent": 53,
+  "answers_from_cache": 2,
+  "input_tokens": 137153,
+  "requests_hash": "a6394831eb79ca8f3c55d3b6ede6cc967f25f13f87f07ece741be668fc39edc1",
+  "conditions": null,
+  "limit": null
+}
