@@ -28,7 +28,7 @@ MAX_RATE_LIMIT_RETRIES = 4  # 429
 
 # Guesses, set high on purpose: Google does not document the per-question token overhead.
 REQUEST_OVERHEAD = 32
-QUESTION_OVERHEAD = 24
+QUESTION_OVERHEAD = 40  # measured at about 34 on 2026-12-25, on requests of 10 and 50 questions
 OPTION_OVERHEAD = 4
 
 
