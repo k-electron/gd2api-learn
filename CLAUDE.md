@@ -27,4 +27,4 @@ rely on memory for API details; the API launched in November 2026.
 | `gd2/run.py`, `gd2/cli.py` | orchestration |
 
 Style: Python 3.11+, stdlib + httpx only, small functions, comments only for the non-obvious.
-Test: `python -m pytest -q` (tests never touch the network).
+Test: `python -m pytest -q -n auto` (parallel; tests never touch the network).

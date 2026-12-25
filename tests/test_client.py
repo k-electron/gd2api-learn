@@ -201,7 +201,8 @@ def test_429_waits_then_retries(make, reply, wait):
 
 def test_429_blocks_other_clients_and_eventually_gives_up(make):
     c = make(error(429, headers={"Retry-After": "20"}))
-    assert c.ask(ITEM).status == 429
+    with pytest.raises(QuotaExceeded, match="Still rate limited"):
+        c.ask(ITEM)
     assert len(c.server.requests) == c.counted() == 5
     assert c.quota.usage()["blocked_until"]
 

@@ -91,7 +91,8 @@ def main(argv=None):
         if suites:
             s.add_argument("suite", nargs="*", help="suite names (default: all)")
             s.add_argument("--limit", type=int, help="first N items of each suite")
-            s.add_argument("--model", default=MODEL)
+            # The free-tier limits in quota.py are only documented for these two.
+            s.add_argument("--model", default=MODEL, choices=[MODEL, "gemini-decision-1"])
         if mock:
             s.add_argument("--mock", action="store_true", help="offline, made-up answers")
         return s

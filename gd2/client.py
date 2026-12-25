@@ -8,6 +8,7 @@ import math
 import os
 import re
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
@@ -70,6 +71,8 @@ class Client:
         self.cache_dir = Path(cache_dir)
         self.model = model
         self.use_cache = use_cache
+        self.sent = 0  # every attempt, including retries and failures
+        self._sent_lock = threading.Lock()
         # trust_env stays on (the default) so HTTPS_PROXY and SSL_CERT_FILE are honoured.
         self._http = httpx.Client(transport=transport, timeout=TIMEOUT_S, follow_redirects=False)
 
@@ -108,10 +111,12 @@ class Client:
         while True:
             headers = {"x-goog-api-key": _api_key()}
             reservation = self.quota.reserve(estimate)
+            with self._sent_lock:
+                self.sent += 1
             start = time.perf_counter()
             try:
                 http = self._http.post(URL, json=request, headers=headers)
-            except httpx.TransportError as e:
+            except httpx.RequestError as e:  # includes undecodable bodies, not just transport
                 _raise_if_blocked_by_proxy(e)
                 if transient >= MAX_TRANSIENT_RETRIES:
                     raise ApiError(_redact(f"{type(e).__name__}: {e}")) from e
@@ -133,7 +138,8 @@ class Client:
             if http.status_code == 429:
                 self._back_off(http, error, rate_limited)
                 if rate_limited >= MAX_RATE_LIMIT_RETRIES:
-                    raise failure
+                    # Every other item would fail the same way, so end the run.
+                    raise QuotaExceeded(f"Still rate limited after {rate_limited} retries: {failure}")
                 rate_limited += 1
             elif http.status_code >= 500 and transient < MAX_TRANSIENT_RETRIES:
                 self.quota.sleep(2.0**transient)
@@ -235,7 +241,7 @@ def _error_body(http: httpx.Response) -> dict[str, Any]:
         error = http.json()["error"]
     except (ValueError, KeyError, TypeError):
         error = None
-    return error if isinstance(error, dict) else {"message": http.text[:500]}
+    return error if isinstance(error, dict) else {"message": _redact(http.text)[:500]}
 
 
 def _details(error: dict) -> list[dict]:
@@ -244,13 +250,16 @@ def _details(error: dict) -> list[dict]:
 
 
 def _describe(status: int, error: dict) -> str:
-    code = error.get("status") or error.get("code") or ""
-    label = f"HTTP {status}" + (f" {code}" if code and code != status else "")
+    # `code` can be the number again or a word such as "safety"; keep any word.
+    words = [str(c) for c in (error.get("status"), error.get("code")) if c and c != status]
+    label = " ".join([f"HTTP {status}", *words])
     return _redact(f"{label}: {error.get('message') or '(no message)'}")
 
 
 def _raise_if_auth(status: int, error: dict) -> None:
-    bad_key = any(d.get("reason") == "API_KEY_INVALID" for d in _details(error))
+    bad_key = any(d.get("reason") == "API_KEY_INVALID" for d in _details(error)) or (
+        status == 400 and "api key not valid" in str(error.get("message")).lower()
+    )
     if status not in (401, 403) and not bad_key:
         return
     if os.environ.get("GEMINI_API_KEY", "").strip():
@@ -264,7 +273,7 @@ def _raise_if_auth(status: int, error: dict) -> None:
     raise AuthError(f"{fix} The server said: {_describe(status, error)}")
 
 
-def _raise_if_blocked_by_proxy(e: httpx.TransportError) -> None:
+def _raise_if_blocked_by_proxy(e: httpx.RequestError) -> None:
     if isinstance(e, httpx.ProxyError) and str(e).startswith(("403", "407")):
         raise AuthError(
             f"The network proxy refused the connection ({e}). "
