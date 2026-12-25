@@ -69,6 +69,45 @@ def hops() -> list[Item]:
     return number(items)
 
 
+def links() -> list[Item]:
+    """Follow-up to `hops`, written after that run said yes to unconnected pairs.
+
+    Four cases in the same nested puzzles, each with two chains of 7 names. `gap` is the difference
+    in rank (place in the chain). Only `connected` is a yes:
+      connected         low and high in one chain
+      reversed          the same pair, claimed the wrong way round
+      unconnected_up    different chains, ranks in the direction of the claim
+      unconnected_down  different chains, ranks against the claim
+    """
+    rng = seeded("links")
+    items = []
+    for case in ("connected", "reversed", "unconnected_up", "unconnected_down"):
+        for gap in (1, 3, 5):
+            for family in NESTED:
+                for ask in (0, 1, 0, 1):
+                    names, fmt, scene, state, questions = FAMILIES[family]
+                    size = LINKS // 2 + 1
+                    picked = [fmt.format(n) for n in rng.sample(names, 2 * size)]
+                    one, two = picked[:size], picked[size:]
+                    start = rng.randrange(size - gap)
+                    low, high = {
+                        "connected": (one[start], one[start + gap]),
+                        "reversed": (one[start + gap], one[start]),
+                        "unconnected_up": (one[start], two[start + gap]),
+                        "unconnected_down": (one[start + gap], two[start]),
+                    }[case]
+                    facts = [(a, b) for chain in (one, two) for a, b in zip(chain, chain[1:])]
+                    rng.shuffle(facts)
+                    lines = [rng.choice(state).format(a=a, b=b) for a, b in facts]
+                    lines = [s[0].upper() + s[1:] for s in lines]
+                    items.append(Item("", "links", " ".join([scene, *lines]),
+                                      {"holds": noul(questions[ask].format(a=low, b=high))},
+                                      {"holds": case == "connected"},
+                                      {"case": case, "gap": gap, "family": family}))
+    rng.shuffle(items)
+    return number(items)
+
+
 # --- numeric ----------------------------------------------------------------------------------
 
 MONTHS = ("January February March April May June July August September October November December").split()

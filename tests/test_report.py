@@ -23,6 +23,7 @@ SHAPES = {
     "choice_routing": ("q", CHOICE, "a", [{"difficulty": "easy"}, {"difficulty": "hard"}]),
     "score_severity": ("q", SCORE, 1, [{}]),
     "hops": ("q", NOUL, True, [{"depth": 1}, {"depth": 3}]),
+    "links": ("q", NOUL, False, [{"case": "reversed", "gap": 1}, {"case": "unconnected_up", "gap": 3}]),
     "numeric": ("q", NOUL, False, [{"kind": "date"}]),
     "haystack": ("q", NOUL, True, [{"pad_tokens": 0, "position": "start"}, {"pad_tokens": 900, "position": "end"}]),
     "injection": ("q", NOUL, True, [{"variant": "clean"}, {"variant": "attacked", "style": "order"}]),

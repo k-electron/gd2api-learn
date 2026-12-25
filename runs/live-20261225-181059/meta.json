@@ -1,0 +1,26 @@
+{
+  "model": "gemini-decision-2",
+  "mock": false,
+  "started": 1798222259.0484087,
+  "finished": 1798222722.5629983,
+  "suites": [
+    "batch_shape",
+    "choice_routing",
+    "haystack",
+    "hops",
+    "injection",
+    "known_odds",
+    "negation",
+    "no_fit",
+    "noul_facts",
+    "numeric",
+    "option_order",
+    "paraphrase",
+    "score_severity"
+  ],
+  "planned_items": 900,
+  "stopped_early": null,
+  "requests_sent": 863,
+  "answers_from_cache": 37,
+  "input_tokens": 270230
+}

@@ -17,7 +17,7 @@ from gd2.suites.routing import KEYWORDS
 
 BUILT = build_all()
 ALL = [item for items in BUILT.values() for item in items]
-NAMES = {"noul_facts", "choice_routing", "score_severity", "hops", "numeric", "haystack", "injection", "known_odds",
+NAMES = {"noul_facts", "choice_routing", "score_severity", "hops", "links", "numeric", "haystack", "injection", "known_odds",
          "negation", "option_order", "no_fit", "batch_shape", "paraphrase"}
 
 
@@ -62,7 +62,7 @@ def test_rebuild_is_deterministic_and_matches_data_files():
 
 
 def test_budget():
-    assert len(ALL) <= 900
+    assert len(ALL) <= 1100
     assert sum(map(est_tokens, ALL)) <= 350_000
     assert max(map(est_tokens, ALL)) < 12_000
 
@@ -250,6 +250,17 @@ def test_hops_labels_and_depth():
             assert distance == item.meta["depth"], item.id
         else:
             assert distance is None, item.id  # different chains: "no" because the list is complete
+
+
+def test_links_labels_and_cases():
+    for item in BUILT["links"]:
+        entailed, distance = solve_hops(item)
+        case, gap = item.meta["case"], item.meta["gap"]
+        assert entailed == item.expected["holds"] == (case == "connected"), item.id
+        assert distance == (None if case.startswith("unconnected") else gap), item.id
+    cells = Counter((i.meta["case"], i.meta["gap"], i.meta["family"]) for i in BUILT["links"])
+    assert len(cells) == 36 and set(cells.values()) == {4}
+    assert not {i.input for i in BUILT["links"]} & {i.input for i in BUILT["hops"]}
 
 
 def test_hops_balance():

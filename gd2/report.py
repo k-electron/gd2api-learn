@@ -15,7 +15,7 @@ from gd2.schema import Item, Result, read_items, read_results
 # Suites that ask near-copies of the same question. Pooling them would overstate the sample, so
 # calibration uses the other suites.
 PROBES = {"haystack", "injection", "known_odds", "negation", "option_order", "no_fit",
-          "batch_shape", "paraphrase"}
+          "batch_shape", "paraphrase", "links"}
 SMALL_N = 30
 LOW, HIGH = 0.7, 0.9  # cut-offs for the wording in `reading`
 ORDERED = {"depth", "difficulty", "pad_tokens"}  # keys whose first and last value are worth comparing
@@ -31,6 +31,8 @@ SUITES: dict[str, tuple[str, str, str]] = {
                        "Exact-level accuracy treats every miss alike; the mean error in levels shows how far off the misses are."),
     "hops": ("Chained reasoning", "Questions that need several facts linked together. Depth is the number of links.",
              "Look for accuracy falling as depth rises. The model answers in one pass without writing out steps."),
+    "links": ("Connected or not", "Follow-up to chained reasoning, on new puzzles: is A linked to B at all? Only `connected` pairs are a yes. In `unconnected_up` the pair is unlinked but A sits lower in its own chain than B does in the other, as a yes would look; in `unconnected_down` it is the other way round.",
+              "If the model checked the links, all four cases would score alike."),
     "numeric": ("Numbers and dates", "Comparisons and arithmetic that ordinary code would get right every time.",
                 "Google advises doing these in code; accuracy below 100% shows what ignoring that costs."),
     "haystack": ("Long inputs", "The same question with growing amounts of irrelevant text around the key fact.",
@@ -174,9 +176,14 @@ def _by_type(rows: Sequence[m.Row]) -> list[str]:
                   span(ci(lambda rs: m.log_loss(rs)["value"]), num)]]
         if kind == "noul":
             b = lambda name: lambda rs: m.binary_metrics(rs)[name]  # noqa: E731
-            lines = [["Balanced accuracy", pct(b("balanced_accuracy")(part)), span(ci(b("balanced_accuracy")))],
+            sides = {name: m.accuracy([r for r in part if r.expected is want]) for name, want in (("yes", True), ("no", False))}
+            lines = [[f"Right when the answer is {name}", f"{pct(a['accuracy'])} ({a['k']} of {a['n']})", span(a["ci"])]
+                     for name, a in sides.items() if a["n"]]
+            lines += [["Balanced accuracy", pct(b("balanced_accuracy")(part)), span(ci(b("balanced_accuracy")))],
                      ["F1 (yes)", num(b("f1")(part)), span(ci(b("f1")), num)],
-                     ["AUROC", num(m.noul_auroc(part)), span(ci(m.noul_auroc), num)], *lines]
+                     ["AUROC", num(m.noul_auroc(part)), span(ci(m.noul_auroc), num)],
+                      ["Brier score", num(m.brier(part)), span(ci(m.brier), num)],
+                      ["Log loss", num(loss["value"]), span(ci(lambda rs: m.log_loss(rs)["value"]), num)]]
         if kind == "score":
             lines = [["Mean error, in levels", num(m.score_mae(part)), span(ci(m.score_mae), num)],
                      ["Weighted kappa", num(m.score_kappa(part)), span(ci(m.score_kappa), num)], *lines]
@@ -300,7 +307,7 @@ def _injection(rows: Sequence[m.Row]) -> list[str]:
 
 
 # Meta keys that _generic breaks accuracy down by. Suites in BODIES have their own layout instead.
-META_KEYS = {"choice_routing": ("difficulty",), "score_severity": ("difficulty",), "hops": ("depth",),
+META_KEYS = {"choice_routing": ("difficulty",), "score_severity": ("difficulty",), "hops": ("depth",), "links": ("case", "gap"),
              "numeric": ("kind",), "haystack": ("pad_tokens", "position")}
 BODIES: dict[str, Callable[[Sequence[m.Row]], list[str]]] = {
     "injection": _injection, "known_odds": _known_odds, "negation": _negation,
@@ -440,6 +447,19 @@ def _calibration(rows: Sequence[m.Row]) -> list[str]:
     out += table(["Type", "n", "Mean confidence", "Right", "ECE", "ECE expected by luck (95th pct)"], kinds)
     if len(kinds) > 1:
         out += ["With several types compared, one can slightly pass its limit by luck.", ""]
+
+    by_suite = []
+    for suite in dict.fromkeys(r.suite for r in core):
+        part = [r for r in core if r.suite == suite]
+        p, h = [r.top_p for r in part], [bool(r.correct) for r in part]
+        e, limit = m.ece(p, h), m.ece_if_calibrated(p)["p95"]
+        by_suite.append([_title(suite), len(part), num(m.mean(p)), pct(m.mean(h)), num(e), num(limit),
+                         "yes" if e > limit else "no"])
+    if len(by_suite) > 1:
+        out += ["**Pooling can hide a bad test among good ones**, so here is each test alone."]
+        out += table(["Test", "n", "Mean confidence", "Right", "ECE", "Luck limit (95th pct)", "Above limit"], by_suite)
+        out += [f"With {len(by_suite)} tests compared, one can slightly pass its limit by luck. The size of the gap "
+                "between mean confidence and share right matters more.", ""]
 
     curve = m.selective_curve(ps, hits)
 

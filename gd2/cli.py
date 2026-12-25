@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 from . import MODEL
@@ -63,7 +65,8 @@ def cmd_repeat(args):
 
     client = make_client(args)
     items = load(args.suite, args.limit)
-    a, b = ([client.ask(i, fresh=True, repeat=r) for i in items] for r in (1, 2))
+    with ThreadPoolExecutor(4) as pool:  # list() finishes pass 1 before pass 2 starts
+        a, b = (list(pool.map(partial(client.ask, fresh=True, repeat=r), items)) for r in (1, 2))
     if client.mock:
         print("MOCK: these numbers are made up")
     print(json.dumps(determinism(a, b), indent=2))

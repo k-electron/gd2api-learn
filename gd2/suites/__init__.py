@@ -31,6 +31,8 @@ _ALL = [
           severity.score_severity),
     Suite("hops", "accuracy",
           "How many deduction steps fit in one forward pass without a chain of thought.", reasoning.hops),
+    Suite("links", "probe",
+          "Whether the model checks that two things are connected, or only which one ranks higher.", reasoning.links),
     Suite("numeric", "accuracy",
           "How unreliable comparing amounts, dates and durations is, which Google says to do in code.",
           reasoning.numeric),
