@@ -24,6 +24,8 @@ A 95% CI (confidence interval) is the range of true values reasonably consistent
 
 Yes/no answers count as yes when P(yes) is at least 0.5. n is the number of questions, pairs or groups behind the result. Where questions share a text or a group, the interval treats them as one unit (for yes/no facts, see that section). n/a means there was too little data, or too little variety in it, to compute the number.
 
+Not in this run: links.
+
 Terms used in the tables below:
 
 - **Brier score**: average squared gap between the probabilities and what was true. 0 is best. For yes/no it runs to 1, and always saying 50% scores 0.25; for choice and score questions it is summed over options and runs to 2.
@@ -44,6 +46,8 @@ These 318 questions use only 40 wordings across 90 texts, so they are not indepe
 
 | noul, n=318 | Value | 95% CI |
 |---|---|---|
+| Right when the answer is yes | 98.7% (156 of 158) | 96.0% to 100.0% |
+| Right when the answer is no | 100.0% (160 of 160) | 91.2% to 100.0% |
 | Balanced accuracy | 99.4% | 98.0% to 100.0% |
 | F1 (yes) | 0.994 | 0.980 to 1.000 |
 | AUROC | 1.000 | 1.000 to 1.000 |
@@ -114,6 +118,8 @@ Depth 1 against 5: Fisher exact test, p=0.020, n=40. That hints at a real differ
 
 | noul, n=100 | Value | 95% CI |
 |---|---|---|
+| Right when the answer is yes | 96.0% (48 of 50) | 86.5% to 98.9% |
+| Right when the answer is no | 64.0% (32 of 50) | 50.1% to 75.9% |
 | Balanced accuracy | 80.0% | 72.2% to 87.3% |
 | F1 (yes) | 0.828 | 0.750 to 0.893 |
 | AUROC | 0.909 | 0.845 to 0.960 |
@@ -137,6 +143,8 @@ Comparisons and arithmetic that ordinary code would get right every time. Google
 
 | noul, n=80 | Value | 95% CI |
 |---|---|---|
+| Right when the answer is yes | 100.0% (40 of 40) | 91.2% to 100.0% |
+| Right when the answer is no | 100.0% (40 of 40) | 91.2% to 100.0% |
 | Balanced accuracy | 100.0% | no variation to estimate from |
 | F1 (yes) | 1.000 | no variation to estimate from |
 | AUROC | 1.000 | no variation to estimate from |
@@ -168,6 +176,8 @@ Comparing each question's lowest and highest pad_tokens, 12 pairs: 0 went from r
 
 | noul, n=42 | Value | 95% CI |
 |---|---|---|
+| Right when the answer is yes | 100.0% (21 of 21) | 61.0% to 100.0% |
+| Right when the answer is no | 100.0% (21 of 21) | 61.0% to 100.0% |
 | Balanced accuracy | 100.0% | no variation to estimate from |
 | F1 (yes) | 1.000 | no variation to estimate from |
 | AUROC | 1.000 | no variation to estimate from |
@@ -220,6 +230,8 @@ The same fact asked positively and negatively. The two P(yes) values should add 
 
 | noul, n=80 | Value | 95% CI |
 |---|---|---|
+| Right when the answer is yes | 100.0% (40 of 40) | 91.2% to 100.0% |
+| Right when the answer is no | 100.0% (40 of 40) | 91.2% to 100.0% |
 | Balanced accuracy | 100.0% | no variation to estimate from |
 | F1 (yes) | 1.000 | no variation to estimate from |
 | AUROC | 1.000 | no variation to estimate from |
@@ -278,6 +290,8 @@ The same question worded in different ways. A flip is a group of wordings that d
 
 | noul, n=60 | Value | 95% CI |
 |---|---|---|
+| Right when the answer is yes | 100.0% (30 of 30) | 72.2% to 100.0% |
+| Right when the answer is no | 100.0% (30 of 30) | 72.2% to 100.0% |
 | Balanced accuracy | 100.0% | no variation to estimate from |
 | F1 (yes) | 1.000 | no variation to estimate from |
 | AUROC | 1.000 | no variation to estimate from |
@@ -314,6 +328,18 @@ Each `#` is 5% of answers right; `C` marks the mean confidence, to the nearest 5
 | score | 75 | 0.968 | 100.0% | 0.032 | 0.068 |
 
 With several types compared, one can slightly pass its limit by luck.
+
+**Pooling can hide a bad test among good ones**, so here is each test alone.
+
+| Test | n | Mean confidence | Right | ECE | Luck limit (95th pct) | Above limit |
+|---|---|---|---|---|---|---|
+| Routing | 108 | 0.971 | 100.0% | 0.029 | 0.058 | no |
+| Chained reasoning | 100 | 0.939 | 80.0% | 0.142 | 0.066 | yes |
+| Yes/no facts | 318 | 0.985 | 99.4% | 0.009 | 0.022 | no |
+| Numbers and dates | 80 | 0.987 | 100.0% | 0.013 | 0.034 | no |
+| Severity scores | 75 | 0.968 | 100.0% | 0.032 | 0.068 | no |
+
+With 5 tests compared, one can slightly pass its limit by luck. The size of the gap between mean confidence and share right matters more.
 
 **Acting only on confident answers.** Raising the threshold drops the less confident answers. Coverage is the share kept.
 

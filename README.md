@@ -48,5 +48,6 @@ Add `--mock` to `learn`, `eval` or `repeat` to try them offline. Mock numbers ar
 
 - [`docs/api-facts.md`](docs/api-facts.md): the API on one page, with sources
 - `gd2/suites/` → `data/`: synthetic datasets, labels true by construction
+- [`docs/findings.md`](docs/findings.md): what we measured, on one page
 - `runs/`: saved results and reports
 - [`CLAUDE.md`](CLAUDE.md): rules and ownership for coding agents

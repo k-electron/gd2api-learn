@@ -17,3 +17,15 @@ connects the two.
    a no): Fisher p < 0.05.
 
 If 2 fails, the "rank, not connection" guess is wrong or incomplete, and we say so.
+
+### Outcome (`runs/live-20261225-182119`): both held
+
+| Case | Right |
+|---|---|
+| connected | 36 of 36 |
+| reversed | 36 of 36 |
+| unconnected_down | 36 of 36 |
+| unconnected_up | **11 of 36** |
+
+`unconnected_up` vs `unconnected_down`: Fisher p < 0.000001. This shows how the model behaves on
+these puzzles. It does not show what happens inside it, which Google does not disclose.

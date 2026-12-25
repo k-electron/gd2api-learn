@@ -1,0 +1,14 @@
+{
+  "model": "gemini-decision-2",
+  "mock": false,
+  "started": 1798222879.864524,
+  "finished": 1798222885.4915776,
+  "suites": [
+    "links"
+  ],
+  "planned_items": 144,
+  "stopped_early": null,
+  "requests_sent": 144,
+  "answers_from_cache": 0,
+  "input_tokens": 26702
+}
