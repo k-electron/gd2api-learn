@@ -1,0 +1,115 @@
+"""gd2 learn | data | plan | eval | repeat | report | quota"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from . import MODEL
+from .client import ApiError, AuthError, Client
+from .quota import Quota, QuotaExceeded
+
+
+def make_client(args):
+    if getattr(args, "mock", False):
+        from .mock import mock_client
+
+        return mock_client()
+    return Client(model=getattr(args, "model", MODEL))
+
+
+def cmd_learn(args):
+    from .lessons import LESSONS, run_lesson
+
+    if args.lesson is None:
+        for n, mod in LESSONS.items():
+            print(f"{n:>2}  {mod.TITLE}  ({mod.COST})")
+        print("\nRun one with: gd2 learn 1")
+        return
+    run_lesson(args.lesson, make_client(args), pause=not args.no_pause)
+
+
+def cmd_data(args):
+    from .suites import main
+
+    main()
+
+
+def cmd_plan(args):
+    from .run import load, plan
+
+    items = load(args.suite, args.limit)
+    p = plan(items, args.model)
+    limits = Quota().limits
+    minutes = max(p["requests"] / limits.rpm, p["est_tokens"] / limits.tpm)
+    print(f"requests    {p['requests']:>9,}  ({p['requests'] / limits.rpd:.0%} of our daily cap {limits.rpd:,})")
+    print(f"est. tokens {p['est_tokens']:>9,}  (overestimated on purpose)")
+    print(f"time        ~{minutes:.0f} min at {limits.rpm} requests and {limits.tpm:,} tokens per minute")
+
+
+def cmd_eval(args):
+    from .run import load, run
+
+    items = load(args.suite, args.limit)
+    out = run(make_client(args), items, fresh=args.fresh)
+    print(f"\nreport: {out / 'report.md'}")
+
+
+def cmd_repeat(args):
+    """Send identical requests twice, bypassing the cache, and compare the answers."""
+    from .metrics import determinism
+    from .run import load
+
+    client = make_client(args)
+    items = load(args.suite, args.limit)
+    a, b = ([client.ask(i, fresh=True, repeat=r) for i in items] for r in (1, 2))
+    if client.mock:
+        print("MOCK: these numbers are made up")
+    print(json.dumps(determinism(a, b), indent=2))
+
+
+def cmd_report(args):
+    from .report import write_report
+
+    write_report(args.run_dir)
+    print(args.run_dir / "report.md")
+
+
+def cmd_quota(args):
+    print(json.dumps(Quota().usage(), indent=2))
+    print("Counts only requests sent from this machine. Google counts per project.")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="gd2", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, help, *, suites=False, mock=False):
+        s = sub.add_parser(name, help=help)
+        s.set_defaults(fn=fn)
+        if suites:
+            s.add_argument("suite", nargs="*", help="suite names (default: all)")
+            s.add_argument("--limit", type=int, help="first N items of each suite")
+            s.add_argument("--model", default=MODEL)
+        if mock:
+            s.add_argument("--mock", action="store_true", help="offline, made-up answers")
+        return s
+
+    s = add("learn", cmd_learn, "guided lessons", mock=True)
+    s.add_argument("lesson", type=int, nargs="?")
+    s.add_argument("--no-pause", action="store_true")
+    add("data", cmd_data, "regenerate the synthetic datasets")
+    add("plan", cmd_plan, "what an eval would cost; sends nothing", suites=True)
+    s = add("eval", cmd_eval, "run suites and write a report", suites=True, mock=True)
+    s.add_argument("--fresh", action="store_true", help="ignore cached answers")
+    add("repeat", cmd_repeat, "are identical requests answered identically?", suites=True, mock=True)
+    s = add("report", cmd_report, "rebuild a report from saved results; sends nothing")
+    s.add_argument("run_dir", type=Path)
+    add("quota", cmd_quota, "usage so far on this machine")
+
+    args = p.parse_args(argv)
+    try:
+        args.fn(args)
+    except (ApiError, AuthError, QuotaExceeded) as e:
+        raise SystemExit(f"{type(e).__name__}: {e}")
