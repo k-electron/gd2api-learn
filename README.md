@@ -31,6 +31,21 @@ gd2 quota          # usage so far
 
 Add `--mock` to `learn`, `eval` or `repeat` to try them offline. Mock numbers are made up.
 
+### The simulated shop
+
+300 invented people shop in a made-up general store. The API sees only what the store would know, and
+must judge whether a new order fits the customer and how likely it is to come back.
+
+```bash
+gd2 shop build           # rebuild the shop from the hidden source
+gd2 shop plan            # cost of all requests, sends nothing
+gd2 shop eval --limit 5  # first 5 requests of each condition
+gd2 shop eval            # everything: hours, within the free limits; the same command resumes it
+gd2 shop report --run-dir runs/<folder>
+```
+
+Add `--condition full` (repeatable) to pick what the model gets to see.
+
 ## Staying free
 
 | | Google's free limit | Our cap (80%) |

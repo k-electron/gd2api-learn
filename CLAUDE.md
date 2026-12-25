@@ -14,6 +14,9 @@ rely on memory for API details; the API launched in November 2026.
 4. Synthetic data only. Free-tier input is used by Google to improve its products.
 5. Separate three things in all prose: what Google claims, what we measured, what is not disclosed.
 6. Never commit a key.
+7. **Docs change in the same commit as the code.** Whoever changes behaviour updates every text that
+   describes it: `docs/shop-spec.md` (contract), `docs/architecture.md` and its diagram sources,
+   `README.md` (commands), docstrings and `--help`. Docs describe the code as it is; plans are marked as plans.
 
 ## Layout and ownership (one subagent per row keeps contexts small)
 
