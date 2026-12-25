@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "How the parts fit together",
+    "locale": "en",
+    "output": "overview.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "components": [
+    {
+      "id": "cli",
+      "type": "frontend",
+      "label": "gd2 CLI",
+      "sublabel": "gd2/cli.py",
+      "pos": [
+        36,
+        56
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "suites",
+      "type": "database",
+      "label": "Test suites",
+      "sublabel": "data/*.jsonl",
+      "pos": [
+        168,
+        56
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "shop",
+      "type": "backend",
+      "label": "Shop",
+      "sublabel": "gd2/shop/",
+      "pos": [
+        300,
+        56
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "lessons",
+      "type": "backend",
+      "label": "Lessons",
+      "sublabel": "gd2/lessons/",
+      "pos": [
+        36,
+        186
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "Runner",
+      "sublabel": "gd2/run.py",
+      "pos": [
+        168,
+        186
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "runs",
+      "type": "database",
+      "label": "Reports",
+      "sublabel": "runs/",
+      "pos": [
+        300,
+        186
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "client",
+      "type": "security",
+      "label": "Client",
+      "sublabel": "gd2/client.py: the only way out",
+      "pos": [
+        36,
+        316
+      ],
+      "size": [
+        368,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "quota",
+      "type": "security",
+      "label": "Quota guard",
+      "sublabel": "ledger: .gd2/",
+      "pos": [
+        36,
+        446
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "Answer cache",
+      "sublabel": ".gd2/cache/",
+      "pos": [
+        300,
+        446
+      ],
+      "size": [
+        104,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "google",
+      "type": "external",
+      "label": "Google's API",
+      "sublabel": "gemini-decision-2",
+      "pos": [
+        36,
+        576
+      ],
+      "size": [
+        368,
+        56
+      ],
+      "icon": "none"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "This repo, on your machine",
+      "wraps": [
+        "cli",
+        "suites",
+        "shop",
+        "lessons",
+        "runner",
+        "runs",
+        "client",
+        "quota",
+        "state"
+      ],
+      "pad": 20
+    }
+  ],
+  "connections": [
+    {
+      "id": "cli-lessons",
+      "from": "cli",
+      "to": "lessons",
+      "label": "learn"
+    },
+    {
+      "id": "cli-runner",
+      "from": "cli",
+      "to": "runner",
+      "label": "eval",
+      "fromSide": "bottom",
+      "toSide": "left"
+    },
+    {
+      "id": "suites-runner",
+      "from": "suites",
+      "to": "runner",
+      "label": "items",
+      "variant": "emphasis"
+    },
+    {
+      "id": "shop-runner",
+      "from": "shop",
+      "to": "runner",
+      "label": "items",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "runner-runs",
+      "from": "runner",
+      "to": "runs",
+      "variant": "emphasis"
+    },
+    {
+      "id": "lessons-client",
+      "from": "lessons",
+      "to": "client",
+      "label": "decide()",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "runner-client",
+      "from": "runner",
+      "to": "client",
+      "label": "ask()",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "client-quota",
+      "from": "client",
+      "to": "quota",
+      "label": "reserve",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "client-state",
+      "from": "client",
+      "to": "state",
+      "label": "look up",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "client-google",
+      "from": "client",
+      "to": "google",
+      "label": "HTTPS",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ]
+}

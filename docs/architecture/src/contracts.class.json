@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "diagram_type": "class",
+  "meta": {
+    "title": "Item in, Result out",
+    "locale": "en",
+    "output": "contracts.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "typeMaxW": 200,
+    "gapX": 60
+  },
+  "types": [
+    {
+      "id": "item",
+      "label": "Item",
+      "kind": "record",
+      "sublabel": "one request + labels",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "suite",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "input",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "questions",
+          "type": "dict",
+          "visibility": "public"
+        },
+        {
+          "name": "expected",
+          "type": "dict",
+          "visibility": "public"
+        },
+        {
+          "name": "meta",
+          "type": "dict",
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "result",
+      "label": "Result",
+      "kind": "record",
+      "sublabel": "what came back",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "item_id",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "suite, model",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "response",
+          "type": "dict | None",
+          "visibility": "public"
+        },
+        {
+          "name": "error",
+          "type": "str | None",
+          "visibility": "public"
+        },
+        {
+          "name": "status",
+          "type": "int",
+          "visibility": "public"
+        },
+        {
+          "name": "latency_ms",
+          "type": "float",
+          "visibility": "public"
+        },
+        {
+          "name": "cached",
+          "type": "bool",
+          "visibility": "public"
+        },
+        {
+          "name": "ts",
+          "type": "float",
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "question",
+      "label": "Question",
+      "kind": "record",
+      "sublabel": "noul, choice or score",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "type",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "instructions",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "criteria",
+          "type": "dict | list",
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "answer",
+      "label": "Answer",
+      "kind": "record",
+      "sublabel": "same key, same type",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "type",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "noul, choice or score",
+          "visibility": "public"
+        },
+        {
+          "name": "probabilities",
+          "type": "dict",
+          "visibility": "public"
+        },
+        {
+          "name": "confidence",
+          "type": "float",
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "ri",
+      "from": "result",
+      "to": "item",
+      "kind": "association",
+      "label": "item_id"
+    },
+    {
+      "id": "iq",
+      "from": "item",
+      "to": "question",
+      "kind": "composition",
+      "label": "by key"
+    },
+    {
+      "id": "ra",
+      "from": "result",
+      "to": "answer",
+      "kind": "composition",
+      "label": "by key"
+    }
+  ]
+}

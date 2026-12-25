@@ -46,6 +46,8 @@ Add `--mock` to `learn`, `eval` or `repeat` to try them offline. Mock numbers ar
 
 ## Where things are
 
+- [`docs/architecture.md`](docs/architecture.md): how the parts fit together, in diagrams
+- [`docs/shop-spec.md`](docs/shop-spec.md) and [`docs/shop-goals.md`](docs/shop-goals.md): the simulated shop, and its pass marks
 - [`docs/api-facts.md`](docs/api-facts.md): the API on one page, with sources
 - `gd2/suites/` → `data/`: synthetic datasets, labels true by construction
 - [`docs/findings.md`](docs/findings.md): what we measured, on one page

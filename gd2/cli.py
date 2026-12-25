@@ -104,7 +104,10 @@ def cmd_repeat(args):
 
 
 def cmd_report(args):
-    from .report import write_report
+    if args.run_dir.resolve().name.startswith(("live-shop-", "mock-shop-")):
+        from .shop.score import write_shop_report as write_report
+    else:
+        from .report import write_report
 
     write_report(args.run_dir)
     print(args.run_dir / "report.md")
@@ -140,7 +143,7 @@ def main(argv=None):
     s.add_argument("--fresh", action="store_true", help="ignore cached answers")
     s = add("shop", cmd_shop, "simulated shop: will this order come back?", mock=True)
     s.add_argument("action", choices=["build", "plan", "eval", "report"])
-    s.add_argument("--condition", action="append", help="no_history, raw, raw_stats, raw_xml or persona; repeatable")
+    s.add_argument("--condition", action="append", help="no_history, product_only, raw, full, raw_stats, raw_xml or persona; repeatable")
     s.add_argument("--limit", type=int, help="first N requests of each condition")
     s.add_argument("--run-dir", type=Path)
     add("repeat", cmd_repeat, "are identical requests answered identically?", suites=True, mock=True)

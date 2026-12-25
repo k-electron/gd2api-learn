@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "A run, start to report",
+    "locale": "en",
+    "output": "run.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "components": [
+    {
+      "id": "load",
+      "type": "backend",
+      "label": "Load items",
+      "sublabel": "test suites or shop",
+      "pos": [
+        36,
+        56
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "pool",
+      "type": "backend",
+      "label": "Four workers",
+      "sublabel": "share one client",
+      "pos": [
+        36,
+        156
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "ask",
+      "type": "security",
+      "label": "client.ask()",
+      "sublabel": "cache first, then send",
+      "pos": [
+        36,
+        256
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "save",
+      "type": "database",
+      "label": "Save run folder",
+      "sublabel": "items, results, meta",
+      "pos": [
+        36,
+        356
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "report",
+      "type": "frontend",
+      "label": "Write report.md",
+      "sublabel": "from the saved files",
+      "pos": [
+        36,
+        456
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "again",
+      "type": "frontend",
+      "label": "Run it again",
+      "sublabel": "answers are cached",
+      "pos": [
+        276,
+        156
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "stop",
+      "type": "messagebus",
+      "label": "Stop early",
+      "sublabel": "Ctrl-C, quota, key",
+      "pos": [
+        276,
+        256
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "load-pool",
+      "from": "load",
+      "to": "pool",
+      "label": "all items",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pool-ask",
+      "from": "pool",
+      "to": "ask",
+      "label": "one each",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ask-save",
+      "from": "ask",
+      "to": "save",
+      "label": "results",
+      "variant": "emphasis"
+    },
+    {
+      "id": "save-report",
+      "from": "save",
+      "to": "report",
+      "label": "then",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ask-stop",
+      "from": "ask",
+      "to": "stop",
+      "label": "cut off",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "stop-save",
+      "from": "stop",
+      "to": "save",
+      "label": "so far",
+      "fromSide": "bottom",
+      "toSide": "right"
+    },
+    {
+      "id": "stop-again",
+      "from": "stop",
+      "to": "again",
+      "label": "resume",
+      "variant": "dashed"
+    }
+  ]
+}

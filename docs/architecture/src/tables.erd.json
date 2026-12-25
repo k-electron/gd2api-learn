@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Shop tables, and the truth beside them",
+    "locale": "en",
+    "output": "tables.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "entityW": 190,
+    "gapX": 36,
+    "gapY": 44
+  },
+  "entities": [
+    {
+      "id": "checkouts",
+      "label": "checkouts",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "checkout_id",
+          "key": "pk"
+        },
+        {
+          "name": "customer_id",
+          "key": "fk",
+          "references": "customers.customer_id"
+        },
+        {
+          "name": "as_of"
+        },
+        {
+          "name": "gift_option"
+        },
+        {
+          "name": "ship_to"
+        },
+        {
+          "name": "line"
+        }
+      ]
+    },
+    {
+      "id": "truth",
+      "label": "truth (hidden)",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "checkout_id",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "checkouts.checkout_id"
+        },
+        {
+          "name": "kind"
+        },
+        {
+          "name": "atypical"
+        },
+        {
+          "name": "p_return"
+        },
+        {
+          "name": "returned"
+        },
+        {
+          "name": "facts"
+        }
+      ]
+    },
+    {
+      "id": "customers",
+      "label": "customers",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "customer_id",
+          "key": "pk"
+        },
+        {
+          "name": "account_opened"
+        },
+        {
+          "name": "region"
+        },
+        {
+          "name": "loyalty_tier"
+        },
+        {
+          "name": "marketing_opt_in"
+        }
+      ]
+    },
+    {
+      "id": "products",
+      "label": "products",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "sku",
+          "key": "pk"
+        },
+        {
+          "name": "title, brand"
+        },
+        {
+          "name": "category"
+        },
+        {
+          "name": "subcategory"
+        },
+        {
+          "name": "price"
+        },
+        {
+          "name": "listed_on"
+        },
+        {
+          "name": "discontinued_on"
+        },
+        {
+          "name": "predecessor_sku",
+          "key": "fk",
+          "references": "products.sku"
+        },
+        {
+          "name": "attributes"
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "label": "orders",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "order_id",
+          "key": "pk"
+        },
+        {
+          "name": "customer_id",
+          "key": "fk",
+          "references": "customers.customer_id"
+        },
+        {
+          "name": "ordered_at"
+        },
+        {
+          "name": "gift_option"
+        },
+        {
+          "name": "ship_to"
+        },
+        {
+          "name": "lines"
+        }
+      ]
+    },
+    {
+      "id": "product_months",
+      "label": "product_months",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "sku",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "products.sku"
+        },
+        {
+          "name": "month",
+          "key": "pk"
+        },
+        {
+          "name": "units_sold"
+        },
+        {
+          "name": "units_returned"
+        },
+        {
+          "name": "reasons"
+        },
+        {
+          "name": "returned_by_month"
+        }
+      ]
+    },
+    {
+      "id": "returns",
+      "label": "returns",
+      "row": 3,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "order_id",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "orders.order_id"
+        },
+        {
+          "name": "line_id",
+          "key": "pk"
+        },
+        {
+          "name": "returned_at"
+        },
+        {
+          "name": "reason"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "r1",
+      "from": "truth",
+      "to": "checkouts",
+      "fromCardinality": "one",
+      "toCardinality": "one"
+    },
+    {
+      "id": "r2",
+      "from": "checkouts",
+      "to": "customers",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "r3",
+      "from": "orders",
+      "to": "customers",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "r4",
+      "from": "returns",
+      "to": "orders",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    },
+    {
+      "id": "r5",
+      "from": "product_months",
+      "to": "products",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true
+    }
+  ]
+}

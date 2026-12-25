@@ -107,3 +107,17 @@ def test_undecodable_body_and_safety_block_are_item_errors(go):
     errors = {r.item_id: r.error for r in results if r.error}
     assert set(errors) == {"i1", "i2"} and "safety" in errors["i2"]
     assert meta["stopped_early"] is None
+
+
+def test_report_command_keeps_shop_reports_separate(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from gd2 import cli, report
+    from gd2.shop import score
+
+    used = []
+    monkeypatch.setattr(report, "write_report", lambda d: used.append("suite"))
+    monkeypatch.setattr(score, "write_shop_report", lambda d: used.append("shop"))
+    for name in ("live-shop-1", "live-1"):
+        cli.cmd_report(SimpleNamespace(run_dir=tmp_path / name))
+    assert used == ["shop", "suite"]

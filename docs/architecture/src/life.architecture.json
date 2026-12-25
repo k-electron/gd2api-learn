@@ -1,0 +1,250 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "From a life to a return",
+    "locale": "en",
+    "output": "life.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "components": [
+    {
+      "id": "who",
+      "type": "database",
+      "label": "One person",
+      "sublabel": "tastes, family, pets, means, temperament",
+      "pos": [
+        30,
+        56
+      ],
+      "size": [
+        386,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "when",
+      "type": "backend",
+      "label": "Pick the order days",
+      "sublabel": "their rhythm, the season, life events",
+      "pos": [
+        30,
+        156
+      ],
+      "size": [
+        386,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "rebuy",
+      "type": "backend",
+      "label": "Rebuy",
+      "sublabel": "ran out",
+      "pos": [
+        30,
+        256
+      ],
+      "size": [
+        86,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "want",
+      "type": "backend",
+      "label": "Want",
+      "sublabel": "fits them",
+      "pos": [
+        130,
+        256
+      ],
+      "size": [
+        86,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "gift",
+      "type": "backend",
+      "label": "Gift",
+      "sublabel": "for others",
+      "pos": [
+        230,
+        256
+      ],
+      "size": [
+        86,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "whim",
+      "type": "backend",
+      "label": "Whim",
+      "sublabel": "unlike them",
+      "pos": [
+        330,
+        256
+      ],
+      "size": [
+        86,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "odds",
+      "type": "backend",
+      "label": "True chance of a return",
+      "sublabel": "misfit, fault, price, habit, gift, whim",
+      "pos": [
+        30,
+        366
+      ],
+      "size": [
+        386,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "draw",
+      "type": "backend",
+      "label": "Draw the outcome",
+      "sublabel": "at random, with that chance",
+      "pos": [
+        30,
+        466
+      ],
+      "size": [
+        386,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "kept",
+      "type": "database",
+      "label": "Kept",
+      "sublabel": "in orders",
+      "pos": [
+        30,
+        566
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "back",
+      "type": "database",
+      "label": "Returned",
+      "sublabel": "in orders and returns",
+      "pos": [
+        240,
+        566
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "who-when",
+      "from": "who",
+      "to": "when",
+      "variant": "emphasis"
+    },
+    {
+      "id": "when-rebuy",
+      "from": "when",
+      "to": "rebuy",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "when-want",
+      "from": "when",
+      "to": "want",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "when-gift",
+      "from": "when",
+      "to": "gift",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "when-whim",
+      "from": "when",
+      "to": "whim",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "rebuy-odds",
+      "from": "rebuy",
+      "to": "odds",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "want-odds",
+      "from": "want",
+      "to": "odds",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "gift-odds",
+      "from": "gift",
+      "to": "odds",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "whim-odds",
+      "from": "whim",
+      "to": "odds",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "odds-draw",
+      "from": "odds",
+      "to": "draw",
+      "label": "p_return",
+      "variant": "emphasis"
+    },
+    {
+      "id": "draw-kept",
+      "from": "draw",
+      "to": "kept",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "draw-back",
+      "from": "draw",
+      "to": "back",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ]
+}

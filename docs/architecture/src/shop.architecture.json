@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "The shop pipeline and its wall",
+    "locale": "en",
+    "output": "shop.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "components": [
+    {
+      "id": "source",
+      "type": "database",
+      "label": "People, products",
+      "sublabel": "data/shop/source/",
+      "pos": [
+        240,
+        64
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "sim",
+      "type": "backend",
+      "label": "Simulator",
+      "sublabel": "simulate.py",
+      "pos": [
+        240,
+        184
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Store records",
+      "sublabel": "data/shop/store/",
+      "pos": [
+        36,
+        304
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "truth",
+      "type": "database",
+      "label": "Truth",
+      "sublabel": "data/shop/hidden/",
+      "pos": [
+        240,
+        304
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "view",
+      "type": "security",
+      "label": "Request builder",
+      "sublabel": "view.py",
+      "pos": [
+        36,
+        424
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "api",
+      "type": "external",
+      "label": "Client, Google",
+      "sublabel": "one guarded path",
+      "pos": [
+        36,
+        544
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "base",
+      "type": "backend",
+      "label": "Simple rivals",
+      "sublabel": "baselines.py",
+      "pos": [
+        36,
+        664
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "score",
+      "type": "backend",
+      "label": "Scoring",
+      "sublabel": "score.py",
+      "pos": [
+        240,
+        604
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "report",
+      "type": "frontend",
+      "label": "report.md",
+      "sublabel": "runs/*-shop-*/",
+      "pos": [
+        240,
+        724
+      ],
+      "size": [
+        150,
+        56
+      ],
+      "icon": "none"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "Store side",
+      "wraps": [
+        "store",
+        "view",
+        "api",
+        "base"
+      ],
+      "pad": 18
+    },
+    {
+      "kind": "region",
+      "label": "Hidden side",
+      "wraps": [
+        "source",
+        "sim",
+        "truth",
+        "score",
+        "report"
+      ],
+      "pad": 18
+    }
+  ],
+  "connections": [
+    {
+      "id": "source-sim",
+      "from": "source",
+      "to": "sim",
+      "label": "read",
+      "variant": "emphasis"
+    },
+    {
+      "id": "sim-store",
+      "from": "sim",
+      "to": "store",
+      "label": "records",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "sim-truth",
+      "from": "sim",
+      "to": "truth",
+      "label": "truth"
+    },
+    {
+      "id": "store-view",
+      "from": "store",
+      "to": "view",
+      "label": "only input",
+      "variant": "emphasis"
+    },
+    {
+      "id": "view-api",
+      "from": "view",
+      "to": "api",
+      "label": "requests",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-score",
+      "from": "api",
+      "to": "score",
+      "label": "results",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "truth-score",
+      "from": "truth",
+      "to": "score",
+      "label": "join after"
+    },
+    {
+      "id": "store-base",
+      "from": "store",
+      "to": "base"
+    },
+    {
+      "id": "base-score",
+      "from": "base",
+      "to": "score"
+    },
+    {
+      "id": "score-report",
+      "from": "score",
+      "to": "report",
+      "label": "write",
+      "variant": "emphasis"
+    }
+  ]
+}

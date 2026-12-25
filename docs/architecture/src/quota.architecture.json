@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Quota guard: reserve()",
+    "locale": "en",
+    "output": "quota.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "components": [
+    {
+      "id": "size",
+      "type": "security",
+      "label": "Small enough?",
+      "sublabel": "fits one minute's tokens",
+      "pos": [
+        36,
+        56
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "day",
+      "type": "security",
+      "label": "Under daily cap?",
+      "sublabel": "since Pacific midnight",
+      "pos": [
+        36,
+        156
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "block",
+      "type": "security",
+      "label": "No block active?",
+      "sublabel": "set after a 429",
+      "pos": [
+        36,
+        256
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "window",
+      "type": "security",
+      "label": "Room right now?",
+      "sublabel": "last 65 s: count, tokens",
+      "pos": [
+        36,
+        356
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "write",
+      "type": "database",
+      "label": "Write to ledger",
+      "sublabel": "counted from here on",
+      "pos": [
+        36,
+        456
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "send",
+      "type": "external",
+      "label": "Send",
+      "sublabel": "client.py posts it",
+      "pos": [
+        36,
+        556
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "split",
+      "type": "messagebus",
+      "label": "Refuse",
+      "sublabel": "split the request",
+      "pos": [
+        276,
+        56
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "stop",
+      "type": "messagebus",
+      "label": "Stop the run",
+      "sublabel": "until midnight",
+      "pos": [
+        276,
+        156
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "wait",
+      "type": "messagebus",
+      "label": "Wait it out",
+      "sublabel": "over 5 min: stop",
+      "pos": [
+        276,
+        256
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "nap",
+      "type": "messagebus",
+      "label": "Nap, recheck",
+      "sublabel": "5 s at most",
+      "pos": [
+        276,
+        356
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "size-day",
+      "from": "size",
+      "to": "day",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "day-block",
+      "from": "day",
+      "to": "block",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "block-window",
+      "from": "block",
+      "to": "window",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "window-write",
+      "from": "window",
+      "to": "write",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "write-send",
+      "from": "write",
+      "to": "send",
+      "label": "go",
+      "variant": "emphasis"
+    },
+    {
+      "id": "size-split",
+      "from": "size",
+      "to": "split",
+      "label": "no"
+    },
+    {
+      "id": "day-stop",
+      "from": "day",
+      "to": "stop",
+      "label": "no"
+    },
+    {
+      "id": "block-wait",
+      "from": "block",
+      "to": "wait",
+      "label": "no"
+    },
+    {
+      "id": "window-nap",
+      "from": "window",
+      "to": "nap",
+      "label": "no"
+    }
+  ]
+}

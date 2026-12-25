@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Life of one request",
+    "locale": "en",
+    "output": "request.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "components": [
+    {
+      "id": "ask",
+      "type": "frontend",
+      "label": "ask(item)",
+      "sublabel": "lessons use decide()",
+      "pos": [
+        36,
+        56
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "look",
+      "type": "database",
+      "label": "Asked before?",
+      "sublabel": "answer cache in .gd2/",
+      "pos": [
+        36,
+        156
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "reserve",
+      "type": "security",
+      "label": "Reserve quota",
+      "sublabel": "waits until there is room",
+      "pos": [
+        36,
+        256
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "post",
+      "type": "external",
+      "label": "POST to Google",
+      "sublabel": "REST, no hidden retries",
+      "pos": [
+        36,
+        356
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "save",
+      "type": "database",
+      "label": "Settle and save",
+      "sublabel": "real tokens, then answer",
+      "pos": [
+        36,
+        456
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "result",
+      "type": "frontend",
+      "label": "Result",
+      "sublabel": "answers, latency, status",
+      "pos": [
+        36,
+        556
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "hit",
+      "type": "frontend",
+      "label": "Cached Result",
+      "sublabel": "nothing is sent",
+      "pos": [
+        276,
+        156
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "err",
+      "type": "messagebus",
+      "label": "Which error?",
+      "sublabel": "retry, record or stop",
+      "pos": [
+        276,
+        356
+      ],
+      "size": [
+        140,
+        56
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "ask-look",
+      "from": "ask",
+      "to": "look",
+      "label": "look up",
+      "variant": "emphasis"
+    },
+    {
+      "id": "look-reserve",
+      "from": "look",
+      "to": "reserve",
+      "label": "no",
+      "variant": "emphasis"
+    },
+    {
+      "id": "reserve-post",
+      "from": "reserve",
+      "to": "post",
+      "label": "counted",
+      "variant": "emphasis"
+    },
+    {
+      "id": "post-save",
+      "from": "post",
+      "to": "save",
+      "label": "200",
+      "variant": "emphasis"
+    },
+    {
+      "id": "save-result",
+      "from": "save",
+      "to": "result",
+      "label": "return",
+      "variant": "emphasis"
+    },
+    {
+      "id": "look-hit",
+      "from": "look",
+      "to": "hit",
+      "label": "yes"
+    },
+    {
+      "id": "post-err",
+      "from": "post",
+      "to": "err",
+      "label": "error"
+    },
+    {
+      "id": "err-reserve",
+      "from": "err",
+      "to": "reserve",
+      "label": "retry",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "right"
+    }
+  ]
+}
