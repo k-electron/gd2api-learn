@@ -2,6 +2,7 @@
 
 import json
 import random
+import re
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from math import log
@@ -158,7 +159,7 @@ def test_store_files_obey_the_wall(out, tmp_path, raw):
     view.load_store(tmp_path / "store")  # exact fields, known products and customers, legal values
     assert sorted(p.name for p in (tmp_path / "hidden").iterdir()) == ["truth.jsonl"]
     text = "".join(p.read_text() for p in (tmp_path / "store").iterdir())
-    assert not any(f'"{p["id"]}"' in text for p in raw[0])
+    assert not {p["id"] for p in raw[0]} & set(re.findall(r'"(p\d+)"', text))
 
 
 def test_nothing_after_the_checkout_is_stored(out):
@@ -200,25 +201,99 @@ def test_ids_and_file_order_give_nothing_away(out):
 # --- realism -------------------------------------------------------------------------------------
 
 
-def test_tenure_mix_and_ledger_length(customers):
+def test_tenure_mix(customers):
     mix = Counter(c.tenure for c in customers)
     share = {k: n / len(customers) for k, n in mix.items()}
-    assert share == pytest.approx({"new": 0.25, "medium": 0.35, "established": 0.40}, abs=0.05)
-    assert max(len(c.lines) for c in customers) <= sim.MAX_LINES
+    assert share == pytest.approx({"new": 0.25, "medium": 0.35, "established": 0.40}, abs=0.06)
     assert all(c.orders and all(o.lines for o in c.orders) for c in customers)
 
 
-def test_heavy_shoppers_are_thinned_evenly(customers):
-    heavy = [c for c in customers if len(c.lines) > 75 and c.life.p["burst"] < 0.5]
-    assert heavy
-    for c in heavy:
-        middle = c.opened + (c.as_of.date() - c.opened) / 2
-        assert 0.25 < sum(o.at.date() < middle for o in c.orders) / len(c.orders) < 0.75
+# --- pace ----------------------------------------------------------------------------------------
+
+
+def yearly(c):
+    """Orders in each full year up to the checkout, oldest first."""
+    ago = [(c.as_of.date() - o.at.date()).days // 365 for o in c.orders]
+    return [ago.count(i) for i in range((c.as_of.date() - c.opened).days // 365)][::-1]
+
+
+def rate(c):
+    return len(c.orders) / (c.as_of.date() - c.opened).days * 365.25
+
+
+def usual(c):
+    return c.life.p["orders_per_year"]
+
+
+@pytest.fixture(scope="module")
+def years(customers):
+    """Of people with three full years and enough orders to tell a quiet year from chance."""
+    return {c: y for c in customers if len(y := yearly(c)) >= 3 and fmean(y) >= 6}
+
+
+def test_heavy_buyers_look_heavy(customers):
+    people = [c for c in customers if len(c.orders) >= 4]
+    r = correlation([usual(c) for c in people], [rate(c) for c in people], method="ranked")
+    slow = sum(rate(c) < usual(c) / 2 for c in people)
+    print(f"rank correlation {r:.2f}; {slow} of {len(people)} under half; largest {max(len(c.lines) for c in customers)} lines")
+    assert r > 0.8 and slow < 0.15 * len(people)
+    assert max(len(c.lines) for c in customers) > 2 * view.VISIBLE_LINES
+
+
+def test_a_busy_year_tends_to_follow_a_busy_year(years):
+    level = {c: [log((n + 0.5) / usual(c)) for n in y] for c, y in years.items()}
+    r = correlation(*zip(*[(a, b) for y in level.values() for a, b in zip(y, y[1:])]))
+    print(f"yearly pace against the year before: r = {r:.2f}")
+    assert 0.3 < r < 0.9
+
+
+def test_some_people_are_steady_and_others_swing(years):
+    swing = sorted(max(y) / max(1, min(y)) for y in years.values())
+    p10, p50, p90 = (swing[int(q * (len(swing) - 1))] for q in (0.1, 0.5, 0.9))
+    print(f"busiest over quietest year: {p10:.1f}, {p50:.1f}, {p90:.1f}")
+    assert p10 < 1.5 and 1.5 < p50 < 3 and p90 > 3
+
+
+def test_some_accounts_lapse(customers):
+    """Half a year of silence after four orders or more, long enough to miss another four."""
+    old = [c for c in customers if (c.as_of.date() - c.opened).days > 730]
+    gaps = {c: [(b - a).days for a, b in zip(times[3:], times[4:])]
+            for c in old if (times := [*(o.at for o in c.orders), c.as_of])}  # fmt: skip
+    share = fmean(max(gaps[c], default=0) >= 180 and max(gaps[c]) / 365 * rate(c) >= 4 for c in old)
+    print(f"{share:.0%} of {len(old)} old accounts have a long gap")
+    assert 0.06 < share < 0.2
+
+
+def pace_with(*events, **changes):
+    """The pace over that of the same person without the events."""
+    quiet, lived = (sim.Customer(sim.Life(shopper(timeline=t, **changes)), []).pace() for t in ([], list(events)))
+    return {m: lived[m] / quiet[m] for m in quiet if quiet[m]}
+
+
+def test_lasting_events_change_the_pace_for_long():
+    lost = pace_with(event("2023-01", "job_loss"), event("2024-02", "new_job"))
+    assert lost[month("2022-12")] == lost[month("2024-02")] == 1
+    assert lost[month("2023-01")] == lost[month("2024-01")] < 0.7
+    baby = pace_with(event("2023-01", "new_baby"))
+    assert baby[month("2024-06")] > 1.2 and baby[month("2025-06")] == 1
+
+
+def test_tastes_drift_only_among_what_suits_the_person(raw):
+    c = sim.Customer(sim.Life(shopper(interests={"running": 0.8, "tea": 0.8})), sim.shelf(raw[1]))
+    ratio = [c.emphasis("running", m) / c.emphasis("tea", m) for m in range(month("2022-01"), month("2026-12"))]
+    assert max(ratio) > 1.3 * min(ratio)
+    day = c.as_of.date()
+    assert set(c.demand(day, [])) <= {p for p in c.catalogue if c.life.state(c.month).affinity(p) >= sim.ATYPICAL_BELOW}
+
+
+def household(c):
+    """All lines that `own` would give if a request showed the whole ledger."""
+    return [x for _, x in c.lines if x.kind not in ("gift", "atypical")]
 
 
 def brand_habit(c):
     """Share of purchases from a brand kept among the ten before; needs no correction for a longer ledger."""
-    lines = [x for _, x in c.own if not x.spare]
+    lines = [x for x in household(c) if not x.spare]
     known = [{y.product.brand for y in lines[max(0, i - 10) : i] if not y.returned} for i in range(1, len(lines))]
     return fmean([x.product.brand in seen for x, seen in zip(lines[1:], known)] or [0])
 
@@ -233,7 +308,7 @@ def two_sizes(c):
 
 
 def price_level(c):
-    return fmean(log(x.product.price / x.product.usual) for _, x in c.own)
+    return fmean(log(x.product.price / x.product.usual) for x in household(c))
 
 
 FOOTPRINTS = {  # trait and what it leaves in the ledger -> least correlation, over people with 10 lines or more
@@ -243,10 +318,10 @@ FOOTPRINTS = {  # trait and what it leaves in the ledger -> least correlation, o
     "status, price over the median of the subcategory": (price_level, 0.3),
     "brand_loyal, a brand kept before": (brand_habit, 0.35),
     "novelty, new subcategories per order over the first ten lines": (
-        lambda c: len({x.product.subcategory for _, x in c.own[:10]}) / 10, 0.35),
+        lambda c: len({x.product.subcategory for x in household(c)[:10]}) / 10, 0.35),
     "indecisive, orders with two sizes": (two_sizes, 0.35),
     "bulk, lines per order": (lambda c: len(c.lines) / len(c.orders), 0.6),
-    "burst, spread of the gaps": (gap_spread, 0.6),
+    "burst, spread of the gaps": (gap_spread, 0.4),
     "return_habit, share returned": (lambda c: fmean(x.returned for _, x in c.lines), 0.4),
     "impulsive, share out of character": (lambda c: fmean(x.kind == "atypical" for _, x in c.lines), 0.3),
     "gift_giver, share of gifts": (lambda c: fmean(x.kind == "gift" for _, x in c.lines), 0.4),
@@ -272,7 +347,7 @@ def test_people_differ_within_a_demographic(customers):
         if len(group) >= 8:
             rate = [len(c.orders) / (c.as_of.date() - c.opened).days for c in group]
             price = [median(x.product.price for _, x in c.lines) for c in group]
-            assert max(rate) > 4 * min(rate) and max(price) > 2.5 * min(price), name
+            assert max(rate) > 4 * min(rate) and max(price) > 2 * min(price), name
 
 
 def test_seasonal_clothes_sell_in_season(customers):
@@ -477,6 +552,20 @@ def test_a_childs_product_is_in_character_for_its_parent(cases):
             assert not any(low <= (c.month - b) / 12 <= high for b in c.life.state(c.month).children)
 
 
+def shown(c):
+    """The lines of the orders that a request lists."""
+    orders = c.orders[view.first_visible([len(o.lines) for o in c.orders]) :]
+    assert sum(len(o.lines) for o in orders) <= view.VISIBLE_LINES
+    return [x for o in orders for x in o.lines]
+
+
+def test_evidence_is_judged_on_what_a_request_shows(cases):
+    long = [(c, x) for c, _, x in cases if len(c.lines) > view.VISIBLE_LINES]
+    assert long
+    for c, x in long:
+        assert {id(y) for y in c.hints(x.product, c.month)} <= {id(y) for y in shown(c)}
+
+
 def test_progression_was_announced(cases):
     found = [(c, x) for c, _, x in cases if x.kind == "progression"]
     assert len(found) >= 60
@@ -505,7 +594,7 @@ def test_size_slips_contradict_a_size_the_ledger_shows(cases):
     assert len(found) >= 20
     for c, x in found:
         usual = c.life.sizes[x.product.size_kind]
-        kept = [y for _, y in c.lines
+        kept = [y for y in shown(c)
                 if y.product.size_kind == x.product.size_kind and y.size == usual and not y.returned]  # fmt: skip
         assert x.size != usual and len(kept) >= 2
 

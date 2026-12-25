@@ -12,10 +12,10 @@ import json
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, replace
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
-from functools import cache, cached_property, lru_cache
+from functools import cache, cached_property
 from itertools import chain
 from pathlib import Path
 from statistics import median, quantiles
@@ -25,6 +25,7 @@ from ..schema import DATA_DIR, Item, validate
 
 STORE_DIR = DATA_DIR / "shop" / "store"
 TOKEN_LIMIT = 20_000
+VISIBLE_LINES = 100  # a request lists the latest whole orders that fit; older ones are only counted
 
 # What each condition shows besides `today` and, except for persona, `new_order`.
 _PARTS = {
@@ -85,6 +86,33 @@ class Store:
                 out[o["customer_id"]].append(_Sale(o, line, self.products[base_sku(line["sku"])], back))
         return out
 
+    @cached_property
+    def descriptions(self) -> dict[str, Record]:
+        """What a ledger line says about each product."""
+        return {sku: _ledger_description(p) for sku, p in self.products.items()}
+
+    @cached_property
+    def months(self) -> dict[str, list[_Month]]:
+        return _months_by_product(self)
+
+    @cached_property
+    def first_month(self) -> str:
+        """The first month with any sales on record."""
+        return min([r["month"] for r in self.product_months] + [day(o["ordered_at"])[:7] for o in self.orders[:1]])
+
+    @cached_property
+    def track_records(self) -> dict[int, dict[str, _TrackRecord]]:
+        """Filled by `_track_records`, once per month."""
+        return {}
+
+    @cached_property
+    def shelves(self) -> dict[str, list[Record]]:
+        """Products by category."""
+        out: dict[str, list[Record]] = {}
+        for p in self.products.values():
+            out.setdefault(p["category"], []).append(p)
+        return out
+
 
 @dataclass(frozen=True)
 class _Sale:
@@ -101,7 +129,14 @@ class _Sale:
 
 def load_store(path: Path = STORE_DIR) -> Store:
     """Read the store's tables. Raises ValueError on anything the spec does not list."""
-    tables = {name: list(_read(Path(path) / f"{name}.jsonl", fields)) for name, fields in FIELDS.items()}
+    return make_store({name: list(_read(Path(path) / f"{name}.jsonl")) for name in FIELDS})
+
+
+def make_store(tables: dict[str, list[Record]]) -> Store:
+    """Check the rows of all tables, by table name, and put them together."""
+    for name, fields in FIELDS.items():
+        for number, record in enumerate(tables[name], 1):
+            _check_fields(f"{name} row {number}", record, fields)
     products = _index("products", tables["products"], "sku")
     customers = _index("customers", tables["customers"], "customer_id")
     orders = _index("orders", tables["orders"], "order_id")
@@ -145,18 +180,19 @@ def load_store(path: Path = STORE_DIR) -> Store:
     return Store(products, customers, oldest_first, returns, tables["checkouts"], tables["product_months"])
 
 
-def _read(path: Path, fields: str) -> Iterator[Record]:
+def _read(path: Path) -> Iterator[Record]:
     with path.open(encoding="utf-8") as f:
-        for number, text in enumerate(f, 1):
-            if text.strip():
-                record = json.loads(text)
-                _check_fields(f"{path.name}:{number}", record, fields)
-                yield record
+        yield from (json.loads(text) for text in f if text.strip())
+
+
+@cache
+def _names(fields: str) -> frozenset[str]:
+    return frozenset(fields.split())
 
 
 def _check_fields(where: str, record: Any, fields: str) -> None:
-    want = set(fields.split())
-    got = set(record) if isinstance(record, dict) else set()
+    want = _names(fields)
+    got = record.keys() if isinstance(record, dict) else set()
     if got != want:
         raise ValueError(f"{where}: unknown fields {sorted(got - want)}, missing fields {sorted(want - got)}")
 
@@ -205,7 +241,7 @@ def _check_months(rows: list[Record], products: dict[str, Record]) -> None:
         if (r["sku"], sold) in seen:
             raise ValueError(f"{where}: listed twice")
         seen.add((r["sku"], sold))
-        if not set(r["reasons"]) <= RETURN_REASONS:
+        if not r["reasons"].keys() <= RETURN_REASONS:
             raise ValueError(f"{where}: unknown reason in {sorted(r['reasons'])}")
         if not sum(r["reasons"].values()) == sum(r["returned_by_month"].values()) == r["units_returned"]:
             raise ValueError(f"{where}: reasons, returned_by_month and units_returned disagree")
@@ -215,6 +251,7 @@ def _check_months(rows: list[Record], products: dict[str, Record]) -> None:
             raise ValueError(f"{where}: returns outside the return window")
 
 
+@cache
 def _month_number(month: str) -> int:
     """Months since year 0, from 2026-09 or any longer ISO date."""
     year, number = month[:7].split("-")
@@ -257,19 +294,51 @@ def _known_sales(store: Store, customer_id: str, as_of: str) -> list[_Sale]:
     return known
 
 
-def history(store: Store, customer_id: str, as_of: str, ordered: Record | None = None) -> list[Record]:
-    """The customer's ledger before `as_of`. Fields at their usual value are left out.
+def first_visible(line_counts: Sequence[int]) -> int:
+    """Index of the oldest order a request lists, given the lines of each order, oldest first."""
+    total, first = 0, len(line_counts)
+    while first and total + line_counts[first - 1] <= VISIBLE_LINES:
+        first -= 1
+        total += line_counts[first]
+    return first
 
-    With `ordered`, the product of a new order, lines holding an earlier version of it are marked.
+
+def visible_orders(store: Store, checkout: Record) -> list[Record]:
+    """The store's records of the past orders that a request about `checkout` lists, oldest first."""
+    return _split(store, checkout["customer_id"], checkout["as_of"])[1]
+
+
+def _split(store: Store, customer_id: str, as_of: str) -> tuple[list[Record], list[Record]]:
+    """The customer's orders before `as_of`: too old to list, and listed."""
+    known = {s.order["order_id"]: s.order for s in _known_sales(store, customer_id, as_of)}
+    orders = list(known.values())
+    first = first_visible([len(o["lines"]) for o in orders])
+    return orders[:first], orders[first:]
+
+
+def history(store: Store, customer_id: str, as_of: str, ordered: Record | None = None) -> Record:
+    """`order_history`, and `earlier_orders` if some orders are too old to list.
+
+    Fields at their usual value are left out. With `ordered`, the product of a new order, listed
+    lines holding an earlier version of it are marked.
     """
-    earlier = {p["sku"] for p in earlier_versions(store, ordered)} if ordered else set()
-    orders: dict[str, Record] = {}
+    older, listed = _split(store, customer_id, as_of)
+    versions = {p["sku"] for p in earlier_versions(store, ordered)} if ordered else set()
+    entries = {o["order_id"]: _order_header(o) for o in listed}
     for s in _known_sales(store, customer_id, as_of):
-        entry = _ledger_line(s)
-        if s.product["sku"] in earlier:
-            entry["earlier_version_of_new_order"] = True
-        orders.setdefault(s.order["order_id"], _order_header(s.order))["lines"].append(entry)
-    return list(orders.values())
+        if s.order["order_id"] in entries:
+            entry = _ledger_line(s, store.descriptions[s.product["sku"]])
+            if s.product["sku"] in versions:
+                entry["earlier_version_of_new_order"] = True
+            entries[s.order["order_id"]]["lines"].append(entry)
+    out: Record = {}
+    if older:
+        out["earlier_orders"] = {
+            "orders": len(older),
+            "lines": sum(len(o["lines"]) for o in older),
+            "first_order_date": day(older[0]["ordered_at"]),
+        }
+    return out | {"order_history": list(entries.values())}
 
 
 def earlier_versions(store: Store, product: Record) -> list[Record]:
@@ -290,12 +359,15 @@ def _order_header(order: Record) -> Record:
     return entry | {"lines": []}
 
 
-def _ledger_line(s: _Sale) -> Record:
+def _ledger_description(product: Record) -> Record:
     # Ledgers are most of the token cost. The sizes on offer say nothing about the customer, and
     # many other attributes only repeat the title.
-    title = s.product["title"]
-    attributes = {k: v for k, v in s.product["attributes"].items() if k != "sizes" and not _says(title, v)}
-    entry = _describe(s.product, attributes) | _choices(s.line)
+    attributes = {k: v for k, v in product["attributes"].items() if k != "sizes" and not _says(product["title"], v)}
+    return _describe(product, attributes)
+
+
+def _ledger_line(s: _Sale, description: Record) -> Record:
+    entry = description | _choices(s.line)
     if s.line["qty"] != 1:
         entry["qty"] = s.line["qty"]
     entry["unit_price"] = s.line["unit_price"]
@@ -355,6 +427,7 @@ def new_order(store: Store, checkout: Record) -> Record:
 
 
 def customer_stats(store: Store, checkout: Record) -> Record:
+    """Figures over the customer's whole ledger, including orders too old to be listed."""
     as_of, line, product = checkout["as_of"], checkout["line"], ordered_product(store, checkout)
     mine = _known_sales(store, checkout["customer_id"], as_of)
     in_category = [s for s in mine if s.product["category"] == product["category"]]
@@ -366,6 +439,9 @@ def customer_stats(store: Store, checkout: Record) -> Record:
         out["all_categories"]["days_since_last_order"] = gap.days
     out["this_category"] = {"bought_before": bool(in_category), **_rate(in_category)}
     out["this_subcategory"] = {"bought_before": bool(in_subcategory), **_rate(in_subcategory)}
+    if versions := [p["sku"] for p in earlier_versions(store, product)]:
+        bought = [s for s in mine if s.product["sku"] in versions]
+        out["earlier_versions_of_new_order"] = {"bought_before": bool(bought), **_rate(bought)}
     if line["size"] is not None:
         out["sizes"] = _sizes(mine, product, line["size"])
     out["price"] = _price(mine, line["unit_price"])
@@ -425,61 +501,108 @@ def _sizes(mine: list[_Sale], product: Record, size: Any) -> Record:
 # --- the track record of products ----------------------------------------------------------------
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Month:
-    """One product's sales in one month, as known at some later moment."""
+    """One product's sales in one month, by any customer, and what came back of them. Holds the future."""
+
+    number: int
+    units: int = 0
+    returned: Counter[int] = field(default_factory=Counter)  # by month of return
+    reasons: Counter[str] = field(default_factory=Counter)  # not dated: see _track_record_of
+    dated_reasons: list[tuple[int, str, int]] = field(default_factory=list)  # month of return, reason, units
+
+
+def _months_by_product(store: Store) -> dict[str, list[_Month]]:
+    """Per SKU, oldest first. Adds the customers whose single orders we hold to all the others."""
+    months: dict[tuple[str, int], _Month] = {}
+
+    def month_of(sku: str, number: int) -> _Month:
+        key = (sku, number)
+        if key not in months:
+            months[key] = _Month(number)
+        return months[key]
+
+    for r in store.product_months:
+        m = month_of(r["sku"], _month_number(r["month"]))
+        m.units += r["units_sold"]
+        for reason, units in r["reasons"].items():
+            m.reasons[reason] += units
+        for name, units in r["returned_by_month"].items():
+            m.returned[_month_number(name)] += units
+    for s in chain.from_iterable(store.sales.values()):
+        units = s.line["qty"]
+        m = month_of(s.product["sku"], _month_number(day(s.order["ordered_at"])))
+        m.units += units
+        if s.returned:
+            back = _month_number(day(s.returned["returned_at"]))
+            m.returned[back] += units
+            m.dated_reasons.append((back, s.returned["reason"], units))
+
+    out: dict[str, list[_Month]] = {sku: [] for sku in store.products}
+    for (sku, _), m in sorted(months.items(), key=lambda pair: pair[0]):
+        if m.units:
+            out[sku].append(m)
+    return out
+
+
+@dataclass(frozen=True)
+class _TrackRecord:
+    """One product, from full months before some moment."""
 
     units: int
-    returned: int
-    rated: bool  # old enough for its returns to have arrived
-    reasons: Counter[str] | None  # None until the last possible return is in
+    returned: int  # so far, of all units
+    rated: tuple[int, int]  # units old enough for returns to have arrived, and how many came back
+    latest: tuple[int, int] | None  # the same for the latest 3 rated months, if there are more than 3
+    reasons: Counter[str]
 
 
-@lru_cache(maxsize=8)
-def _known_months(store: Store, today: int) -> dict[str, list[_Month]]:
-    """Per SKU, oldest first: sales in full months before month number `today`, by any customer.
+def _track_records(store: Store, today: int) -> dict[str, _TrackRecord]:
+    """Per SKU, up to the month before month number `today`."""
+    if today not in store.track_records:
+        store.track_records[today] = {sku: _track_record_of(ms, today) for sku, ms in store.months.items()}
+    return store.track_records[today]
 
-    Reasons are booked per month of sale with no return date, so those of a month that can still
-    see returns would give away the future. They are withheld until it is closed.
-    """
-    sold: Counter[tuple[str, int]] = Counter()
-    returned: Counter[tuple[str, int]] = Counter()
-    reasons: dict[tuple[str, int], Counter[str]] = {}
-    for r in store.product_months:
-        key = (r["sku"], _month_number(r["month"]))
-        sold[key] += r["units_sold"]
-        returned[key] += sum(n for m, n in r["returned_by_month"].items() if _month_number(m) < today)
-        reasons.setdefault(key, Counter()).update(r["reasons"])
-    for s in chain.from_iterable(store.sales.values()):  # the customers whose single orders we hold are customers too
-        key, units = (s.product["sku"], _month_number(day(s.order["ordered_at"]))), s.line["qty"]
-        sold[key] += units
-        reasons.setdefault(key, Counter())
-        if s.returned and _month_number(day(s.returned["returned_at"])) < today:
-            returned[key] += units
-            reasons[key][s.returned["reason"]] += units
 
-    known: dict[str, list[_Month]] = {sku: [] for sku in store.products}
-    for sku, month in sorted(sold):
-        if month < today and sold[sku, month]:
-            age = today - 1 - month  # full months since the month of sale
-            why = reasons[sku, month] if age >= MONTHS_TO_LAST_RETURN else None
-            known[sku].append(_Month(sold[sku, month], returned[sku, month], age >= MONTHS_TO_RATE, why))
-    return known
+def _track_record_of(months: list[_Month], today: int) -> _TrackRecord:
+    """Reasons are booked per month of sale with no return date, so those of a month that can still
+    see returns would give away the future. They are withheld until it is closed."""
+    units = returned = 0
+    rated: list[tuple[int, int]] = []
+    reasons: Counter[str] = Counter()
+    for m in months:
+        if m.number >= today:
+            break
+        back = sum(n for month, n in m.returned.items() if month < today)
+        units += m.units
+        returned += back
+        age = today - 1 - m.number  # full months since the month of sale
+        if age >= MONTHS_TO_RATE:
+            rated.append((m.units, back))
+        if age >= MONTHS_TO_LAST_RETURN:
+            reasons.update(m.reasons)
+            for month, reason, n in m.dated_reasons:
+                reasons[reason] += n if month < today else 0
+    latest = _added(rated[-3:]) if len(rated) > 3 else None
+    return _TrackRecord(units, returned, _added(rated), latest, reasons)
+
+
+def _added(pairs: Iterable[tuple[int, int]]) -> tuple[int, int]:
+    pairs = list(pairs)
+    return sum(units for units, _ in pairs), sum(back for _, back in pairs)
 
 
 def product_stats(store: Store, checkout: Record) -> Record:
     """How this product, the version before it, and its shelf have done, up to the last full month."""
     product, now = ordered_product(store, checkout), when(checkout["as_of"]).date()
     today = _month_number(now.isoformat())
-    known = _known_months(store, today)
-    listed = [p for p in store.products.values() if when(p["listed_on"]).date() <= now]
-    shelf = [p for p in listed if p["category"] == product["category"]]
+    known = _track_records(store, today)
+    shelf = [p for p in store.shelves[product["category"]] if when(p["listed_on"]).date() <= now]
     out: Record = {
-        "covers": {"from": _first_month(store), "to": _month_name(today - 1)},
-        "this_product": _track_record(product, known, now),
+        "covers": {"from": store.first_month, "to": _month_name(today - 1)},
+        "this_product": _describe_record(product, known, now),
     }
     if earlier := earlier_versions(store, product):
-        out["earlier_version"] = {"title": earlier[0]["title"], **_track_record(earlier[0], known, now)}
+        out["earlier_version"] = {"title": earlier[0]["title"], **_describe_record(earlier[0], known, now)}
     out["subcategory"] = {
         "name": product["subcategory"],
         **_spread([known[p["sku"]] for p in shelf if p["subcategory"] == product["subcategory"]]),
@@ -488,51 +611,36 @@ def product_stats(store: Store, checkout: Record) -> Record:
     return out
 
 
-@lru_cache(maxsize=8)
-def _first_month(store: Store) -> str:
-    return min([r["month"] for r in store.product_months] + [day(o["ordered_at"])[:7] for o in store.orders[:1]])
-
-
-def _track_record(product: Record, known: dict[str, list[_Month]], now: date) -> Record:
-    months = known[product["sku"]]
+def _describe_record(product: Record, known: dict[str, _TrackRecord], now: date) -> Record:
+    record = known[product["sku"]]
     out: Record = {"days_since_launch": (now - when(product["listed_on"]).date()).days}
     if (ended := product["discontinued_on"]) and when(ended).date() < now:
         out["discontinued_on"] = day(ended)
-    out["units_sold"] = sum(m.units for m in months)
-    if not months:
+    out["units_sold"] = record.units
+    if not record.units:
         return out
-    if recent := [m for m in months if not m.rated]:
-        out["too_recent_to_rate"] = {
-            "units_sold": sum(m.units for m in recent),
-            "units_returned_so_far": sum(m.returned for m in recent),
-        }
-    rated = [m for m in months if m.rated]
-    out["lifetime"] = _unit_rate(rated)
-    if len(rated) > 3:
-        out["latest_3_rated_months"] = _unit_rate(rated[-3:])
-    why = sum((m.reasons for m in months if m.reasons), Counter())
-    if why:
+    units, back = record.rated
+    if record.units > units:
+        out["too_recent_to_rate"] = {"units_sold": record.units - units, "units_returned_so_far": record.returned - back}
+    out["lifetime"] = _unit_rate(record.rated)
+    if record.latest:
+        out["latest_3_rated_months"] = _unit_rate(record.latest)
+    if why := +record.reasons:
         top = sorted(why.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
         out["top_return_reasons"] = [{"reason": k, "units": n} for k, n in top]
     return out
 
 
-def _unit_rate(months: list[_Month]) -> Record:
-    units, back = sum(m.units for m in months), sum(m.returned for m in months)
+def _unit_rate(rated: tuple[int, int]) -> Record:
+    units, back = rated
     out: Record = {"units_rated": units, "units_returned": back}
     return out | ({"return_rate": round(back / units, 3)} if units >= MIN_RATED_UNITS else {})
 
 
-def _rated_total(months: list[_Month]) -> _Month:
-    rated = [m for m in months if m.rated]
-    return _Month(sum(m.units for m in rated), sum(m.returned for m in rated), True, None)
-
-
-def _spread(products: list[list[_Month]]) -> Record:
+def _spread(records: list[_TrackRecord]) -> Record:
     """Totals over a group of products, and how their return rates are spread."""
-    records = [_rated_total(months) for months in products]
-    rates = [r.returned / r.units for r in records if r.units >= MIN_RATED_UNITS]
-    out = {"products": len(products), **_unit_rate(records)}
+    rates = [r.rated[1] / r.rated[0] for r in records if r.rated[0] >= MIN_RATED_UNITS]
+    out = {"products": len(records), **_unit_rate(_added(r.rated for r in records))}
     out["products_with_a_rate"] = len(rates)
     if len(rates) >= MIN_RATED_PRODUCTS:
         cuts = quantiles(rates, n=10, method="inclusive")
@@ -547,6 +655,11 @@ _LEGENDS = {
     "has been kept so far. A field left out means quantity 1, no discount, no gift option, or shipped home.",
     "product_stats": "`product_stats` covers all customers of the store. Its rates use only sales old "
     f"enough for returns to have arrived, and are given from {MIN_RATED_UNITS} units up.",
+}
+# Only for customers with more orders than a request lists.
+_WINDOW_LEGENDS = {
+    "order_history": "`order_history` lists only the most recent orders; `earlier_orders` counts the ones before.",
+    "customer_stats": "`customer_stats` covers all of the customer's orders, including `earlier_orders`.",
 }
 _RETURNED = {
     "type": "noul",
@@ -677,21 +790,24 @@ _PERSONA_QUESTIONS = {
 }
 
 
-def questions(condition: str) -> dict[str, Record]:
-    """The instructions name only the parts that the condition shows."""
+def questions(condition: str, windowed: bool = False) -> dict[str, Record]:
+    """The instructions name only what the request shows. `windowed`: it has `earlier_orders`."""
     parts = _PARTS[condition]
     if condition == "persona":
-        return {k: _worded(q, "", ("order_history",)) for k, q in _PERSONA_QUESTIONS.items()}
+        return {k: _worded(q, "", ("order_history",), windowed) for k, q in _PERSONA_QUESTIONS.items()}
     basis = f" Judge from {_listing(('new_order', *parts))}."
-    out = {k: _worded(q, basis, parts) for k, q in (("returned", _RETURNED), ("return_risk", _RETURN_RISK))}
+    asked = (("returned", _RETURNED), ("return_risk", _RETURN_RISK))
+    out = {k: _worded(q, basis, parts, windowed) for k, q in asked}
     if "order_history" in parts:
-        out["atypical"] = _worded(_ATYPICAL, "", ("order_history",))
+        out["atypical"] = _worded(_ATYPICAL, "", ("order_history",), windowed)
     return out
 
 
-def _worded(question: Record, basis: str, parts: tuple[str, ...]) -> Record:
-    legend = "".join(f" {_LEGENDS[p]}" for p in parts if p in _LEGENDS)
-    return question | {"instructions": question["instructions"] + basis + legend}
+def _worded(question: Record, basis: str, parts: tuple[str, ...], windowed: bool) -> Record:
+    legends = [_LEGENDS[p] for p in parts if p in _LEGENDS]
+    if windowed:
+        legends += [_WINDOW_LEGENDS[p] for p in parts if p in _WINDOW_LEGENDS]
+    return question | {"instructions": " ".join([question["instructions"] + basis, *legends])}
 
 
 def _listing(keys: tuple[str, ...]) -> str:
@@ -718,8 +834,7 @@ def build(store: Store, condition: str) -> list[Item]:
     items = []
     for c in checkouts:
         content = _content(store, c, condition)
-        text = to_xml(content) if condition == "raw_xml" else to_json(content)
-        items.append(_item(condition, text, "checkout_id", c["checkout_id"]))
+        items.append(_item(condition, content, "checkout_id", c["checkout_id"]))
     return items
 
 
@@ -747,7 +862,7 @@ def _content(store: Store, checkout: Record, condition: str) -> Record:
 
 def _known_customer(store: Store, customer_id: str, as_of: str, ordered: Record | None = None) -> Record:
     record = {k: v for k, v in store.customers[customer_id].items() if k != "customer_id"}
-    return {"customer": record, "order_history": history(store, customer_id, as_of, ordered)}
+    return {"customer": record, **history(store, customer_id, as_of, ordered)}
 
 
 def _build_persona(store: Store) -> list[Item]:
@@ -759,16 +874,16 @@ def _build_persona(store: Store) -> list[Item]:
     for customer_id in sorted(moments, key=_digest):
         as_of = moments[customer_id]
         content = {"today": day(as_of), **_known_customer(store, customer_id, as_of)}
-        items.append(_item("persona", to_json(content), "customer_id", customer_id))
+        items.append(_item("persona", content, "customer_id", customer_id))
     return items
 
 
-def _item(condition: str, text: str, id_field: str, record_id: str) -> Item:
+def _item(condition: str, content: Record, id_field: str, record_id: str) -> Item:
     item = Item(
         id=f"{condition}-{_digest(record_id)[:12]}",
         suite=f"shop_{condition}",
-        input=text,
-        questions=questions(condition),
+        input=to_xml(content) if condition == "raw_xml" else to_json(content),
+        questions=questions(condition, windowed="earlier_orders" in content),
         meta={id_field: record_id, "condition": condition},
     )
     validate(item)

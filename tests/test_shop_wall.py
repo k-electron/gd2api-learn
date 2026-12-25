@@ -16,8 +16,12 @@ from pathlib import Path
 
 import pytest
 
+from gd2.client import estimate_tokens
 from gd2.schema import ROOT, validate
-from gd2.shop.view import CONDITIONS, SAMPLE, STORE_DIR, build, history, load_store, to_json, to_xml
+from gd2.shop.view import (
+    CONDITIONS, SAMPLE, STORE_DIR, TOKEN_LIMIT, VISIBLE_LINES, build, first_visible, history, load_store, make_store, to_json,
+    to_xml, visible_orders,
+)  # fmt: skip
 
 TABLES = ("products", "customers", "orders", "returns", "checkouts", "product_months")
 REAL_STORE = all((STORE_DIR / f"{t}.jsonl").exists() for t in TABLES)
@@ -112,6 +116,21 @@ def small_tables():
     }
 
 
+HEAVY = [("2022-04-01", 7), ("2022-08-01", 3), ("2023-02-01", 10), ("2025-03-01", 45), ("2026-06-01", 50)]
+
+
+def heavy_tables():
+    """The small store, plus a customer whose ledger is too long to list. Only their first order has a SHOE."""
+    t = small_tables()
+    t["customers"].append(t["customers"][0] | {"customer_id": "c5h"})
+    for n, (at, count) in enumerate([*HEAVY, (AS_OF, 60)]):
+        lines = [line(f"l{i}", SHOE + "-39", 90.0, "39") if n == i == 0 else line(f"l{i}", PAN, 40.0) for i in range(count)]
+        t["orders"].append(order(f"h{n}", "c5h", at, *lines))
+    t["returns"].append({"order_id": "h0", "line_id": "l0", "returned_at": "2022-04-09", "reason": "too_small"})
+    t["checkouts"] += [checkout("k71", "c5h", AS_OF, SHOE2 + "-39", 95.0, "39"), checkout("k29", "c5h", AS_OF, PAN, 40.0)]
+    return t
+
+
 def write_tables(path, tables):
     path.mkdir(parents=True, exist_ok=True)
     for name, rows in tables.items():
@@ -137,9 +156,19 @@ def world(request, tmp_path_factory):
     """(store directory, its items by condition)"""
     path = STORE_DIR
     if request.param == "small":
-        path = write_tables(tmp_path_factory.mktemp("shop") / "store", small_tables())
+        path = write_tables(tmp_path_factory.mktemp("shop") / "store", heavy_tables())
     store = load_store(path)
     return path, {c: build(store, c) for c in CONDITIONS}
+
+
+@pytest.fixture(scope="module")
+def tables(world):
+    """The raw rows of the same store. Tests must not change them."""
+    return read_tables(world[0])
+
+
+# Slow checks run on six customers spread over the store, one test each, so that workers share them.
+SIXTHS = pytest.mark.parametrize("sixth", range(6))
 
 
 def request_text(item):
@@ -262,23 +291,35 @@ def with_other_future(tables, customer_id, as_of):
     return t
 
 
-def requests_for(tables, tmp_path):
-    store = small_store(tmp_path, tables)
+def requests_for(tables):
+    store = make_store(tables)
     return json.dumps([[request_text(i) for i in build(store, c)] for c in CONDITIONS])
 
 
-def sample_customers(tables, about=6):
-    """(tables with only this customer's checkouts, customer, as_of), for customers spread over the store."""
+def one_customer(tables, sixth):
+    """(tables with only this customer's checkouts, customer, as_of)"""
     moments = {c["customer_id"]: c["as_of"] for c in tables["checkouts"]}
-    for customer_id in sorted(moments)[:: max(1, len(moments) // about)]:
-        only = tables | {"checkouts": [c for c in tables["checkouts"] if c["customer_id"] == customer_id]}
-        yield only, customer_id, moments[customer_id]
+    customer_id = sorted(moments)[sixth * len(moments) // 6]
+    only = tables | {"checkouts": [c for c in tables["checkouts"] if c["customer_id"] == customer_id]}
+    return only, customer_id, moments[customer_id]
 
 
-def test_future_events_change_no_request(world, tmp_path):
-    for only, customer_id, as_of in sample_customers(read_tables(world[0])):
-        variants = (only, without_future(only, as_of), with_other_future(only, customer_id, as_of))
-        assert len({requests_for(v, tmp_path) for v in variants}) == 1, customer_id
+def assert_same_requests(world, changed, customer_id):
+    """A store with other facts must give every request about this customer that the real one gives."""
+    mine = {c["checkout_id"] for c in changed["checkouts"]} | {customer_id}
+    want = {i.id: request_text(i) for rows in world[1].values() for i in rows if set(i.meta.values()) & mine}
+    assert {i.split("-")[0] for i in want} == set(CONDITIONS)
+    store = make_store(changed)
+    got = {i.id: request_text(i) for c in CONDITIONS for i in build(store, c)}
+    assert {i: got[i] for i in want} == want, customer_id
+
+
+@SIXTHS
+@pytest.mark.parametrize("change", ["no future", "another future"])
+def test_future_events_change_no_request(world, tables, sixth, change):
+    only, customer_id, as_of = one_customer(tables, sixth)
+    changed = without_future(only, as_of) if change == "no future" else with_other_future(only, customer_id, as_of)
+    assert_same_requests(world, changed, customer_id)
 
 
 def later(as_of, days):
@@ -324,27 +365,30 @@ def shelf_grows_later(tables, as_of):
 
 
 @pytest.mark.parametrize("change", [withdrawn_later, drop_later_launches, successors_later, shelf_grows_later])
-def test_future_catalogue_facts_change_no_request(world, tmp_path, change):
-    for only, customer_id, as_of in sample_customers(read_tables(world[0]), about=3):
-        before = without_future(only, as_of)  # so that nobody has ordered what is about to be removed
-        after = {t: [dict(r) for r in rows] for t, rows in before.items()}
-        change(after, as_of)
-        assert requests_for(after, tmp_path) == requests_for(before, tmp_path), customer_id
+@pytest.mark.parametrize("sixth", (0, 2, 4))
+def test_future_catalogue_facts_change_no_request(world, tables, change, sixth):
+    only, customer_id, as_of = one_customer(tables, sixth)
+    changed = without_future(only, as_of)  # so that nobody has ordered what is about to be removed
+    changed |= {t: [dict(r) for r in changed[t]] for t in ("products", "product_months")}
+    change(changed, as_of)
+    assert_same_requests(world, changed, customer_id)
 
 
-def test_catalogue_facts_do_show_once_they_are_past(tmp_path):
+def test_catalogue_facts_do_show_once_they_are_past():
     """The same facts, a day before as_of, must change requests: the tests above are not vacuous."""
     base = small_tables()
     checkouts = [c for c in base["checkouts"] if c["as_of"] == AS_OF]
-    before = requests_for(base | {"checkouts": checkouts}, tmp_path)
+    before = requests_for(base | {"checkouts": checkouts})
     for change in (withdrawn_later, shelf_grows_later):
         tables = small_tables() | {"checkouts": checkouts}
         change(tables, later(AS_OF, -10))
-        assert requests_for(tables, tmp_path) != before, change.__name__
+        assert requests_for(tables) != before, change.__name__
 
 
 def test_a_recent_return_is_still_unknown(tmp_path):
-    ledger = history(small_store(tmp_path), "c7f", AS_OF)
+    shown = history(small_store(tmp_path), "c7f", AS_OF)
+    assert set(shown) == {"order_history"}
+    ledger = shown["order_history"]
     assert [o["date"] for o in ledger] == ["2023-05-02", "2024-12-11", "2026-09-20"]  # not the same-day o4
     assert ledger[0]["lines"][0]["returned"] == {"date": "2023-05-12", "reason": "too_small"}
     assert "returned" not in ledger[2]["lines"][0]
@@ -354,9 +398,9 @@ def test_a_recent_return_is_still_unknown(tmp_path):
 # --- 3: only store fields and store values get through ---------------------------------------------
 
 ALLOWED_KEYS = set("""
-    today new_order customer order_history customer_stats product_stats
+    today new_order customer earlier_orders first_order_date order_history customer_stats product_stats
     title brand category subcategory attributes replaces_earlier_version earlier_version
-    earlier_version_of_new_order size variant qty list_price unit_price discount_pct
+    earlier_version_of_new_order earlier_versions_of_new_order size variant qty list_price unit_price discount_pct
     gift_option ship_to account_opened region loyalty_tier marketing_opt_in date lines returned reason
     all_categories this_category this_subcategory sizes price orders returned_lines return_rate
     covers from to this_product name products products_with_a_rate days_since_launch discontinued_on units_sold
@@ -384,9 +428,8 @@ def walk(node, key=None):
         yield key, node
 
 
-def test_every_key_and_text_comes_from_the_store(world):
-    path, items = world
-    tables = read_tables(path)
+def test_every_key_and_text_comes_from_the_store(world, tables):
+    _, items = world
     attribute_keys = {k for p in tables["products"] for k in p["attributes"]}
     assert not (attribute_keys | ALLOWED_KEYS) & HIDDEN_FIELDS
     known = {v for _, v in walk(tables) if isinstance(v, str)} | {k for m in tables["product_months"] for k in m["reasons"]}
@@ -413,10 +456,13 @@ def test_each_condition_shows_only_its_parts(world):
     for condition, keys in parts.items():
         shown = keys | {"today"} | ({"new_order"} if condition != "persona" else set())
         for item in items[condition]:
-            assert (set(content(item)) if condition != "raw_xml" else {c.tag for c in ET.fromstring(item.input)}) == shown
+            got = set(content(item)) if condition != "raw_xml" else {c.tag for c in ET.fromstring(item.input)}
+            windowed = got & {"earlier_orders"}
+            assert got - windowed == shown and (not windowed or keys >= ledger)
             assert ("atypical" in item.questions) == (keys >= ledger and condition != "persona")
             named = set(re.findall(r"`(\w+)`", json.dumps(item.questions))) - {"returned"}
-            assert named <= shown and (condition == "persona" or named >= shown - {"today"})
+            assert named <= got and (condition == "persona" or named >= got - {"today"})
+            assert ("earlier_orders" in named) == bool(windowed)
 
 
 def phrases(text, n=5):
@@ -441,29 +487,32 @@ def test_leak_detector_works():
 
 def test_no_hint_of_how_the_test_was_made(world):
     _, items = world
+    wordings = set()
     for item in (i for rows in items.values() for i in rows):
         assert not re.search(GIVEAWAYS, item.input, re.I), item.id
-        wording = json.dumps(list(item.questions.values()))  # the model never sees question keys
-        assert not re.search(GIVEAWAYS + "|synthetic", wording, re.I)  # listings may sell synthetic oil
+        wordings.add(json.dumps(list(item.questions.values())))  # the model never sees question keys
         assert item.expected == {}
         assert set(item.meta) in ({"checkout_id", "condition"}, {"customer_id", "condition"})
+    for wording in wordings:
+        assert not re.search(GIVEAWAYS + "|synthetic", wording, re.I)  # listings may sell synthetic oil
 
 
 @pytest.mark.skipif(not (REAL_STORE and TRUTH.exists() and PERSONAS), reason="needs the generated data")
-def test_nothing_hidden_reaches_a_real_request():
+def test_nothing_hidden_reaches_a_real_request(world, tables):
+    path, items = world
+    if path != STORE_DIR:
+        pytest.skip("the small store has no hidden side")
     truth, personas = read(TRUTH), [p for f in PERSONAS for p in read(f)]
     prose = [p["backstory"] for p in personas] + [str(p.get("breaks_type") or "") for p in personas]
     prose += [t["why"] for f in (SHOP_DIR / "source").glob("traits*.jsonl") for t in read(f)]
     prose += [str(e.get("note") or "") for p in personas for e in p["timeline"]]
-    listings = {x for p in read(STORE_DIR / "products.jsonl") for x in phrases(json.dumps(p, ensure_ascii=False))}
+    listings = {x for p in tables["products"] for x in phrases(json.dumps(p, ensure_ascii=False))}
     secrets = set().union(*map(phrases, prose)) - listings
     ids = {p["id"] for p in personas} | {str(t["pair_id"]) for t in truth if t["pair_id"]}
-    store_ids = {v for k, v in walk(read_tables(STORE_DIR)) if v is not None and k and k.endswith("_id")}
+    store_ids = {v for k, v in walk(tables) if v is not None and k and k.endswith("_id")}
     assert not store_ids & {p["id"] for p in personas}
-    store = load_store()
-    for condition in CONDITIONS:
-        for item in build(store, condition):
-            assert not leaks(request_text(item), secrets, ids), item.id
+    for item in (i for rows in items.values() for i in rows):
+        assert not leaks(request_text(item), secrets, ids), item.id
 
 
 # --- 5: stats, recomputed another way -------------------------------------------------------------
@@ -491,6 +540,12 @@ def recomputed(tables, c):
         "this_subcategory": {"bought_before": subcategory != []} | rate(subcategory),
         "price": {"this_item": c["line"]["unit_price"]},
     }
+    older, before = [], item["predecessor_sku"]
+    while before:
+        older, before = [*older, before], products[before]["predecessor_sku"]
+    if older:
+        bought = [r for r in mine if r[2]["sku"] in older]
+        want["earlier_versions_of_new_order"] = {"bought_before": bought != []} | rate(bought)
     if mine:
         last = max(o["ordered_at"][:10] for o, *_ in mine)
         gap = date.fromisoformat(c["as_of"][:10]) - date.fromisoformat(last)
@@ -502,11 +557,11 @@ def recomputed(tables, c):
     return want
 
 
-def test_customer_stats_match_an_independent_recomputation(world):
-    path, items = world
-    tables = read_tables(path)
+def test_customer_stats_match_an_independent_recomputation(world, tables):
+    _, items = world
     checkouts = {c["checkout_id"]: c for c in tables["checkouts"]}
-    for item in items["raw_stats"][:60]:
+    longest = sorted(items["full"], key=lambda i: "earlier_orders" not in content(i))  # those with a window first
+    for item in [*longest[:30], *items["raw_stats"][:30]]:
         got = content(item)["customer_stats"]
         c = checkouts[item.meta["checkout_id"]]
         assert ("sizes" in got) == (c["line"]["size"] is not None)
@@ -532,6 +587,20 @@ def track_records(tables, as_of):
     for (sku, name), n in sorted(sold.items()):
         if name < today:
             out[sku].append((months_after(name, 1) < today, n, returned[sku, name]))
+    return out
+
+
+def closed_reasons(tables, today):
+    """Units returned per (SKU, reason), for sales in months that no longer see returns in month `today`."""
+    out = Counter()
+    for m in tables["product_months"]:
+        if months_after(m["month"], 2) < today:
+            out.update({(m["sku"], reason): n for reason, n in m["reasons"].items() if n})
+    back = {(r["order_id"], r["line_id"]): r for r in tables["returns"]}
+    for o in tables["orders"]:
+        for x in o["lines"] if months_after(o["ordered_at"], 2) < today else ():
+            if (r := back.get((o["order_id"], x["line_id"]))) and r["returned_at"][:7] < today:
+                out["-".join(x["sku"].split("-")[:4]), r["reason"]] += x["qty"]
     return out
 
 
@@ -571,21 +640,24 @@ def recomputed_product(product, months, as_of):
     return out
 
 
-def test_product_stats_match_an_independent_recomputation(world):
-    path, items = world
-    tables = read_tables(path)
+def test_product_stats_match_an_independent_recomputation(world, tables):
+    _, items = world
     checkouts = {c["checkout_id"]: c for c in tables["checkouts"]}
     products = {p["sku"]: p for p in tables["products"]}
-    records = {}
+    records, reasons = {}, {}
     for alone, full in list(zip(items["product_only"], items["full"]))[:50]:
         got, c = content(alone)["product_stats"], checkouts[alone.meta["checkout_id"]]
         assert got == content(full)["product_stats"]
         now = c["as_of"]
-        known = records.setdefault(now[:7], track_records(tables, now[:7] + "-01"))
+        if now[:7] not in records:
+            records[now[:7]] = track_records(tables, now[:7] + "-01")
+            reasons[now[:7]] = closed_reasons(tables, now[:7])
+        known, why = records[now[:7]], reasons[now[:7]]
         ordered = products["-".join(c["line"]["sku"].split("-")[:4])]
         assert got["covers"]["to"] == months_after(now, -1)
-        for record in (got["this_product"], got.get("earlier_version", {})):
-            record.pop("top_return_reasons", None)
+        for record, sku in ((got["this_product"], ordered["sku"]), (got.get("earlier_version", {}), ordered["predecessor_sku"])):
+            top = sorted(((-n, reason) for (s, reason), n in why.items() if s == sku))[:3]
+            assert record.pop("top_return_reasons", []) == [{"reason": reason, "units": -n} for n, reason in top], sku
         assert got["this_product"] == recomputed_product(ordered, known[ordered["sku"]], now)
         if before := products.get(ordered["predecessor_sku"]):
             want = {"title": before["title"]} | recomputed_product(before, known[before["sku"]], now)
@@ -659,16 +731,67 @@ def test_sizes_compare_only_within_a_system(tmp_path):
 
 
 def test_size_counts_agree_with_the_ledger(world):
-    """Every size counted appears in the customer's own ledger, that often at most."""
+    """Every size counted appears in the customer's own ledger, that often at most, if all of it is listed."""
     _, items = world
     for item in items["raw_stats"]:
         c = content(item)
-        if "sizes" not in c["customer_stats"]:
+        if "sizes" not in c["customer_stats"] or "earlier_orders" in c:
             continue
         for key, sent_back in (("kept", False), ("returned", True)):
             ledger = Counter(str(x.get("size")) for o in c["order_history"] for x in o["lines"]
                              if ("returned" in x) == sent_back)  # fmt: skip
             assert all(0 < e["lines"] <= ledger[e["size"]] for e in c["customer_stats"]["sizes"][key]), item.id
+
+
+# --- the window: long ledgers are cut to the latest whole orders ------------------------------------
+
+
+@pytest.mark.parametrize("counts, first", [
+    ([], 0), ([3, 4], 0), ([1, 99], 0), ([1, 99, 1], 1), ([7, 3, 10, 45, 50], 3), ([101], 1), ([5, 101, 2], 2),
+])  # fmt: skip
+def test_first_visible(counts, first):
+    assert VISIBLE_LINES == 100 and first_visible(counts) == first
+
+
+def test_window_holds_the_latest_whole_orders(world, tables):
+    _, items = world
+    checkouts = {c["checkout_id"]: c for c in tables["checkouts"]}
+    as_of = {c["customer_id"]: c["as_of"] for c in checkouts.values()}
+    past = {customer: [] for customer in as_of}
+    for o in sorted(tables["orders"], key=lambda o: (moment(o["ordered_at"]), o["order_id"])):
+        if o["customer_id"] in as_of and moment(o["ordered_at"]) < moment(as_of[o["customer_id"]]):
+            past[o["customer_id"]].append((o["ordered_at"][:10], len(o["lines"])))
+    for condition in ("raw", "full", "persona"):
+        for item in items[condition]:
+            got = content(item)
+            orders = past[item.meta.get("customer_id") or checkouts[item.meta["checkout_id"]]["customer_id"]]
+            listed = [(o["date"], len(o["lines"])) for o in got["order_history"]]
+            older = orders[: len(orders) - len(listed)]
+            assert older + listed == orders, item.id  # whole orders, and none missing in between
+            assert sum(n for _, n in listed) <= VISIBLE_LINES
+            assert not older or sum(n for _, n in listed) + older[-1][1] > VISIBLE_LINES  # no room for one more
+            want = {"orders": len(older), "lines": sum(n for _, n in older), "first_order_date": older[0][0]} if older else None
+            assert got.get("earlier_orders") == want, item.id
+
+
+def test_a_long_ledger_by_hand(tmp_path):
+    store = small_store(tmp_path, heavy_tables())
+    raw, full = ({i.meta["checkout_id"]: content(i) for i in build(store, c)} for c in ("raw", "full"))
+    assert [o["date"] for o in raw["k71"]["order_history"]] == ["2025-03-01", "2026-06-01"]
+    assert raw["k71"]["earlier_orders"] == {"orders": 3, "lines": 20, "first_order_date": "2022-04-01"}
+    seen = visible_orders(store, next(c for c in store.checkouts if c["checkout_id"] == "k71"))
+    assert [o["order_id"] for o in seen] == ["h3", "h4"]
+    # The shoe that new_order replaces was bought in an order too old to list: raw stays silent, full says so.
+    assert '"earlier_version_of_new_order"' not in json.dumps(raw["k71"]) + json.dumps(full["k71"])
+    bought = {"bought_before": True, "lines": 1, "returned_lines": 1, "return_rate": 1.0}
+    assert full["k71"]["customer_stats"]["earlier_versions_of_new_order"] == bought
+    assert full["k71"]["customer_stats"]["all_categories"]["lines"] == 115
+    assert "earlier_versions_of_new_order" not in full["k29"]["customer_stats"]
+
+
+def test_requests_stay_under_the_token_limit(world):
+    for rows in world[1].values():
+        assert max(estimate_tokens(i.request("m")) for i in rows) < TOKEN_LIMIT
 
 
 # --- 6: valid requests, and the shape of each condition -------------------------------------------

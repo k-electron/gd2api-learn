@@ -19,7 +19,7 @@ model about a new order. Score against what the simulator knows.
 2. Store records carry only the fields listed below. Unknown fields are an error, not a warning.
 3. Nothing after a case's `as_of` moment may appear, including returns that have not happened yet and
    store-wide statistics that include later events.
-4. Derived numbers ("stats") must be computed by `view.py` from the store database.
+4. Derived numbers (`product_stats`, `customer_stats`) must be computed by `view.py` from the store database.
 5. IDs are opaque: no order, prefix or numbering that hints at persona, case kind or label.
 6. Test orders are **not** in `orders.jsonl`; they are in `store/checkouts.jsonl` (an order being
    placed, which the store does see). Case kind and labels live only in `hidden/truth.jsonl`.
@@ -42,7 +42,7 @@ Child-related demand is not a tag. It is derived from household birth dates: pro
 
 ## Source records (JSONL, one object per line)
 
-`source/personas_*.jsonl`, 150 people in three files of 50:
+`source/personas_*.jsonl`, 300 people:
 
 ```json
 {"id": "p001", "backstory": "2-4 sentences, concrete, includes how life changed since 2021",
@@ -60,7 +60,7 @@ Child-related demand is not a tag. It is derived from household birth dates: pro
 `income` is 1-5. Weights and habits are 0-1. `timeline[].interests` sets new weights from that month on
 (0 removes one). `account_opened` is between 2021-01 and 2026-11.
 
-`source/catalogue.jsonl`, about 450 products in 10 categories:
+`source/catalogue.jsonl`, `catalogue_more.jsonl` and `catalogue_versions.jsonl`, 905 products in 10 categories:
 
 ```json
 {"store": {<store product record>},
@@ -68,8 +68,9 @@ Child-related demand is not a tag. It is derived from household birth dates: pro
             "fit_bias": -1, "consumable_days": null, "giftable": 0.3}}
 ```
 `fit_bias`: -1 runs small, 0 true, 1 runs large. `consumable_days`: typical days until rebought.
+`source.py` merges and checks all files. A bad record stops the build and is named; so does a person without traits.
 
-## Temperament and means (`source/traits.jsonl`, one line per persona, hidden)
+## Temperament and means (`source/traits*.jsonl`, one line per persona, hidden)
 
 Added after measuring that the first build was too uniform: half of all customers placed 6-11 orders a
 year, 43% had the middle income, and impulsiveness and return habit moved together (r = 0.69).
@@ -84,7 +85,7 @@ Values here override the same fields in the persona files.
 
 | Trait | What it changes in the ledger |
 |---|---|
-| `orders_per_year` | how often they buy (2 to 80) |
+| `orders_per_year` | how often they buy in the long run (2 to 80); the pace varies, see *Pace over the years* |
 | `income`, `wealth` (1-5) | price level they reach for. They can differ: asset-rich pensioner, high earner in debt |
 | `standing` | taste and category mix, not price alone |
 | `thrift` | waits for discounts, picks the cheaper of similar items, whatever the income |
@@ -100,18 +101,19 @@ Values here override the same fields in the persona files.
 **People must differ within a demographic.** In every age-and-household group of 8 or more, orders per
 year span at least 5x, income covers at least 3 levels, and every trait has a standard deviation of
 at least 0.2. No two traits correlate above 0.4 across everyone, nor any trait with age or gender
-above 0.3. The ledger cap is 100 lines, so that heavy buyers look like heavy buyers.
+above 0.3. There is no cap on the ledger, so that heavy buyers look like heavy buyers.
 
 Persona questions gain `affluence` (low, middle, high; from `wealth`) and `bargain_hunter` (`thrift`
 at 0.6 or more).
 
 ## Product track record (added)
 
-The first build knew each product only through our 150 customers: a median of 6 sales each, and nothing
-launched in 2026. A real store has every customer's sales, uneven by product age.
+A real store has every customer's sales, uneven by product age: a long record for old products, almost none
+for new ones.
 
 **Catalogue.** `source/catalogue_versions.jsonl` adds products, in the catalogue's format, so that about
-60 products launch between 2025-07 and 2026-12, and about 45 families have 2 or 3 generations.
+80 products launch between 2025-07 and 2026-12, and 60 products replace an earlier generation. A line
+`{"update": sku, "discontinued_on": date}` withdraws a product that is listed in another file.
 `products` gains `predecessor_sku` (null or the SKU this one replaces) and `discontinued_on` (or null);
 a listing may say "2nd Gen", "V3" or a model year. Hidden quality changes between generations in every
 direction: fault fixed, new fault, sizing changed, no change.
@@ -123,30 +125,22 @@ product's true return probability for an average customer. They are booked in th
 but only once they have happened, so `returned_by_month{}` records when each batch came back, and
 recent months are incomplete, as in life.
 
-**In the request**, `product_stats` is computed by `view.py` from full months before `as_of`:
-- this product: days since launch, units sold, return rate with counts, top reasons, last 90 days
-  against lifetime. Months too recent for returns to have arrived are left out of rates and counted
-  separately. With no sales yet, it says so; no rate is invented.
-- previous generation, if any: the same figures, and that it is the previous version.
-- subcategory and category: number of products, units, return rate, and the spread of rates across
-  products (10th, 50th and 90th percentile), so that one product can be placed.
+**In the request**, `product_stats` is computed by `view.py` from full calendar months before `as_of`,
+adding up the background sales and our own customers' orders:
+- `this_product`: days since launch, units sold, units rated and returned over its lifetime, the same for
+  the latest 3 rated months, and the top 3 return reasons. A month is rated once the month after it is over;
+  sales from newer months are counted apart, in `too_recent_to_rate`. Reasons carry no return date, so they
+  come only from months that can see no more returns. With no sales yet it says 0 units; a rate appears
+  from 30 rated units up, never an estimate.
+- `earlier_version`, if there is one: the same figures for the previous generation.
+- `subcategory` and `category`: number of products launched so far, units rated and returned, how many
+  products have a rate, and from 5 such products up the 10th, 50th and 90th percentile of their rates.
 
-**Checkouts by product age** at `as_of`: at least 20% `launch` (under 60 days or under 30 units), 30%
-`young` (up to a year), the rest `established`, spread over all kinds; at least 60 checkouts are of a
-product with a predecessor. Truth gains `product_age` and `has_predecessor`. Atypical pairs share a
-SKU, so product stats cannot separate them.
+Successors, withdrawals and launches after `as_of` are neither shown nor counted.
 
-**Conditions**, replacing the earlier table. The first four form a 2x2: history or not, track record or not.
-
-| condition | ledger | product and category track record | customer figures | n |
-|---|---|---|---|---|
-| `no_history` | | | | 750 |
-| `product_only` | | yes | | 750 |
-| `raw` | yes | | | 750 |
-| `full` | yes | yes | yes | 750 |
-| `raw_stats` | yes | | yes | 250 |
-| `raw_xml` | yes (XML) | | | 250 |
-| `persona` | yes | | | 150 |
+**Checkouts by product age** at `as_of`: at least 20% `launch` (under 60 days old, or under 30 units sold in full
+months before), about 25-30% `young` (up to a year), the rest `established`, spread over all kinds. At least 60
+are of a product with a predecessor.
 
 Baselines gain: this product's own rate; that rate shrunk towards its predecessor, then subcategory;
 and the regression with these as features.
@@ -165,9 +159,7 @@ true odds, and what happened.
 
 ## Population (300 people)
 
-Counts here replace the 150 people, 750 checkouts and 493 products mentioned elsewhere. The aim is
-that the 300 customers resemble US adults in outline. The first 150 did not: too few under 25 and over
-65, too few pet owners (29%), too few in the South.
+The 300 customers should resemble US adults in outline.
 
 | | target for all 300 | basis |
 |---|---|---|
@@ -183,28 +175,34 @@ that the 300 customers resemble US adults in outline. The first 150 did not: too
 survey behind them). For scale: retailers expected 19.3% of 2025 online sales to be returned (NRF),
 by value; we use about 15% of order lines.
 
-Files: `personas_{d,e,f}.jsonl` (p151-p300), `traits_2.jsonl`, `catalogue_more.jsonl`; about 900
-products in all. Each person has 3 checkouts (about 900): one atypical where a match exists, two others.
-Conditions: `no_history`, `product_only`, `raw`, `full` on all checkouts; `raw_stats`, `raw_xml` on the
-same 300 checkouts; `persona` once per person. About 4,500 requests, under the 8,000 daily cap.
+Each person has 3 checkouts, 900 in all: one atypical where a match exists, two others.
+About 4,500 requests in all, under the 8,000 daily cap.
 
-## Pace over the years, and the 100-line window
+## Pace over the years
 
-Overrides the line cap mentioned elsewhere. The store keeps **every** order. A request shows the most
-recent orders up to 100 lines, plus a count of earlier ones; `hinted` is judged on what is shown.
+The store keeps **every** order, up to several hundred per person. A request lists only the latest ones (see *What
+the model is asked*). Tenure counts all orders; `hinted` is judged on the listed ones.
 
-People also change. `orders_per_year` is a long-run average: each person's pace drifts over quarters and
-years, steadily for some, 3-5x between the busiest and quietest year for others. Some lapse for 6-18
-months and return, some fade, some start slowly and become heavy buyers. Lasting life events have
-lasting effects. The emphasis among a person's interests shifts as well.
+`orders_per_year` is a long-run average. The pace in a month is that average times:
 
-Each product also has a hidden listing-accuracy term (0.3 SD in log-odds, return cause `listing`).
-Without it, return rates within a subcategory were implausibly alike. This is our judgement; no real
-data backs the size.
+- **Drift**: a multiplier that wanders from quarter to quarter and holds for a year or two. Its strength comes from
+  `burst`, `novelty`, `impulsive` and a personal draw. Some people stay steady; others order 3-5x as much in
+  their busiest year as in their quietest, a few more than that.
+- **Events**: the first four months after a move, first home, baby, pet, hobby or course are busier. `job_loss` and
+  `income_down` slow the pace until `new_job` or `income_up`, at most three years. `new_baby` and `first_home` raise
+  it for about a year and a half. `marriage` can shift buying to or from the account for good.
+- **Breaks**: some accounts over two years old stop for 6-18 months, and some of those never get back to
+  their old pace. A few fade for good. Others begin with little more than a trial order and pick up later. In all, 10-15%
+  of old accounts have a gap of half a year or more that cost at least four orders.
+
+Within the month's pace, `burst` sets how uneven the gaps between orders are, and the season how busy the shop is.
+**Tastes drift too**: the emphasis among a person's interests shifts over half-years, more with `novelty`. It moves
+what they buy, never what suits them: affinity and `atypical` depend on the backstory and timeline only.
 
 ## Store records (JSONL in `store/`, exactly these fields)
 
-- **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}`. SKU is
+- **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}, predecessor_sku,
+  discontinued_on`. SKU is
   `DEPT-SUBC-BRND-NNNN`, e.g. `SPRT-RUNN-VELO-0142`; an ordered variant adds size or colour,
   `SPRT-RUNN-VELO-0142-39`. Attributes are what a listing shows (`department`, `sizes`, `colour`,
   `material`, `age_range`, `pack_size`...). Brands are invented.
@@ -216,48 +214,100 @@ data backs the size.
   `too_small too_large defective not_as_described changed_mind arrived_late no_reason_given`.
 - **checkouts**: `checkout_id, customer_id, as_of, gift_option, ship_to, line{sku, size, qty,
   unit_price, discount_pct}`. One line each.
+- **product_months**: `sku, month, units_sold, units_returned, reasons{}, returned_by_month{}`. Months are
+  `YYYY-MM`. Reasons and returns by month both add up to `units_returned`, and returns arrive within two
+  calendar months of the sale.
 
 ## Simulation
 
-Clock runs 2021-01 to 2026-12. Each person has one `as_of` in 2026-09-01..2026-12-15. Tenure at
-`as_of`: about 25% new (1-3 orders), 35% medium (4-15), 40% established (16+). At most 100 order lines
-per person. Demand follows interests at that date, children's ages, pets, income, season, and rebuying
-of consumables. Around 15% of ordered lines are returned overall.
+Clock runs 2021-01 to 2026-12. Each person has one `as_of` in 2026-09-01..2026-12-15. Tenure at `as_of`: about
+25% new (1-3 orders), 35% medium (4-15), 40% established (16+). Demand follows interests at that date, children's
+ages, pets, partner, means, season, launches and withdrawals, and rebuying of consumables. Around 15% of ordered
+lines are returned overall. The same source always gives the same files.
 
-True return probability is a logistic function of: category base rate, the person's `return_habit`,
-product defect rate and fit bias, size unlike the person's true size, price high for this person,
-gift, **and being out of character**. Out of character raises the odds; it never decides alone.
-Coefficients sit in one table in `simulate.py`, with a comment saying they are assumptions.
+**The true return probability** is a logistic function. The strengths are assumptions, in one table
+(`RETURN_ODDS` in `simulate.py`). Everything that can raise the odds, with its `cause` in truth where it has one:
 
-**Checkouts**, 5 per person (750), all at `as_of`:
+| What | `cause` |
+|---|---|
+| category base rate, the person's `return_habit`; consumables come back less | none |
+| product's defect rate | `defect` |
+| how far the listing oversells the product: one hidden draw per product, 0.3 SD in log-odds | `listing` |
+| steps between the size that arrives (`fit_bias` included) and the size that fits | `misfit` |
+| price above what this person spends without a second thought | `price` |
+| a gift | `gift` |
+| **out of character**: raises the odds, never decides alone | `out_of_character` |
+| second size or runner-up, ordered to compare (ledger only, never a checkout) | `spare` |
 
-| kind | atypical? | meaning |
-|---|---|---|
-| `typical` | no | fits the person now |
-| `progression` | no | first purchase of a kind, but it follows from their story, and the ledger holds earlier hints |
-| `gift` | no* | unlike the person, bought for someone else. Gift option set about 60% of the time |
-| `size_slip` | no | a usual sort of item, in a size unlike what they keep |
-| `atypical` | **yes** | does not fit the person or anyone they buy for |
+`cause` names the strongest of these, or `other` if none adds 0.3 to the log-odds. It is given for kept items
+too. The listing term is our judgement: without it, return rates within a subcategory were implausibly alike; no
+real data backs its size.
+
+**Checkouts**, 3 per person, all at `as_of`:
+
+| kind | atypical? | about | meaning |
+|---|---|---|---|
+| `typical` | no | 43% | fits the person now |
+| `progression` | no | 9% | first purchase of a kind, but it follows from their story, and the listed orders hold at least two hints from the last 30 months |
+| `gift` | no* | 10% | unlike the person, bought for someone else. Gift option set about 60% of the time, and never on anything else |
+| `size_slip` | no | 5% | a usual sort of item, in a size unlike the one that the listed orders show they keep |
+| `atypical` | **yes** | 33% | does not fit the person or anyone they buy for |
 
 \* Labelled separately and left out of the atypical score, because "out of character" is arguable.
-A `progression` case is only used where the ledger holds at least two earlier hints; otherwise use
-another kind. New customers get fewer kinds, as their ledger allows. Every `atypical` checkout shares
-its SKU with a `typical` or `progression` checkout of another person of similar tenure
-(`pair_id` in truth), so product-only knowledge cannot separate the two.
+New customers get fewer kinds, as their ledger allows. Every `atypical` checkout copies product, price, quantity
+and delivery from a `typical` or `progression` checkout of another person of the same tenure (`pair_id`), so the
+order alone cannot separate the two. Only the size may differ. What is atypical is decided by the
+persona; the ledger can only rule out a product family already bought.
 
-`hidden/truth.jsonl`: `checkout_id, persona_id, kind, atypical, p_return, returned, cause, pair_id,
-tenure, weight, facts{}`. `weight` makes the case mix match how often each kind happens in the
-simulated orders; use it for calibration. `facts` at `as_of`: `gender, age_band
-(18-29|30-44|45-59|60+), child_under_5, child_5_to_12, teen, has_dog, has_cat, recent_event`
-(latest timeline event within 12 months, or `none`).
+`hidden/truth.jsonl`, one line per checkout:
+
+- `checkout_id, persona_id, kind, atypical, tenure`, and `pair_id` (null without a twin).
+- `p_return, returned, cause`: the true chance, one random draw with it, and the main cause.
+- `weight`: makes the case mix match how often each kind happens in the simulated orders; use it for calibration.
+- `product_age` (`launch|young|established`), `has_predecessor`.
+- `hinted`: the listed orders hold something that speaks for this product: its subcategory, a strong interest it
+  shares, or things for a child who is now the right age. Without that, even a fitting order looks odd to the store.
+- `breaks_type`: this person was written to defy the obvious stereotype.
+- `facts{}` at `as_of`: `gender, age_band (18-29|30-44|45-59|60+), child_under_5, child_5_to_12, teen, has_dog,
+  has_cat, recent_event` (latest timeline event within 12 months, or `none`), `affluence, bargain_hunter`.
 
 ## What the model is asked
 
-Conditions: see the table under *Product track record*. All use the same checkouts.
+Seven conditions. The first four form a 2x2: ledger or not, track record or not.
+
+| condition | ledger | product and category track record | customer figures | asked about |
+|---|---|---|---|---|
+| `no_history` | | | | every checkout |
+| `product_only` | | yes | | every checkout |
+| `raw` | yes | | | every checkout |
+| `full` | yes | yes | yes | every checkout |
+| `raw_stats` | yes | | yes | the first 300 checkouts |
+| `raw_xml` | yes (XML) | | | the same 300 |
+| `persona` | yes | | | every person, once |
+
+Requests come in one fixed order, scrambled by hashed ID and dealt one checkout per person before anyone's second,
+so the first N are a fair mix and the 300 hold one per person.
+
+**What a request holds.** Every request has `today`. All but `persona` have `new_order`: the listing, price,
+discount, size, gift option, shipping, and the title of the version it replaces, if any. The rest depends on
+the condition:
+
+| key | content |
+|---|---|
+| `product_stats` | the track record described under *Product track record* |
+| `customer` | the customer record without its ID |
+| `order_history` | the ledger, oldest first. Lines holding an earlier version of the new product are marked. Usual values (quantity 1, no discount, no gift option, shipped home) are left out, and so are sizes on offer and attributes that repeat the title |
+| `earlier_orders` | only when the ledger is too long to list: number of orders and lines before the window, and the date of the first. No return figures |
+| `customer_stats` | the customer's lines, returns and return rate overall, in this category and in this subcategory, days since the last order, sizes kept and returned, the price against what they usually pay, and whether they bought an earlier version |
+
+**The 100-line window.** `order_history` lists the most recent orders that fit in 100 lines
+(`VISIBLE_LINES`), whole orders only, stopping at the first that does not fit. `customer_stats` covers the
+whole ledger, as a shop's own figures would. So an earlier version bought before the window shows in
+`full` and `raw_stats` only. No request may exceed 20,000 estimated tokens.
 
 Checkout questions: `returned` (noul), `return_risk` (score, 5 levels), `atypical` (noul).
-Persona questions: one per fact above. `atypical` is asked only where the
-ledger is given.
+`atypical` is asked only where the ledger is given. Persona questions: one per fact above, plus
+`affluence` and `bargain_hunter`. The instructions name only keys that the request holds.
 
 `Item.expected` stays empty and `Item.meta` holds only `checkout_id` / `customer_id` and `condition`.
 Scoring joins truth afterwards.

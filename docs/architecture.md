@@ -145,7 +145,10 @@ The dashed box is the store's side. The model only ever sees requests built ther
 - **[`view.py`](../gd2/shop/view.py) reads `data/shop/store/` only.** It works with the other folders deleted, and an
   unknown field in a store record is an error.
 - **No future either.** Each test order has a moment, `as_of`. Orders, returns and product figures from later are left
-  out, including return reasons that would give a later return away.
+  out, including return reasons that would give a later return away. So are later product launches, successors and
+  withdrawals.
+- **Long histories are cut.** The store keeps every order, but a request lists only the latest whole orders that fit in
+  100 lines, and counts the older ones. The simulator uses the same rule to judge what the model could have noticed.
 - **[`score.py`](../gd2/shop/score.py) is the only code that puts answers next to the truth.**
 - **Simple rivals** ([`baselines.py`](../gd2/shop/baselines.py)) are plain rates and a small regression, made from the
   same store records. They show what the API adds over easy methods.
@@ -153,8 +156,9 @@ The dashed box is the store's side. The model only ever sees requests built ther
   hand-kept tables in [`catalogue.py`](../gd2/shop/catalogue.py) and its two companions.
 - **Same source, same files.** The build uses fixed random seeds. A rebuild from changed source gives new test orders,
   so older shop runs no longer match it.
-- Checked by [`test_shop_wall.py`](../tests/test_shop_wall.py): changing hidden data or adding later events must leave
-  every request identical, and no backstory phrase or hidden ID may appear in one.
+- Checked by [`test_shop_wall.py`](../tests/test_shop_wall.py): changing hidden data or later events must leave
+  every request identical, no backstory phrase or hidden ID may appear in one, and all figures must match a second,
+  separate calculation.
 
 ## 7. The shop's tables
 
@@ -178,15 +182,20 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
 
 [![A person's tastes, family, pets, means and temperament decide the order days. Each order line is a rebuy, a want, a gift or a whim. The true chance of a return comes from misfit, faults, price, habit, gift and whim. The outcome is drawn at random with that chance, and is recorded as kept or returned.](architecture/life.svg)](architecture/life.svg)
 
-- **People change.** A new baby, job, pet or home changes what they want
-  from that month on, and for a few months how often they order.
+- **People change.** A new baby, job, pet or home changes what they want from that month on, and how often they order:
+  for a few months, or for a year or more after a baby, a first home or a lost job.
+- **Years differ too.** Each person's pace drifts, so a busy year can follow a quiet one. Some stop for months and come
+  back, some fade, some start with one small order and buy a lot later. Within their interests, the emphasis shifts.
+- **Every order is kept**, so heavy buyers look heavy: a few have several hundred order lines.
 - **People differ.** Traits such as thrift, brand loyalty, impulsiveness and indecision are set per person, not per
   age group. The undecided may order a second size and send one back.
+- **What can raise the chance:** faults, a listing that oversells, a wrong size, a high price for this person, a gift,
+  a whim, a habit of sending things back, or a second item ordered to compare.
 - **Chance decides, not a rule.** Two orders with the same 20% chance can end differently. We keep both the chance
   and the outcome.
 - **A whim raises the chance of a return but never settles it.** The strengths are our assumptions, in one table
   (`RETURN_ODDS`), not measured from real shops.
-- **Test orders come last.** Each person gets a few. Where possible one is out of character, and it is the *same
+- **Test orders come last.** Each person gets three. Where possible one is out of character, and it is the *same
   product* that fits someone else, so the product alone cannot give it away.
 - Checked by [`test_shop_simulate.py`](../tests/test_shop_simulate.py).
 
@@ -204,8 +213,15 @@ The same test orders are asked about several times, with more or less context. A
 | `raw_xml` | yes | | yes, as XML | |
 | `persona` | | | yes | |
 
-- The first four cover every test order. `raw_stats` and `raw_xml` use one fixed sample. `persona` asks once per
-  customer about the person, not about an order.
+- The first four cover every test order. `raw_stats` and `raw_xml` share one fixed sample of 300, one per customer.
+  `persona` asks once per customer about the person, not about an order.
+- **Past orders** are the latest 100 lines at most, in whole orders. If there are older ones, the request adds only how
+  many, and the date of the first.
+- **Customer figures** cover *all* past orders, as a shop's own would: return rates, sizes kept and sent back, usual
+  prices, and whether an earlier version of this product was bought.
+- **Track record** covers all customers, for this product, the version it replaces, and its category. Sales too recent
+  for returns to have arrived are kept out of the rates, and a product
+  with fewer than 30 rated sales gets counts, no rate.
 - All but `persona` ask: *will it be returned?* (a likelihood) and *how risky is it?* (five levels). With past orders,
   they also ask *is it out of character?*
 
@@ -227,12 +243,7 @@ Then three numbers meet for each order:
 
 ## Where code and text differ
 
-- The spec's list of `truth` fields leaves out `hinted` (did past orders point to this item?) and `breaks_type` (does
-  the person defy the obvious stereotype?). Both are in the file and used in the report.
-- The spec names the main causes of a return. The code also counts consumables, which come back less, and
-  second sizes ordered to compare. The full list is `RETURN_ODDS` in `simulate.py`.
-- The spec mentions 5 test orders per person and 150 people in places. Its population section replaces those with 3
-  and 300, which is what the code builds.
+No known differences at present.
 
 ## Regenerating the diagrams
 

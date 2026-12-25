@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from ..schema import DATA_DIR
 from .catalogue import child_size
+from .view import first_visible
 from .source import LETTERS, PETS, load_catalogue, load_people
 
 SHOP_DIR = DATA_DIR / "shop"
@@ -38,7 +39,7 @@ SEED = "shop-1"
 # lines are returned; none is estimated from real returns. "Out of character" multiplies the odds by
 # up to 4.5 and never decides alone.
 RETURN_ODDS = {
-    "intercept": -2.05,
+    "intercept": -1.97,
     "habit": 2.4,  # times (return_habit - 0.4)
     "defect": 8.0,  # times the product's defect rate
     "listing": 0.3,  # times how far the listing oversells the product, a standard normal draw per product
@@ -107,7 +108,19 @@ FAITH_DRAWN = {"christian": 7, "jewish": 1, "hindu": 1, "muslim": 1}
 FOR_ELDERS = re.compile(r"\b(50\+|After Sixty)")
 
 BUSY = {"moved_home": 2.0, "first_home": 2.2, "new_baby": 1.6, "new_pet": 1.5, "new_hobby": 1.4,
-        "started_studies": 1.3, "job_loss": 0.6}  # order rate for four months after an event  # fmt: skip
+        "started_studies": 1.3}  # order rate for four months after an event  # fmt: skip
+
+# What events do to the pace for longer: (factor, months). The first two end early with better times.
+LASTING = {"job_loss": (0.55, 36), "income_down": (0.75, 36), "new_baby": (1.35, 20), "first_home": (1.25, 18)}
+RECOVERY = {"new_job", "income_up"}
+MARRIAGE = (0.55, 0.8, 1.0, 1.25, 1.6)  # who does the ordering changes for good, either way
+# The pace also wanders without a reason: a log-normal multiplier whose value lasts from quarter to quarter.
+# Its spread is SWING[0] plus SWING[1] times a mix of traits times a personal draw.
+SWING, PACE_LASTS = (0.08, 0.7), 0.88
+LAPSE = (0.04, 0.07)  # accounts over two years old that stop for 6-18 months: base, plus this times `burst`
+SLOWER = (0.3, 0.35)  # of those, the share that never gets back to more than this pace
+FADE, LATE_START = 0.06, 0.12  # accounts that slow down for good; that begin with little more than a trial order
+TASTE_DRIFT, TASTE_LASTS = (0.2, 0.5), 0.8  # spread of the emphasis on each interest, by `novelty`, per half-year
 
 COMFORT = [0, 25, 40, 65, 110, 200]  # a price that needs no second thought, by means 1-5: 0.6 income + 0.4 wealth
 MONTH_RATE = [0.9, 0.85, 0.9, 0.95, 1, 0.95, 1.05, 1, 0.95, 1, 1.5, 1.5]
@@ -136,7 +149,8 @@ LOYALTY = 3.2  # demand for a brand bought and kept before: times exp(this * (br
 CURIOSITY = 4.0  # demand for a kind of product new to the ledger: times exp(this * (novelty - 0.5))
 SPARES = (0.85, 0.12)  # chance to add a second size, or a second similar item, times `indecisive` ** 1.5
 BASKET = (0.05, 0.5)  # chance of one more line in an order: base, plus this times `bulk`
-RHYTHM = (0.4, 2.4)  # spread of the gaps between orders over their mean, for `burst` 0 and 1
+LUCK = (0.85, 1.05)  # orders placed, over what trait and pace say
+RHYTHM = (0.3, 1.7)  # spread of the gaps between orders over their mean, for `burst` 0 and 1
 STANDING = {
     "working": {"diy": 1.5, "car": 1.5, "snacks": 1.6, "tv": 1.5, "barbecue": 1.5, "workwear": 1.5, "fishing": 1.5,
                 "gaming": 1.3, "team_sports": 1.3, "nonfiction": 0.7, "golf": 0.5, "formalwear": 0.6, "yoga": 0.7,
@@ -155,7 +169,6 @@ IMPULSE_RATE = (0.01, 0.09)  # out-of-character lines: base, plus this times `im
 GIFT_RATE = 0.2  # share of orders that are gifts for a full-hearted giver; 2.2 times that in Nov and Dec
 GIFT_OPTION = 0.6  # of gifts; nothing else is wrapped
 SHIP_OTHER = {"gift": 0.5, "own": 0.04}
-MAX_LINES = 100  # heavier shoppers order less often over the whole period, not over a shorter one
 AS_OF_WINDOW = (date(2026, 9, 1), date(2026, 12, 15))
 CLOCK_END = date(2026, 12, 31)
 
@@ -193,6 +206,20 @@ def month_of(when: str | date) -> int:
     if isinstance(when, date):
         return when.year * 12 + when.month - 1
     return int(when[:4]) * 12 + int(when[5:7]) - 1
+
+
+def wander(rng: random.Random, steps: int, lasts: float) -> list[float]:
+    """Standard normal values, each correlated with the one before."""
+    values = [rng.gauss(0, 1)]
+    while len(values) < steps:
+        values.append(lasts * values[-1] + math.sqrt(1 - lasts**2) * rng.gauss(0, 1))
+    return values
+
+
+def between(values: list[float], x: float) -> float:
+    """Linear interpolation."""
+    i = int(x)
+    return values[i] + (x - i) * (values[i + 1] - values[i])
 
 
 def pick(rng: random.Random, weights: dict[Any, float]) -> Any:
@@ -260,7 +287,7 @@ class Product:
     def on_sale(self, day: date) -> bool:
         return self.listed <= day and not (self.discontinued and self.discontinued <= day)
 
-    @property
+    @cached_property
     def popularity(self) -> float:
         return math.exp(0.5 * self.fame)
 
@@ -491,7 +518,8 @@ class Life:
             if mood not in self._interest:
                 self._interest[mood] = {p: s.interest(p) for p in catalogue}
             interest = self._interest[mood]
-            self._judged[month] = {p: s.judge(p, interest[p]) if p.child_age else interest[p] for p in catalogue}
+            self._judged[month] = {p: s.judge(p, interest[p]) if p.child_age and s.children else interest[p]
+                                   for p in catalogue}
         return self._judged[month]
 
     def fits(self, month: int, catalogue: list[Product]) -> dict[Product, tuple[float, Any]]:
@@ -680,6 +708,14 @@ class Customer:
     def __init__(self, life: Life, catalogue: list[Product]) -> None:
         self.life, self.catalogue, self.id = life, catalogue, opaque("C", life.id)
         self.orders: list[Order] = []
+        self.lines: list[tuple[Order, Line]] = []
+        self.families: set[str] = set()  # of everything bought, gifts included
+        # What was bought for the household, kept up to date because every purchase asks for it.
+        self.last: dict[Product, date] = {}
+        self.brands: set[str] = set()  # kept at least once
+        self.durables: dict[str, list[date]] = defaultdict(list)  # by subcategory
+        self._bases: dict[int, dict[Product, float]] = {}
+        self._drifts: dict[str, list[float]] = {}
         self.checkouts: list[Order] = []  # one line each
         self.pairs: dict[str, str] = {}  # sku -> pair_id
         self.due: list[tuple[date, Product, str | None, int]] = []  # (from when, what, size, slip)
@@ -691,53 +727,105 @@ class Customer:
         self.month = month_of(self.as_of)
 
     @property
-    def lines(self) -> list[tuple[Order, Line]]:
-        return [(o, x) for o in self.orders for x in o.lines]
-
-    @property
     def tenure(self) -> str:
         return TENURES[bisect_right((3, 15), len(self.orders) - 0.5)]
 
     @property
     def own(self) -> list[tuple[Order, Line]]:
-        """What was bought for the household and suited it: neither gifts nor whims."""
-        return [(o, x) for o, x in self.lines if x.kind not in ("gift", "atypical")]
+        """What was bought for the household and suited it, neither gifts nor whims, in the part of the ledger
+        that a request shows."""
+        shown = self.orders[first_visible([len(o.lines) for o in self.orders]) :]
+        return [(o, x) for o in shown for x in o.lines if x.kind not in ("gift", "atypical")]
 
     def shop(self) -> None:
         rng = stream(self.life.id, "orders")
         self.more = BASKET[0] + BASKET[1] * self.life.p["bulk"]
-        times, left = self._order_times(), MAX_LINES
-        for i, at in enumerate(times):
-            order = self._order(rng, at, min(6, left - (len(times) - i - 1)))
-            left -= len(order.lines)
-            self.orders.append(order)
+        for at in self._order_times():
+            self._enter(self._order(rng, at))
+
+    def _enter(self, order: Order) -> None:
+        self.orders.append(order)
+        for x in order.lines:
+            p, day = x.product, order.at.date()
+            self.lines.append((order, x))
+            self.families.add(p.family)
+            if x.kind != "gift":
+                self.last[p] = day
+                if not x.returned:
+                    self.brands.add(p.brand)
+                if not p.days:
+                    self.durables[p.subcategory].append(day)
 
     def _order_times(self) -> list[datetime]:
         """Gaps of even or uneven length, on a clock that runs faster in December and in busy times."""
-        rng, traits = stream(self.life.id, "days"), self.life.p
+        rng, traits, pace = stream(self.life.id, "days"), self.life.p, self.pace()
         first = self.opened + timedelta(days=rng.choice((0, 0, 0, 1, 2, 5)))  # an account is opened to buy something
         days = [first + timedelta(days=i) for i in range((self.as_of.date() - first).days)]
-        wanted = traits["orders_per_year"] * len(days) / 365.25
-        expected = min(wanted, 0.95 * MAX_LINES * (1 - self.more))
-        self.kept = expected / wanted
-        n = max(1, int(expected * rng.uniform(0.82, 1.0) + rng.random()))
-        clock = list(accumulate(self._rate(day) for day in days))
+        clock = list(accumulate(pace[month_of(day)] * self._rush(day) for day in days))
+        n = max(1, int(traits["orders_per_year"] * clock[-1] / 365.25 * rng.uniform(*LUCK) + rng.random()))
         spread = RHYTHM[0] * (RHYTHM[1] / RHYTHM[0]) ** traits["burst"]
         gaps = [rng.gammavariate(spread**-2, 1) for _ in range(n)]  # the last one is still open at the checkout
         passed = [0.0, *accumulate(gaps)]
         picked = [days[min(bisect_left(clock, t / passed[-1] * clock[-1]), len(days) - 1)] for t in passed[:-1]]
         return sorted(_clock(rng, day) for day in picked)
 
-    def _rate(self, day: date) -> float:
-        rate, month = MONTH_RATE[day.month - 1], month_of(day)
+    def _rush(self, day: date) -> float:
+        """The time of year, and the first months after an event."""
+        rate, month = MONTH_RATE[day.month - 1] / fmean(MONTH_RATE), month_of(day)
         for when, event, _, _ in self.life.events:
             if when - 3 * (event == "new_baby") <= month < when + 4:
                 rate *= BUSY.get(event, 1.0)
         return rate
 
-    def _order(self, rng: random.Random, at: datetime, room: int) -> Order:
+    def pace(self) -> dict[int, float]:
+        """Orders in each month over the person's long-run average: wandering, the lasting effects of events,
+        lapses and late starts. The wandering has a mean of 1 in the long run, not within each account's life."""
+        rng, traits = stream(self.life.id, "pace"), self.life.p
+        first, end = month_of(self.opened), month_of(CLOCK_END)
+        mix = 0.5 * traits["burst"] + 0.25 * traits["novelty"] + 0.25 * traits["impulsive"]
+        swing = min(0.6, SWING[0] + SWING[1] * mix * rng.uniform(0.3, 2.0))
+        mood = wander(rng, (end - first) // 3 + 2, PACE_LASTS)
+        out = {m: math.exp(swing * between(mood, (m - first) / 3) - swing**2 / 2) for m in range(first, end + 1)}
+        events, share = self.life.events, rng.choice(MARRIAGE)
+        for when, event, _, _ in events:
+            factor, months = LASTING.get(event, (share, 10**6) if event == "marriage" else (1.0, 0))
+            if factor < 1 and event in LASTING:
+                months = min([months, *(w - when for w, e, _, _ in events if e in RECOVERY and w > when)])
+            for m in range(max(when, first), min(when + months, end + 1)):
+                out[m] *= factor
+        self._break(rng, out, first)
+        return out
+
+    def _break(self, rng: random.Random, pace: dict[int, float], first: int) -> None:
+        """Some accounts take long to get going. Some that are over two years old stop for a while, or fade."""
+        luck, length, back = rng.random(), rng.randint(6, 18), rng.random() < SLOWER[0]
+        old = self.month - first >= 24
+        lapse = LAPSE[0] + LAPSE[1] * self.life.p["burst"]
+        busy = [when for when, event, _, _ in self.life.events if BUSY.get(event, 1) > 1]
+        starts = [m for m in range(first + 3, self.month - length - 1) if not any(m - 2 <= w < m + length for w in busy)]
+        if luck < lapse and starts and old:
+            begin = rng.choice(starts)
+            change = {m: 0.0 if m < begin + length else SLOWER[1] if back else 1.0 for m in pace if m >= begin}
+        elif lapse <= luck < lapse + FADE and old:
+            begin = rng.randint(first + 6, self.month - 6)
+            change = {m: SLOWER[1] for m in pace if m >= begin}
+        elif lapse + FADE <= luck < lapse + FADE + LATE_START:
+            change = {m: 0.07 for m in pace if m < first + length + 3}
+        else:
+            return
+        for m, factor in change.items():
+            pace[m] *= factor
+
+    def emphasis(self, tag: str, month: int) -> float:
+        """How much an interest is on this person's mind just now. It moves demand, never what suits them."""
+        if tag not in self._drifts:
+            self._drifts[tag] = wander(stream(self.life.id, "taste", tag), 14, TASTE_LASTS)
+        spread = TASTE_DRIFT[0] + TASTE_DRIFT[1] * self.life.p["novelty"]
+        return math.exp(spread * between(self._drifts[tag], (month - month_of("2021-01")) / 6))
+
+    def _order(self, rng: random.Random, at: datetime) -> Order:
         day, size, lines, source, traits = at.date(), 1, [], "own", self.life.p
-        while size < room and rng.random() < self.more:
+        while size < 6 and rng.random() < self.more:
             size += 1
         if rng.random() < GIFT_RATE * traits["gift_giver"] * (2.2 if day.month > 10 else 1):
             source, who = "gift", rng.choice(self.life.recipients)
@@ -745,8 +833,7 @@ class Customer:
                 lines += filter(None, [self.gift(rng, day, who, lines)])
         if not lines:
             source, lines = "own", self._own_basket(rng, day, size)
-            if len(lines) < room:
-                lines += filter(None, [self.spare(rng, day, lines)])
+            lines += filter(None, [self.spare(rng, day, lines)])
         rng.shuffle(lines)
         for line in lines:
             settle(rng, priced(rng, line, month_of(day), traits["thrift"], traits["bulk"]), self.life, at)
@@ -757,8 +844,7 @@ class Customer:
         lines: list[Line] = []
         for item in [d for d in self.due if d[0] <= day][: min(size, 2)]:
             self.due.remove(item)
-            if rng.random() < max(0.3, self.kept):  # else in an order that the ledger leaves out
-                lines += filter(None, [self.again(rng, item, day, lines)])
+            lines += filter(None, [self.again(rng, item, day, lines)])
         whim = IMPULSE_RATE[0] + IMPULSE_RATE[1] * self.life.p["impulsive"]
         while len(lines) < size:
             line = self.impulse(rng, day, lines) if rng.random() < whim else None
@@ -823,41 +909,51 @@ class Customer:
         class_taste = STANDING[t["standing"]]
         return {p: p.popularity * class_taste.get(p.top_tag, 1.0) * (p.price / p.usual) ** tilt for p in self.catalogue}
 
-    def demand(self, day: date, basket: list[Line]) -> dict[Product, float]:
-        """How much this person wants each product today, for the household."""
-        month, traits = month_of(day), self.life.p
-        state, leaning = self.life.state(month), self.leaning
+    def _base(self, month: int) -> dict[Product, float]:
+        """Demand in a month before looking at what was bought already."""
+        if month in self._bases:
+            return self._bases[month]
+        state, leaning, out = self.life.state(month), self.leaning, {}
         fits = self.life.fits(month, self.catalogue)
-        choice = Counter(why for _, why in fits.values())
-        bought = [(o.at.date(), x) for o, x in self.lines if x.kind != "gift"] + [(day, x) for x in basket]
-        last = {x.product: d for d, x in bought}
-        recent = Counter(x.product.subcategory for d, x in bought if not x.product.days and (day - d).days < 500)
-        kinds, brands = {p.subcategory for p in last}, {x.product.brand for _, x in bought if not x.returned}
-        loyal = math.exp(LOYALTY * (traits["brand_loyal"] - 0.3))
-        curious = math.exp(CURIOSITY * (traits["novelty"] - 0.5))
-        out = {}
-        for p, (a, why) in fits.items():
-            if not p.on_sale(day) or (p in last and (not p.days or (day - last[p]).days < 0.8 * p.days)):
-                continue
-            want = a**3 * leaning[p] * p.season[month % 12]
-            want /= choice[why] ** 0.6  # a wide range does not make an interest stronger
+        pull = {}
+        for why, choice in Counter(why for _, why in fits.values()).items():
+            pull[why] = choice**-0.6  # a wide range does not make an interest stronger
+            if isinstance(why, str):
+                pull[why] *= self.emphasis(why, month)
             if (theme := state.origin.get(why)) and month - self.life.events[theme[1]][0] < 8:
-                want *= 2  # gearing up
+                pull[why] *= 2  # gearing up
+        for p, (a, why) in fits.items():
+            want = a**3 * pull[why] * leaning[p] * p.season[month % 12]
             if p.price > state.comfort:
                 want *= math.exp(-0.5 * (math.log(p.price / state.comfort) / 0.9) ** 2)
-            if p.nursery_rebuy:
-                want *= 4
+            out[p] = want * (4 if p.nursery_rebuy else 1)
+        self._bases[month] = out
+        return out
+
+    def demand(self, day: date, basket: list[Line]) -> dict[Product, float]:
+        """How much this person wants each product today, for the household."""
+        traits, last = self.life.p, self.last | {x.product: day for x in basket}
+        brands = self.brands | {x.product.brand for x in basket}
+        kinds = {p.subcategory for p in last}
+        recent = Counter({k: sum((day - d).days < 500 for d in days) for k, days in self.durables.items()})
+        recent.update(x.product.subcategory for x in basket if not x.product.days)
+        loyal = math.exp(LOYALTY * (traits["brand_loyal"] - 0.3))
+        curious = math.exp(CURIOSITY * (traits["novelty"] - 0.5))
+        fresh, pull_of_new = day - timedelta(days=120), 1 + traits["novelty"] + traits["status"]
+        out = {}
+        for p, want in self._base(month_of(day)).items():
+            if (p in last and (not p.days or (day - last[p]).days < 0.8 * p.days)) or not p.on_sale(day):
+                continue
             if p.brand in brands:
                 want *= loyal
             if p.subcategory not in kinds:
                 want *= curious
-            upgrade = p.older in last and (day - last[p.older]).days > 240
-            if upgrade:
-                want *= 3
+            if p.older in last and (day - last[p.older]).days > 240:
+                want *= 3  # an upgrade
             elif not p.days:
                 want *= (0.35 if p.price > 60 else 0.7) ** recent[p.subcategory]
-            if (day - p.listed).days < 120:
-                want *= 1 + traits["novelty"] + traits["status"]  # the pull of the new
+            if p.listed > fresh:
+                want *= pull_of_new
             if p.newer and p.newer.on_sale(day):
                 want *= 0.05 if p.newer in last else 0.4
             out[p] = want
@@ -893,7 +989,7 @@ class Customer:
         return len(self.hints(p, month, 30)) >= 2
 
     def hints(self, p: Product, month: int, within: int = 10**6) -> list[Line]:
-        """Earlier lines that speak for this product: its subcategory, a strong interest tag of its own,
+        """Lines that a request shows and that speak for this product: its subcategory, a strong interest tag of its own,
         or things bought for a child who would by now be of the right age. The last `within` months count."""
         def speaks(o: Order, x: Line) -> bool:
             q, ago = x.product, month - month_of(o.at)
@@ -915,7 +1011,7 @@ class Customer:
             return False
         if p.size_kind in sizes and sizes[p.size_kind] not in p.sizes:
             return False
-        return p.family not in {x.product.family for _, x in self.lines} and self.life.out_of_place(p, month)
+        return p.family not in self.families and self.life.out_of_place(p, month)
 
     def impulse(self, rng: random.Random, day: date, basket: list[Line]) -> Line | None:
         month, taken = month_of(day), {x.product for x in basket}
@@ -935,8 +1031,10 @@ class Customer:
         state, own = who.state(month_of(day)), self.life.state(month_of(day))
         taken, weights = {x.product for _, x in self.lines} | {x.product for x in basket}, {}
         for p in self.catalogue:
+            if not p.on_sale(day) or p in taken:
+                continue
             a = state.affinity(p)
-            if a >= TYPICAL_FROM and p.on_sale(day) and p not in taken and who.size(p, state) and (not only or only(p)):
+            if a >= TYPICAL_FROM and who.size(p, state) and (not only or only(p)):
                 over = max(0.0, math.log(p.price / (0.8 * own.comfort)))
                 weights[p] = a * p.giftable * p.popularity * p.season[day.month - 1] * math.exp(-0.5 * (over / 0.7) ** 2)
         if not (p := choose(rng, weights, wish)):
