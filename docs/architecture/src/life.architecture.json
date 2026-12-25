@@ -15,13 +15,13 @@
       "id": "who",
       "type": "database",
       "label": "One person",
-      "sublabel": "tastes, family, pets, means, temperament",
+      "sublabel": "tastes, family, means, temperament",
       "pos": [
         30,
         56
       ],
       "size": [
-        386,
+        252,
         56
       ],
       "icon": "none"
@@ -30,13 +30,13 @@
       "id": "pace",
       "type": "backend",
       "label": "Pace drifts",
-      "sublabel": "busy years, quiet years",
+      "sublabel": "some years busy",
       "pos": [
         30,
         156
       ],
       "size": [
-        176,
+        118,
         56
       ],
       "icon": "none"
@@ -45,13 +45,28 @@
       "id": "taste",
       "type": "backend",
       "label": "Tastes drift",
-      "sublabel": "the emphasis shifts",
+      "sublabel": "emphasis shifts",
       "pos": [
-        240,
+        164,
         156
       ],
       "size": [
-        176,
+        118,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "year",
+      "type": "backend",
+      "label": "Calendar",
+      "sublabel": "seasons, sales",
+      "pos": [
+        298,
+        156
+      ],
+      "size": [
+        118,
         56
       ],
       "icon": "none"
@@ -60,7 +75,7 @@
       "id": "when",
       "type": "backend",
       "label": "Make the orders",
-      "sublabel": "days from the pace, items from the tastes",
+      "sublabel": "which days, which items; some wait for sales",
       "pos": [
         30,
         256
@@ -220,6 +235,14 @@
     {
       "id": "taste-when",
       "from": "taste",
+      "to": "when",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "year-when",
+      "from": "year",
       "to": "when",
       "variant": "emphasis",
       "fromSide": "bottom",

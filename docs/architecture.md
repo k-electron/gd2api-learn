@@ -151,8 +151,8 @@ The dashed box is the store's side. The model only ever sees requests built ther
 - **Long histories are cut.** The store keeps every order, but a request lists only the latest whole orders that fit in
   100 lines, and counts the older ones. The simulator uses the same rule to judge what the model could have noticed.
 - **[`score.py`](../gd2/shop/score.py) is the only code that puts answers next to the truth.**
-- **Simple rivals** ([`baselines.py`](../gd2/shop/baselines.py)) are plain rates and a small regression, made from the
-  same store records. They show what the API adds over easy methods.
+- **Simple rivals** ([`baselines.py`](../gd2/shop/baselines.py)) are plain rates, two small regressions and two rules for
+  what is out of character, made from the same store records. They show what the API adds over easy methods.
 - **Where the source comes from:** an AI wrote the people one by one; the products are expanded from
   hand-kept tables in [`catalogue.py`](../gd2/shop/catalogue.py) and its two companions.
 - **Same source, same files.** The build uses fixed random seeds. A rebuild from changed source gives new test orders,
@@ -181,15 +181,16 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
 
 [`simulate.py`](../gd2/shop/simulate.py) lives each person's life in the shop, order by order, up to their `as_of`.
 
-[![A person's tastes, family, pets, means and temperament set a pace and a taste that both drift over the years. The pace gives the order days, the tastes the items. Each order line is a rebuy, a want, a gift or a whim. The true chance of a return comes from misfit, faults, how far the listing oversells, price, habit, gift and whim. The outcome is drawn at random with that chance, and is recorded as kept or returned.](architecture/life.svg)](architecture/life.svg)
+[![A person's tastes, family, means and temperament set a pace and a taste that both drift over the years. Pace, tastes and the calendar of seasons and sales decide the order days and the items; some people wait for sales. Each order line is a rebuy, a want, a gift or a whim. The true chance of a return comes from misfit, faults, how far the listing oversells, price, habit, gift and whim. The outcome is drawn at random with that chance, and is recorded as kept or returned.](architecture/life.svg)](architecture/life.svg)
 
 - **People change.** A new baby, job, pet or home changes what they want from that month on, and how often they order:
   for a few months, or for a year or more after a baby, a first home or a lost job.
 - **Years differ too.** Each person's pace drifts, so a busy year can follow a quiet one. Some stop for months and come
   back, some fade, some start with one small order and buy a lot later. Within their interests, the emphasis shifts.
 - **The shop has seasons** ([`seasons.py`](../gd2/shop/seasons.py)). Electronics peak around Black Friday, toys before
-  Christmas, garden goods in spring; groceries hardly move. Some people wait for the sales, others ignore them. Presents
-  come back after Christmas. Everybody else's sales follow the same calendar.
+  Christmas, garden goods in spring; groceries hardly move. There are two sales, a week in July
+  and Black Friday week: some people wait for them, others ignore them. Presents come back after Christmas. Everybody
+  else's purchases follow the same calendar.
 - **Every order is kept**, so heavy buyers look heavy: a few have several hundred order lines.
 - **People differ.** Traits such as thrift, brand loyalty, impulsiveness and indecision are set per person, not per
   age group.
