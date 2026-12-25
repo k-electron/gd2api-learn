@@ -69,6 +69,42 @@ Child-related demand is not a tag. It is derived from household birth dates: pro
 ```
 `fit_bias`: -1 runs small, 0 true, 1 runs large. `consumable_days`: typical days until rebought.
 
+## Temperament and means (`source/traits.jsonl`, one line per persona, hidden)
+
+Added after measuring that the first build was too uniform: half of all customers placed 6-11 orders a
+year, 43% had the middle income, and impulsiveness and return habit moved together (r = 0.69).
+Values here override the same fields in the persona files.
+
+```json
+{"id": "p001", "orders_per_year": 9, "income": 3, "wealth": 2, "standing": "working|middle|upper_middle|upper",
+ "return_habit": 0.3, "impulsive": 0.4, "gift_giver": 0.5,
+ "thrift": 0.7, "status": 0.1, "brand_loyal": 0.6, "novelty": 0.2, "indecisive": 0.1,
+ "bulk": 0.5, "burst": 0.3, "why": "one line tying these to the backstory"}
+```
+
+| Trait | What it changes in the ledger |
+|---|---|
+| `orders_per_year` | how often they buy (2 to 80) |
+| `income`, `wealth` (1-5) | price level they reach for. They can differ: asset-rich pensioner, high earner in debt |
+| `standing` | taste and category mix, not price alone |
+| `thrift` | waits for discounts, picks the cheaper of similar items, whatever the income |
+| `status` | picks premium brands and prices, whatever the income |
+| `brand_loyal` | returns to brands already bought and kept |
+| `novelty` | tries new subcategories: a genuine first purchase, in character for them |
+| `indecisive` | orders two sizes or two similar items and sends one back |
+| `return_habit` | sends things back when unsure. A low value means keeping even bad buys |
+| `impulsive` | out-of-character lines |
+| `bulk` | larger baskets and quantities |
+| `burst` | clusters of orders with long gaps, against a steady rhythm |
+
+**People must differ within a demographic.** In every age-and-household group of 8 or more, orders per
+year span at least 5x, income covers at least 3 levels, and every trait has a standard deviation of
+at least 0.2. No two traits correlate above 0.4 across everyone, nor any trait with age or gender
+above 0.3. The ledger cap is 100 lines, so that heavy buyers look like heavy buyers.
+
+Persona questions gain `affluence` (low, middle, high; from `wealth`) and `bargain_hunter` (`thrift`
+at 0.6 or more).
+
 ## Store records (JSONL in `store/`, exactly these fields)
 
 - **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}`. SKU is
@@ -87,7 +123,7 @@ Child-related demand is not a tag. It is derived from household birth dates: pro
 ## Simulation
 
 Clock runs 2021-01 to 2026-12. Each person has one `as_of` in 2026-09-01..2026-12-15. Tenure at
-`as_of`: about 25% new (1-3 orders), 35% medium (4-15), 40% established (16+). At most 60 order lines
+`as_of`: about 25% new (1-3 orders), 35% medium (4-15), 40% established (16+). At most 100 order lines
 per person. Demand follows interests at that date, children's ages, pets, income, season, and rebuying
 of consumables. Around 15% of ordered lines are returned overall.
 

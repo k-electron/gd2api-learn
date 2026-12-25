@@ -1,0 +1,18 @@
+{
+  "model": "gemini-decision-2",
+  "mock": false,
+  "started": 1798224963.122106,
+  "finished": 1798225094.6049604,
+  "suites": [
+    "shop_no_history",
+    "shop_raw",
+    "shop_raw_stats",
+    "shop_raw_xml",
+    "shop_persona"
+  ],
+  "planned_items": 30,
+  "stopped_early": null,
+  "requests_sent": 30,
+  "answers_from_cache": 0,
+  "input_tokens": 91490
+}
