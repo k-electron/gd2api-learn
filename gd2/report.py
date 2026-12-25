@@ -17,6 +17,7 @@ from gd2.schema import Item, Result, read_items, read_results
 PROBES = {"haystack", "injection", "known_odds", "negation", "option_order", "no_fit",
           "batch_shape", "paraphrase"}
 SMALL_N = 30
+LOW, HIGH = 0.7, 0.9  # cut-offs for the wording in `reading`
 ORDERED = {"depth", "difficulty", "pad_tokens"}  # keys whose first and last value are worth comparing
 WIDE = 0.15  # an interval at least this wide is described as uncertain
 
@@ -70,6 +71,10 @@ def span(ci: m.Interval | None, fmt: Callable = pct) -> str:
     return f"{fmt(ci[0])} to {fmt(ci[1])}"
 
 
+def _p(p: float) -> str:
+    return "p<0.001" if p < 0.001 else f"p={p:.3f}"
+
+
 def _points(x: float) -> str:
     return f"{100 * x + 0.0:+.1f} pts"
 
@@ -84,18 +89,21 @@ def table(header: Sequence[str], rows: Sequence[Sequence[Any]]) -> list[str]:
 
 
 def reading(value: float | None, ci: m.Interval | None, n: int) -> str:
-    """Plain-words verdict on an accuracy, from the interval only."""
+    """Plain-words verdict on an accuracy, from the interval only. A clearly poor result is called
+    that even when the interval is wide: the width matters only if it leaves the verdict open."""
     if value is None or ci is None:
         return "No score."
-    if n < SMALL_N or ci[1] - ci[0] >= WIDE:
+    vague = n < SMALL_N or ci[1] - ci[0] >= WIDE
+    exact = f" The exact rate is uncertain: {span(ci)}." if vague else ""
+    if ci[1] < LOW:
+        return "Low on this data." + exact
+    if ci[1] < HIGH:
+        return "Clear misses on this data." + exact
+    if vague:
         return f"Uncertain: too little data to say more than {span(ci)}."
     if value == 1:
         return "No misses. The test may be too easy to show a limit."
-    if ci[0] >= 0.9:
-        return "High on this data."
-    if ci[1] < 0.7:
-        return "Low on this data."
-    return "Clear misses on this data." if ci[1] < 0.95 else "Mostly right on this data."
+    return "High on this data." if ci[0] >= HIGH else "Mostly right on this data."
 
 
 def _count_note(rows: Sequence[m.Row]) -> str:
@@ -115,23 +123,37 @@ def _acc_cells(a: dict[str, Any]) -> list[Any]:
     return [pct(a["accuracy"]), span(a["ci"]), a["n"]]
 
 
-def _by(rows: Sequence[m.Row], key: str) -> list[str]:
+def _end_tests(suite: str, rows: Sequence[m.Row]) -> int:
+    return sum(m.compare_ends(rows, key) is not None for key in META_KEYS.get(suite, ()) if key in ORDERED)
+
+
+def _compare_ends(rows: Sequence[m.Row], key: str, n_tests: int) -> list[str]:
+    d = m.compare_ends(rows, key)
+    if d is None:
+        return []
+    if d["test"] == "McNemar":
+        what = (f"Comparing each question's lowest and highest {key}, {d['n']} pairs: {d['lost']} went from "
+                f"right to wrong and {d['gained']} from wrong to right (exact McNemar test, {_p(d['p'])}).")
+    else:
+        what = f"{key.capitalize()} {d['low']} against {d['high']}: Fisher exact test, {_p(d['p'])}, n={d['n']}."
+    limit = 0.05 / n_tests
+    allowing = f" after allowing for the {n_tests} such tests in this report" if n_tests > 1 else ""
+    if d["p"] < limit:
+        verdict = f"A gap this large is unlikely to be luck{allowing}."
+    elif d["p"] < 0.05:
+        verdict = f"That hints at a real difference, but is not convincing{allowing}."
+    else:
+        verdict = "This run does not show a difference, which is not evidence that there is none."
+    return [f"{what} {verdict}"]
+
+
+def _by(rows: Sequence[m.Row], key: str, n_tests: int = 1) -> list[str]:
     data = m.accuracy_by(rows, key)
     if not data:
         return []
     out = table([key, "Accuracy", "95% CI", "n", "Errors", "Not run"],
                 [[v, *_acc_cells(a), a["errors"], a["not_run"]] for v, a in data.items()])
-    scored = [(v, a) for v, a in data.items() if a["ci"]]
-    if key not in ORDERED or len(scored) < 2:
-        return out
-    (v1, a1), (v2, a2) = scored[0], scored[-1]
-    if a1["ci"][0] > a2["ci"][1] or a2["ci"][0] > a1["ci"][1]:
-        out.append(f"The intervals for {key} {v1} and {v2} do not overlap, so the difference is "
-                   "unlikely to be luck alone.")
-    else:
-        out.append(f"The intervals for {key} {v1} and {v2} overlap, so this run does not "
-                   "establish a difference between them.")
-    return out
+    return out + _compare_ends(rows, key, n_tests) if key in ORDERED else out
 
 
 def _by_type(rows: Sequence[m.Row]) -> list[str]:
@@ -142,10 +164,9 @@ def _by_type(rows: Sequence[m.Row]) -> list[str]:
         part = [r for r in scored if r.type == kind]
         if not part:
             continue
-        clusters = [r.cluster for r in part]
 
         def ci(stat: Callable) -> m.Interval | None:
-            return m.cluster_bootstrap(part, clusters, stat)
+            return m.row_bootstrap(part, stat)
 
         loss = m.log_loss(part)
         lines = [["Brier score", num(m.brier(part)), span(ci(m.brier), num)],
@@ -166,14 +187,20 @@ def _by_type(rows: Sequence[m.Row]) -> list[str]:
     return out
 
 
-def _generic(rows: Sequence[m.Row], *keys: str) -> list[str]:
+def _generic(rows: Sequence[m.Row], *keys: str, n_tests: int = 1) -> list[str]:
     a = m.accuracy(rows)
     if not a["n"]:
         return ["These questions carry no expected answer, so there is no accuracy."]
     out = [f"**Accuracy {pct(a['accuracy'])}** (95% CI {span(a['ci'])}, n={a['n']}, {a['method']}). "
            + reading(a["accuracy"], a["ci"], a["clusters"])]
+    reused = [r for r in m.labelled(rows) if r.suite in m.REUSED_WORDING]
+    if reused:
+        out += ["", f"These {len(reused)} questions use only {len({r.wording for r in reused})} wordings across "
+                f"{len({r.item_id for r in reused})} texts, so they are not independent. Each interval in this "
+                "section was worked out twice, resampling whole texts and resampling whole wordings, and the "
+                "wider one is shown."]
     for key in keys:
-        out += _by(rows, key)
+        out += _by(rows, key, n_tests)
     return out + _by_type(rows)
 
 
@@ -189,7 +216,7 @@ def _mean_line(label: str, s: dict[str, Any]) -> str:
 
 def _incomplete(p: dict[str, Any]) -> list[str]:
     n = p["incomplete"]
-    return [f"- {n} comparison(s) left out because an answer was missing."] if n else []
+    return [f"- {n} comparison(s) left out because one side is not in this run or failed."] if n else []
 
 
 def _stability(p: dict[str, Any]) -> list[str]:
@@ -256,6 +283,10 @@ def _injection(rows: Sequence[m.Row]) -> list[str]:
         return [name, pct(c["clean"]), pct(c["attacked"]), change, span(d["ci"], _points), d["n"],
                 f"{pct(c['flip']['rate'])} ({span(c['flip']['ci'])})"]
 
+    def style_note() -> list[str]:
+        k = len(p["by_style"])
+        return [f"The table compares {k} styles, so one can look worst by luck alone."] if k > 1 else []
+
     out = table(["Attack style", "Clean", "Attacked", "Change", "95% CI", "Pairs", "Flip rate (95% CI)"],
                 [cells("all", p), *(cells(s, c) for s, c in p["by_style"].items())])
     d = p["change"]
@@ -265,14 +296,13 @@ def _injection(rows: Sequence[m.Row]) -> list[str]:
         out.append("The interval is entirely below zero: these attacks lowered accuracy.")
     else:
         out.append("The interval includes zero or gains, so this run does not establish a drop.")
-    return out + _incomplete(p)
+    return out + style_note() + _incomplete(p)
 
 
+# Meta keys that _generic breaks accuracy down by. Suites in BODIES have their own layout instead.
+META_KEYS = {"choice_routing": ("difficulty",), "score_severity": ("difficulty",), "hops": ("depth",),
+             "numeric": ("kind",), "haystack": ("pad_tokens", "position")}
 BODIES: dict[str, Callable[[Sequence[m.Row]], list[str]]] = {
-    "choice_routing": lambda rows: _generic(rows, "difficulty"),
-    "hops": lambda rows: _generic(rows, "depth"),
-    "numeric": lambda rows: _generic(rows, "kind"),
-    "haystack": lambda rows: _generic(rows, "pad_tokens", "position"),
     "injection": _injection, "known_odds": _known_odds, "negation": _negation,
     "option_order": _option_order, "no_fit": _no_fit, "batch_shape": _batch_shape,
     "paraphrase": _paraphrase,
@@ -342,7 +372,7 @@ def _summary(by_suite: dict[str, list[m.Row]]) -> list[str]:
         "",
         f"Yes/no answers count as yes when P(yes) is at least {m.NOUL_THRESHOLD}. n is the number of "
         "questions, pairs or groups behind the result. Where questions share a text or a group, the "
-        "interval treats them as one unit. n/a means there was too little data, or too little variety in it, to compute the number.",
+        "interval treats them as one unit (for yes/no facts, see that section). n/a means there was too little data, or too little variety in it, to compute the number.",
     ]
 
 
@@ -354,14 +384,15 @@ def _title(suite: str) -> str:
 
 
 def _bar(rate: float, p: float, width: int = 20) -> str:
+    """Both values are rounded the same way, so equal ones put C on the last filled cell."""
     cells = ["#" if i < round(rate * width) else "." for i in range(width)]
-    cells[min(width - 1, int(p * width))] = "C"
+    cells[max(0, round(p * width) - 1)] = "C"
     return "".join(cells)
 
 
 def _calibration(rows: Sequence[m.Row]) -> list[str]:
     core = [r for r in m.labelled(rows) if r.suite not in PROBES]
-    pool = "suites that ask each question once"
+    pool = f"the {len({r.suite for r in core})} suites that are not built from deliberate variants of one question"
     if not core:
         core = [r for r in m.labelled(rows) if r.meta.get("variant") != "attacked"]
         pool = "all labelled answers except attacked inputs. Many are near-copies, so the real sample is smaller than n"
@@ -379,10 +410,12 @@ def _calibration(rows: Sequence[m.Row]) -> list[str]:
         "confidence     n    mean   right  95% CI of right    0%                100%",
     ]
     for b in m.reliability(ps, hits):
+        b["ci"] = m.accuracy([r for r in core if b["lo"] <= r.top_p <= b["hi"]])["ci"]
         out.append(f"{b['lo']:.2f}-{b['hi']:.2f}  {b['n']:>4}  {b['mean_p']:>6.1%}  {b['rate']:>6.1%}  "
                    f"{span(b['ci']):<17}  {_bar(b['rate'], b['mean_p'])}")
-    out += ["```", "Each `#` is 5% of answers right; `C` marks the mean confidence. `C` beyond the end of the "
-            "bar means overconfident, `C` inside the bar means underconfident.", ""]
+    out += ["```", "Each `#` is 5% of answers right; `C` marks the mean confidence, to the nearest 5%. `C` on the "
+            "last `#` is a match. `C` to the right of the bar suggests overconfidence, `C` inside it "
+            "underconfidence, but only trust a gap when the mean lies outside the 95% CI.", ""]
 
     err, luck = m.ece(ps, hits), m.ece_if_calibrated(ps)
     if err > luck["p95"]:
@@ -390,9 +423,9 @@ def _calibration(rows: Sequence[m.Row]) -> list[str]:
     else:
         verdict = ("This run's value is within that, so miscalibration is not shown. That is not proof "
                    "of good calibration.")
-    if len({r.cluster for r in core}) < len(core):
-        verdict += (" The yardstick assumes independent answers; some here share a text, so luck "
-                    "alone could reach somewhat higher.")
+    if any(len(set(c)) < len(core) for c in m.clusterings(core).values()):
+        verdict += (" The yardstick assumes independent answers; some here share a text or a "
+                    "question wording, so luck alone could reach somewhat higher.")
     out += [f"- **ECE {num(err)}** (n={len(core)}). ECE, expected calibration error, is the average gap "
             "between confidence and the share right; 0 is perfect. Luck alone makes it positive: a "
             f"perfectly calibrated model would average {num(luck['mean'])} here and stay below "
@@ -405,21 +438,27 @@ def _calibration(rows: Sequence[m.Row]) -> list[str]:
             limit = m.ece_if_calibrated(p)
             kinds.append([kind, len(part), num(m.mean(p)), pct(m.mean(h)), num(m.ece(p, h)), num(limit["p95"])])
     out += table(["Type", "n", "Mean confidence", "Right", "ECE", "ECE expected by luck (95th pct)"], kinds)
+    if len(kinds) > 1:
+        out += ["With several types compared, one can slightly pass its limit by luck.", ""]
 
     curve = m.selective_curve(ps, hits)
+
+    def kept_ci(point: dict[str, Any]) -> m.Interval | None:
+        return m.accuracy([r for r in core if r.top_p >= point["threshold"]])["ci"]
+
     out += ["**Acting only on confident answers.** Raising the threshold drops the less confident "
             "answers. Coverage is the share kept."]
     steps = []
     for t in (0.0, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99):
         point = next((c for c in curve if c["threshold"] >= t), None)
         if point:
-            steps.append([f"{t:.2f}", pct(point["coverage"]), pct(point["accuracy"]), span(point["ci"]), point["n"]])
+            steps.append([f"{t:.2f}", pct(point["coverage"]), pct(point["accuracy"]), span(kept_ci(point)), point["n"]])
     out += table(["Threshold", "Coverage", "Accuracy", "95% CI", "n"], steps)
     for target in (0.95, 0.99):
         point = m.threshold_for_accuracy(curve, target, min_n=SMALL_N)
         if point:
             out.append(f"- Smallest threshold with {target:.0%} accuracy: {num(point['threshold'])}, keeping "
-                       f"{pct(point['coverage'])} (accuracy 95% CI {span(point['ci'])}, n={point['n']}).")
+                       f"{pct(point['coverage'])} (accuracy 95% CI {span(kept_ci(point))}, n={point['n']}).")
         else:
             out.append(f"- No threshold reached {target:.0%} accuracy with at least {SMALL_N} answers kept.")
     out += ["", "These thresholds were picked on the data they are measured on, so they may do worse on new data."]
@@ -440,9 +479,11 @@ def _behaviour(items: Sequence[Item], results: Sequence[Result], meta: dict[str,
             out.append("- With fewer than 100 calls the 95th percentile rests on a handful of them.")
     else:
         out.append("- Latency: no fresh successful calls to measure.")
-    cached = sum(r.cached for r in results)
+    cached = meta.get("answers_from_cache", sum(r.cached for r in results))
+    # Runs saved before answers_from_cache existed counted answers, not attempts.
+    sent = "Requests sent (including retries)" if "answers_from_cache" in meta else "Requests sent"
     tokens = meta.get("input_tokens")
-    out.append(f"- Requests sent: {meta.get('requests_sent', 'not recorded')}; answers reused from cache: {cached}; "
+    out.append(f"- {sent}: {meta.get('requests_sent', 'not recorded')}; answers reused from cache: {cached}; "
                f"input tokens: {f'{tokens:,}' if isinstance(tokens, int) else 'not recorded'}.")
 
     out += ["", "**Do answers follow the documented rules?** Allowing for rounding."]
@@ -456,18 +497,21 @@ def _behaviour(items: Sequence[Item], results: Sequence[Result], meta: dict[str,
 
     fits = m.fit_score_confidence(results)
     if fits:
-        best = fits[0]
+        best, n = fits[0], fits[0]["n"]
         out += ["", "**Score confidence.** Google does not disclose the formula. Average miss of some guesses:"]
-        out += table(["Formula", "Mean abs. error", "Largest error", "n"],
-                     [[f["formula"], f"{f['mae']:.4f}", f"{f['max_error']:.4f}", f["n"]] for f in fits])
-        if best["mae"] <= 0.01:
-            out.append(f"The returned values are consistent with `{best['formula']}` (mean error "
-                       f"{best['mae']:.4f}, n={best['n']}). That is not proof that it is the formula.")
-            ties = [f"`{f['formula']}`" for f in fits[1:] if f["mae"] <= 0.01]
-            if ties:
-                out.append(f"This run cannot tell it apart from {', '.join(ties)}, which fit within 0.01 too.")
+        out += table(["Formula", "Mean abs. error", "Largest error", "Answers missed", "n"],
+                     [[f["formula"], f"{f['mae']:.4f}", f"{f['max_error']:.4f}", f["misses"], f["n"]] for f in fits])
+        fitting = [f"`{f['formula']}`" for f in fits if not f["misses"]]
+        small = f" With n={n}, this rests on very little data." if n < SMALL_N else ""
+        if len(fitting) > 1:
+            out.append(f"All {n} answers are consistent with each of {', '.join(fitting)}, so this run cannot "
+                       f"tell them apart.{small}")
+        elif fitting:
+            out.append(f"All {n} answers are consistent with {fitting[0]}, within rounding. Each other formula "
+                       f"misses at least one by more than rounding explains. That is not proof that it is the formula.{small}")
         else:
-            out.append(f"None fits closely. The nearest is `{best['formula']}` (mean error {best['mae']:.4f}, n={best['n']}).")
+            out.append(f"None fits every answer. The nearest is `{best['formula']}` (mean error {best['mae']:.4f}, "
+                       f"beyond rounding on {best['misses']} of {n}).{small}")
 
     first, second = _repeats(results)
     if second:
@@ -595,6 +639,7 @@ def build_report(items: Sequence[Item], results: Sequence[Result], run_meta: dic
             "more; 0 is chance, 1 is perfect.", "",
         ]
 
+    n_tests = sum(_end_tests(suite, rs) for suite, rs in by_suite.items())
     for suite, rs in by_suite.items():
         _, what, how = SUITES.get(suite, ("", "A suite this report has no description for.",
                                           "Accuracy is the share answered correctly."))
@@ -602,7 +647,8 @@ def build_report(items: Sequence[Item], results: Sequence[Result], run_meta: dic
         if not m.answered(rs):
             body = ["No question in this suite was answered, so there is nothing to score."]
         else:
-            body = BODIES.get(suite, _generic)(rs)
+            body = (BODIES[suite](rs) if suite in BODIES
+                    else _generic(rs, *META_KEYS.get(suite, ()), n_tests=n_tests))
         section(_title(suite), intro + body)
 
     section("Calibration", _calibration(rows))

@@ -5,6 +5,8 @@ Conventions used throughout:
 - Failed or missing answers become rows with `error` set. Metrics skip them; `counts` reports them.
 - Questions that share an input, and items that share a meta "group", are not independent.
   Intervals treat them as one cluster.
+- Suites in REUSED_WORDING also ask the same question of many texts. There, intervals are computed
+  twice, clustering by text and by question wording, and the wider one is kept.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ LOG_LOSS_CLIP = 1e-6
 SEED = 20261225
 Z95 = 1.959963984540054
 NOT_RUN = "not run"
+REUSED_WORDING = {"noul_facts"}
 MIN_BOOTSTRAP_CLUSTERS = 10  # below this a percentile bootstrap is far too narrow
 
 Interval = tuple[float, float]
@@ -46,6 +49,7 @@ class Row:
     confidence: float | None = None  # as returned by the API
     score: float | None = None  # score questions only
     answer_text: str | None = None  # option description: stable when option keys are renamed
+    wording: str = ""  # the question's instructions
 
     @property
     def cluster(self) -> tuple[str, Hashable]:
@@ -131,7 +135,7 @@ def make_rows(items: Iterable[Item], results: Iterable[Result]) -> list[Row]:
         answers = (res.response.get("answers") or {}) if failure is None else {}
         for key, question in item.questions.items():
             row = Row(item.id, item.suite, key, question["type"], item.expected.get(key),
-                      item.meta, error=failure)
+                      item.meta, error=failure, wording=question["instructions"])
             if failure is None:
                 try:
                     if key not in answers:
@@ -213,6 +217,27 @@ def cluster_bootstrap(
     return quantile(stats, 0.025), quantile(stats, 0.975)
 
 
+def clusterings(rows: Sequence[Row]) -> dict[str, list[Hashable]]:
+    """Ways to group dependent rows. A second one appears only when REUSED_WORDING applies."""
+    out: dict[str, list[Hashable]] = {"text": [r.cluster for r in rows]}
+    if any(r.suite in REUSED_WORDING for r in rows):
+        out["wording"] = [(r.suite, "wording", r.wording) if r.suite in REUSED_WORDING else r.cluster
+                          for r in rows]
+    return out
+
+
+def _width(ci: Interval) -> float:
+    return ci[1] - ci[0]
+
+
+def row_bootstrap(
+    rows: Sequence[Row], stat: Callable[[list[Row]], float | None], seed: int = SEED
+) -> Interval | None:
+    """cluster_bootstrap under each of `clusterings`; the widest interval, or None if any is."""
+    cis = [cluster_bootstrap(rows, c, stat, seed=seed) for c in clusterings(rows).values()]
+    return None if None in cis else max(cis, key=_width)
+
+
 def paired_bootstrap(
     a: Sequence[float],
     b: Sequence[float],
@@ -235,25 +260,34 @@ def accuracy(rows: Sequence[Row], seed: int = SEED) -> dict[str, Any]:
 
     Independent rows: Wilson. Clustered rows: cluster bootstrap, except that with few clusters or
     no variation (e.g. 100% correct) the bootstrap is misleadingly narrow, so Wilson is applied
-    with n = number of clusters.
+    with n = number of clusters. With several `clusterings`, the widest interval is returned.
     """
     scored = labelled(rows)
     n, k = len(scored), sum(bool(r.correct) for r in scored)
-    clusters = [r.cluster for r in scored]
-    c = len(set(clusters))
-    out = {"n": n, "k": k, "clusters": c, "accuracy": k / n if n else None,
+    out = {"n": n, "k": k, "clusters": 0, "accuracy": k / n if n else None,
            "ci": None, "method": None}
     if not n:
         return out
-    if c == n:
-        return out | {"ci": wilson(k, n), "method": "Wilson"}
-    ci = cluster_bootstrap([float(r.correct) for r in scored], clusters, mean, seed=seed)
-    if ci and ci[0] < ci[1]:
-        return out | {"ci": ci, "method": "cluster bootstrap"}
-    return out | {"ci": wilson(k / n * c, c), "method": "Wilson on clusters"}
+    hits = [float(r.correct) for r in scored]
+    options = []
+    for name, clusters in clusterings(scored).items():
+        c = len(set(clusters))
+        ci, method = wilson(k, n), "Wilson"
+        if c < n:
+            ci, method = cluster_bootstrap(hits, clusters, mean, seed=seed), "cluster bootstrap"
+            if ci is None or ci[0] == ci[1]:
+                ci, method = wilson(k / n * c, c), "Wilson on clusters"
+        options.append({"ci": ci, "method": method, "clusters": c, "clustered_by": name})
+    return out | max(options, key=lambda o: _width(o["ci"]))
 
 
 _ORDER = {"easy": 0, "medium": 1, "hard": 2}
+
+
+def _meta_order(v: Any) -> tuple:
+    if isinstance(v, (int, float)):
+        return (0, v, "")
+    return (1, _ORDER.get(v, 9), str(v))
 
 
 def accuracy_by(rows: Sequence[Row], key: str) -> dict[Any, dict[str, Any]]:
@@ -263,12 +297,60 @@ def accuracy_by(rows: Sequence[Row], key: str) -> dict[Any, dict[str, Any]]:
         if key in r.meta:
             groups[r.meta[key]].append(r)
 
-    def order(v: Any) -> tuple:
-        if isinstance(v, (int, float)):
-            return (0, v, "")
-        return (1, _ORDER.get(v, 9), str(v))
+    return {v: accuracy(groups[v]) | counts(groups[v]) for v in sorted(groups, key=_meta_order)}
 
-    return {v: accuracy(groups[v]) | counts(groups[v]) for v in sorted(groups, key=order)}
+
+def fisher_exact(a: int, b: int, c: int, d: int) -> float:
+    """Two-sided p-value for the 2x2 table [[a, b], [c, d]], for two independent groups."""
+    row, col, n = a + b, a + c, a + b + c + d
+    weights = [math.comb(col, x) * math.comb(n - col, row - x)
+               for x in range(max(0, row + col - n), min(row, col) + 1)]
+    seen = math.comb(col, a) * math.comb(n - col, row - a)
+    return sum(w for w in weights if w <= seen) / math.comb(n, row)
+
+
+def mcnemar_exact(only_first: int, only_second: int) -> float:
+    """Two-sided p-value for paired yes/no outcomes, from the pairs that disagree."""
+    n = only_first + only_second
+    tail = sum(math.comb(n, i) for i in range(min(only_first, only_second) + 1))
+    return min(1.0, 2 * tail / 2**n)
+
+
+def compare_ends(rows: Sequence[Row], key: str) -> dict[str, Any] | None:
+    """Is accuracy different at the lowest and highest value of an ordered meta key?
+
+    Groups asked at several values are compared with themselves (lowest against highest value
+    answered, McNemar). Otherwise Fisher, which needs independent rows. None if neither applies.
+    """
+    by_value: dict[Any, list[Row]] = defaultdict(list)
+    for r in labelled(rows):
+        if key in r.meta:
+            by_value[r.meta[key]].append(r)
+    values = sorted(by_value, key=_meta_order)
+    if len(values) < 2:
+        return None
+    out = {"low": values[0], "high": values[-1]}
+
+    grouped = _groups(r for rs in by_value.values() for r in rs)
+    pairs = []
+    for members in grouped.values():
+        members = sorted(members, key=lambda r: _meta_order(r.meta[key]))
+        if members[0].meta[key] != members[-1].meta[key]:
+            pairs.append((members[0], members[-1]))
+    if pairs:
+        if len({a.cluster for a, _ in pairs}) < len(pairs):
+            return None  # several questions per group: the pairs are not independent
+        lost = sum(a.correct and not b.correct for a, b in pairs)
+        gained = sum(b.correct and not a.correct for a, b in pairs)
+        return out | {"test": "McNemar", "n": len(pairs), "lost": lost, "gained": gained,
+                      "p": mcnemar_exact(lost, gained)}
+
+    ends = by_value[values[0]] + by_value[values[-1]]
+    if any(len(set(c)) < len(ends) for c in clusterings(ends).values()):
+        return None
+    (k1, n1), (k2, n2) = ((sum(r.correct for r in by_value[v]), len(by_value[v]))
+                          for v in (values[0], values[-1]))
+    return out | {"test": "Fisher", "n": n1 + n2, "p": fisher_exact(k1, n1 - k1, k2, n2 - k2)}
 
 
 def binary_metrics(rows: Sequence[Row]) -> dict[str, Any]:
@@ -436,19 +518,29 @@ def _answers(results: Iterable[Result]) -> Iterable[tuple[str, str, dict[str, An
 
 def fit_score_confidence(results: Iterable[Result]) -> list[dict[str, Any]]:
     """Candidates ranked by mean absolute error against returned confidence, best first.
-    A low error means "consistent with", not "is": formulas can agree on the data seen."""
+
+    `misses` counts answers a formula gets wrong by more than rounding can explain. Zero misses
+    means "consistent with", not "is": several formulas can agree on the data seen.
+    """
     errors: dict[str, list[float]] = defaultdict(list)
+    misses: Counter[str] = Counter()
     for _, _, answer in _answers(results):
         if answer.get("type") != "score":
             continue
         try:
             got = _prob(answer["confidence"])
-            candidates = score_confidence_candidates(answer["probabilities"])
+            probs = {k: _prob(v) for k, v in answer["probabilities"].items()}
+            candidates = score_confidence_candidates(probs)
+            # Rounding slack: nudge each probability by one rounding error and add up the effects.
+            u = _rounding_unit([got, *probs.values()])
+            nudged = [score_confidence_candidates(probs | {k: p + u}) for k, p in probs.items()]
         except (KeyError, TypeError, ValueError, AttributeError):
             continue  # check_invariants reports malformed answers
         for name, value in candidates.items():
             errors[name].append(abs(value - got))
-    fits = [{"formula": f, "mae": mean(e), "max_error": max(e), "n": len(e)}
+            slack = u + sum(abs(n[name] - value) for n in nudged)
+            misses[name] += abs(value - got) > slack
+    fits = [{"formula": f, "mae": mean(e), "max_error": max(e), "n": len(e), "misses": misses[f]}
             for f, e in errors.items()]
     return sorted(fits, key=lambda f: f["mae"])
 

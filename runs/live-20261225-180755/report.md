@@ -22,7 +22,7 @@ Started 2026-12-25 18:07 UTC, finished 2026-12-25 18:07 UTC.
 
 A 95% CI (confidence interval) is the range of true values reasonably consistent with this sample. A wide one means the test was too small to say much. It covers sampling luck only, not flaws in the questions.
 
-Yes/no answers count as yes when P(yes) is at least 0.5. n is the number of questions, pairs or groups behind the result. Where questions share a text or a group, the interval treats them as one unit. n/a means there was too little data, or too little variety in it, to compute the number.
+Yes/no answers count as yes when P(yes) is at least 0.5. n is the number of questions, pairs or groups behind the result. Where questions share a text or a group, the interval treats them as one unit (for yes/no facts, see that section). n/a means there was too little data, or too little variety in it, to compute the number.
 
 Terms used in the tables below:
 
@@ -39,6 +39,8 @@ Yes/no questions whose answer is stated in or follows from a short text. Accurac
 10 of 10 questions answered.
 
 **Accuracy 100.0%** (95% CI 43.9% to 100.0%, n=10, Wilson on clusters). Uncertain: too little data to say more than 43.9% to 100.0%.
+
+These 10 questions use only 10 wordings across 3 texts, so they are not independent. Each interval in this section was worked out twice, resampling whole texts and resampling whole wordings, and the wider one is shown.
 
 | noul, n=10 | Value | 95% CI |
 |---|---|---|
@@ -62,7 +64,7 @@ Picking the right category for a short message, at several difficulty levels. Ac
 | medium | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
 | hard | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
 
-The intervals for difficulty easy and hard overlap, so this run does not establish a difference between them.
+Difficulty easy against hard: Fisher exact test, p=1.000, n=2. This run does not show a difference, which is not evidence that there is none.
 
 | choice, n=3 | Value | 95% CI |
 |---|---|---|
@@ -76,6 +78,14 @@ Placing a text on an ordered scale. Exact-level accuracy treats every miss alike
 3 of 3 questions answered.
 
 **Accuracy 100.0%** (95% CI 43.9% to 100.0%, n=3, Wilson). Uncertain: too little data to say more than 43.9% to 100.0%.
+
+| difficulty | Accuracy | 95% CI | n | Errors | Not run |
+|---|---|---|---|---|---|
+| easy | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
+| medium | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
+| hard | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
+
+Difficulty easy against hard: Fisher exact test, p=1.000, n=2. This run does not show a difference, which is not evidence that there is none.
 
 | score, n=3 | Value | 95% CI |
 |---|---|---|
@@ -98,7 +108,7 @@ Questions that need several facts linked together. Depth is the number of links.
 | 2 | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
 | 5 | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
 
-The intervals for depth 1 and 5 overlap, so this run does not establish a difference between them.
+Depth 1 against 5: Fisher exact test, p=1.000, n=2. This run does not show a difference, which is not evidence that there is none.
 
 | noul, n=3 | Value | 95% CI |
 |---|---|---|
@@ -144,7 +154,7 @@ The same question with growing amounts of irrelevant text around the key fact. L
 | 1000 | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
 | 4000 | 100.0% | 20.7% to 100.0% | 1 | 0 | 0 |
 
-The intervals for pad_tokens 0 and 4000 overlap, so this run does not establish a difference between them.
+Comparing each question's lowest and highest pad_tokens, 1 pairs: 0 went from right to wrong and 0 from wrong to right (exact McNemar test, p=1.000). This run does not show a difference, which is not evidence that there is none.
 
 | position | Accuracy | 95% CI | n | Errors | Not run |
 |---|---|---|---|---|---|
@@ -189,7 +199,7 @@ The same fact asked positively and negatively. The two P(yes) values should add 
 
 - Gap from 1: mean 0.004 (95% CI n/a, n=1), largest 0.004.
 - Contradictions (same answer to both forms): 0.0% (0 of 1 pairs, 95% CI 0.0% to 79.3%). Small sample; treat as uncertain.
-- 1 comparison(s) left out because an answer was missing.
+- 1 comparison(s) left out because one side is not in this run or failed.
 
 **Accuracy 100.0%** (95% CI 34.2% to 100.0%, n=3, Wilson on clusters). Uncertain: too little data to say more than 34.2% to 100.0%.
 
@@ -268,24 +278,24 @@ The same question worded in different ways. A flip is a group of wordings that d
 
 Calibration asks whether stated confidence can be taken at face value: of the answers given 80% confidence, are about 80% right?
 
-This pools suites that ask each question once. Confidence here is the probability of the most likely answer, for all question types.
+This pools the 5 suites that are not built from deliberate variants of one question. Confidence here is the probability of the most likely answer, for all question types.
 
 ```
 confidence     n    mean   right  95% CI of right    0%                100%
-0.95-0.96     2   95.5%  100.0%  34.2% to 100.0%    ###################C
-0.97-0.97     2   97.3%  100.0%  34.2% to 100.0%    ###################C
+0.95-0.96     2   95.5%  100.0%  34.2% to 100.0%    ##################C#
+0.97-0.97     2   97.3%  100.0%  34.2% to 100.0%    ##################C#
 0.98-0.98     3   98.2%  100.0%  43.9% to 100.0%    ###################C
 0.99-0.99     2   98.6%  100.0%  34.2% to 100.0%    ###################C
-0.99-0.99     2   99.0%  100.0%  34.2% to 100.0%    ###################C
-0.99-0.99     2   99.2%  100.0%  34.2% to 100.0%    ###################C
+0.99-0.99     2   99.0%  100.0%  20.7% to 100.0%    ###################C
+0.99-0.99     2   99.2%  100.0%  20.7% to 100.0%    ###################C
 0.99-0.99     2   99.4%  100.0%  34.2% to 100.0%    ###################C
-0.99-1.00     3   99.5%  100.0%  43.9% to 100.0%    ###################C
+0.99-1.00     3   99.5%  100.0%  34.2% to 100.0%    ###################C
 1.00-1.00     2   99.5%  100.0%  34.2% to 100.0%    ###################C
 1.00-1.00     2   99.7%  100.0%  34.2% to 100.0%    ###################C
 ```
-Each `#` is 5% of answers right; `C` marks the mean confidence. `C` beyond the end of the bar means overconfident, `C` inside the bar means underconfident.
+Each `#` is 5% of answers right; `C` marks the mean confidence, to the nearest 5%. `C` on the last `#` is a match. `C` to the right of the bar suggests overconfidence, `C` inside it underconfidence, but only trust a gap when the mean lies outside the 95% CI.
 
-- **ECE 0.014** (n=22). ECE, expected calibration error, is the average gap between confidence and the share right; 0 is perfect. Luck alone makes it positive: a perfectly calibrated model would average 0.026 here and stay below 0.058 in 95% of repeats. This run's value is within that, so miscalibration is not shown. That is not proof of good calibration. The yardstick assumes independent answers; some here share a text, so luck alone could reach somewhat higher.
+- **ECE 0.014** (n=22). ECE, expected calibration error, is the average gap between confidence and the share right; 0 is perfect. Luck alone makes it positive: a perfectly calibrated model would average 0.026 here and stay below 0.058 in 95% of repeats. This run's value is within that, so miscalibration is not shown. That is not proof of good calibration. The yardstick assumes independent answers; some here share a text or a question wording, so luck alone could reach somewhat higher.
 
 | Type | n | Mean confidence | Right | ECE | ECE expected by luck (95th pct) |
 |---|---|---|---|---|---|
@@ -293,17 +303,19 @@ Each `#` is 5% of answers right; `C` marks the mean confidence. `C` beyond the e
 | choice | 3 | 0.972 | 100.0% | 0.028 | 0.334 |
 | score | 3 | 0.970 | 100.0% | 0.030 | 0.345 |
 
+With several types compared, one can slightly pass its limit by luck.
+
 **Acting only on confident answers.** Raising the threshold drops the less confident answers. Coverage is the share kept.
 
 | Threshold | Coverage | Accuracy | 95% CI | n |
 |---|---|---|---|---|
-| 0.00 | 100.0% | 100.0% | 85.1% to 100.0% | 22 |
-| 0.60 | 100.0% | 100.0% | 85.1% to 100.0% | 22 |
-| 0.70 | 100.0% | 100.0% | 85.1% to 100.0% | 22 |
-| 0.80 | 100.0% | 100.0% | 85.1% to 100.0% | 22 |
-| 0.90 | 100.0% | 100.0% | 85.1% to 100.0% | 22 |
-| 0.95 | 100.0% | 100.0% | 85.1% to 100.0% | 22 |
-| 0.99 | 54.5% | 100.0% | 75.8% to 100.0% | 12 |
+| 0.00 | 100.0% | 100.0% | 79.6% to 100.0% | 22 |
+| 0.60 | 100.0% | 100.0% | 79.6% to 100.0% | 22 |
+| 0.70 | 100.0% | 100.0% | 79.6% to 100.0% | 22 |
+| 0.80 | 100.0% | 100.0% | 79.6% to 100.0% | 22 |
+| 0.90 | 100.0% | 100.0% | 79.6% to 100.0% | 22 |
+| 0.95 | 100.0% | 100.0% | 79.6% to 100.0% | 22 |
+| 0.99 | 54.5% | 100.0% | 61.0% to 100.0% | 12 |
 
 - No threshold reached 95% accuracy with at least 30 answers kept.
 - No threshold reached 99% accuracy with at least 30 answers kept.
@@ -329,16 +341,15 @@ These thresholds were picked on the data they are measured on, so they may do wo
 
 **Score confidence.** Google does not disclose the formula. Average miss of some guesses:
 
-| Formula | Mean abs. error | Largest error | n |
-|---|---|---|---|
-| 1 - mad/max_mad | 0.0000 | 0.0000 | 3 |
-| max p | 0.0065 | 0.0155 | 3 |
-| 1 - var/max_var | 0.0138 | 0.0191 | 3 |
-| 1 - std/max_std | 0.0723 | 0.0819 | 3 |
-| 1 - entropy/max_entropy | 0.0733 | 0.1099 | 3 |
+| Formula | Mean abs. error | Largest error | Answers missed | n |
+|---|---|---|---|---|
+| 1 - mad/max_mad | 0.0000 | 0.0000 | 0 | 3 |
+| max p | 0.0065 | 0.0155 | 3 | 3 |
+| 1 - var/max_var | 0.0138 | 0.0191 | 3 | 3 |
+| 1 - std/max_std | 0.0723 | 0.0819 | 3 | 3 |
+| 1 - entropy/max_entropy | 0.0733 | 0.1099 | 3 | 3 |
 
-The returned values are consistent with `1 - mad/max_mad` (mean error 0.0000, n=3). That is not proof that it is the formula.
-This run cannot tell it apart from `max p`, which fit within 0.01 too.
+All 3 answers are consistent with `1 - mad/max_mad`, within rounding. Each other formula misses at least one by more than rounding explains. That is not proof that it is the formula. With n=3, this rests on very little data.
 
 ## Limits of this evaluation
 

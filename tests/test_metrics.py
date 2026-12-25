@@ -229,7 +229,48 @@ def test_fit_score_confidence_recovers_the_formula_used():
     best = m.fit_score_confidence([*results, res("e", error="x")])[0]
     assert (best["formula"], best["n"]) == ("1 - var/max_var", 3)
     assert best["mae"] < 1e-12
+    assert best["misses"] == 0
     assert m.fit_score_confidence([]) == []
+
+
+def test_fit_allows_for_rounded_answers():
+    probs = {"0": 0.667, "1": 0.222, "2": 0.111}  # true values 2/3, 2/9, 1/9
+    conf = round(m.score_confidence_candidates({"0": 2 / 3, "1": 2 / 9, "2": 1 / 9})["1 - std/max_std"], 3)
+    fits = m.fit_score_confidence([res("a", {"q": score_a(*probs.values(), confidence=conf)})])
+    assert [f["formula"] for f in fits if not f["misses"]] == ["1 - std/max_std"]
+
+
+def test_fisher_and_mcnemar_known_values():
+    assert m.fisher_exact(19, 1, 12, 8) == pytest.approx(0.0197, abs=1e-4)
+    # Tea tasting, 3 of 4 right: (16 + 16 + 1 + 1) / 70
+    assert m.fisher_exact(3, 1, 1, 3) == pytest.approx(34 / 70)
+    assert m.mcnemar_exact(5, 0) == 2 / 32
+    assert m.mcnemar_exact(0, 0) == m.mcnemar_exact(3, 3) == 1
+
+
+def test_compare_ends_refuses_dependent_unpaired_rows():
+    rows = rows_of(*[(noul_a(0.9), True, {"depth": d}) for d in (1, 2)])
+    assert m.compare_ends(rows, "depth")["test"] == "Fisher"
+    assert m.compare_ends(rows[:1], "depth") is None
+    shared = rows_of(*[(noul_a(0.9), True, {"depth": d, "group": f"g{d}"}) for d in (1, 1, 2, 2)])
+    assert m.compare_ends(shared, "depth") is None
+
+
+def test_reused_wording_keeps_the_wider_interval():
+    # 40 texts with 2 questions each; all misses come from 3 of 20 wordings.
+    items, results = [], []
+    for t in range(40):
+        qs = {f"q{j}": {**NOUL, "instructions": f"w{(2 * t + j) % 20}"} for j in range(2)}
+        items.append(Item(f"t{t}", "noul_facts", "x", qs, dict.fromkeys(qs, True)))
+        results.append(res(f"t{t}", {k: noul_a(0.1 if q["instructions"] in ("w1", "w2", "w3") else 0.9)
+                                     for k, q in qs.items()}))
+    rows = m.make_rows(items, results)
+    both = m.accuracy(rows)
+    for r in rows:
+        r.suite = "other"
+    by_text = m.accuracy(rows)
+    assert (both["clustered_by"], both["clusters"], both["accuracy"]) == ("wording", 20, by_text["accuracy"])
+    assert both["ci"][1] - both["ci"][0] > 1.2 * (by_text["ci"][1] - by_text["ci"][0])
 
 
 # --- API behaviour ---
