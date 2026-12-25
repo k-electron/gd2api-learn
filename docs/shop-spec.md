@@ -105,6 +105,64 @@ above 0.3. The ledger cap is 100 lines, so that heavy buyers look like heavy buy
 Persona questions gain `affluence` (low, middle, high; from `wealth`) and `bargain_hunter` (`thrift`
 at 0.6 or more).
 
+## Product track record (added)
+
+The first build knew each product only through our 150 customers: a median of 6 sales each, and nothing
+launched in 2026. A real store has every customer's sales, uneven by product age.
+
+**Catalogue.** `source/catalogue_versions.jsonl` adds products, in the catalogue's format, so that about
+60 products launch between 2025-07 and 2026-12, and about 45 families have 2 or 3 generations.
+`products` gains `predecessor_sku` (null or the SKU this one replaces) and `discontinued_on` (or null);
+a listing may say "2nd Gen", "V3" or a model year. Hidden quality changes between generations in every
+direction: fault fixed, new fault, sizing changed, no change.
+
+**Background sales.** `store/product_months.jsonl`: `sku, month, units_sold, units_returned,
+reasons{}`, covering all other customers of the store, who are not simulated one by one. Units follow
+popularity (heavy-tailed), launch ramp-up, season and discontinuation. Returns are drawn from the
+product's true return probability for an average customer. They are booked in the month of the *sale*
+but only once they have happened, so `returned_by_month{}` records when each batch came back, and
+recent months are incomplete, as in life.
+
+**In the request**, `product_stats` is computed by `view.py` from full months before `as_of`:
+- this product: days since launch, units sold, return rate with counts, top reasons, last 90 days
+  against lifetime. Months too recent for returns to have arrived are left out of rates and counted
+  separately. With no sales yet, it says so; no rate is invented.
+- previous generation, if any: the same figures, and that it is the previous version.
+- subcategory and category: number of products, units, return rate, and the spread of rates across
+  products (10th, 50th and 90th percentile), so that one product can be placed.
+
+**Checkouts by product age** at `as_of`: at least 20% `launch` (under 60 days or under 30 units), 30%
+`young` (up to a year), the rest `established`, spread over all kinds; at least 60 checkouts are of a
+product with a predecessor. Truth gains `product_age` and `has_predecessor`. Atypical pairs share a
+SKU, so product stats cannot separate them.
+
+**Conditions**, replacing the earlier table. The first four form a 2x2: history or not, track record or not.
+
+| condition | ledger | product and category track record | customer figures | n |
+|---|---|---|---|---|
+| `no_history` | | | | 750 |
+| `product_only` | | yes | | 750 |
+| `raw` | yes | | | 750 |
+| `full` | yes | yes | yes | 750 |
+| `raw_stats` | yes | | yes | 250 |
+| `raw_xml` | yes (XML) | | | 250 |
+| `persona` | yes | | | 150 |
+
+Baselines gain: this product's own rate; that rate shrunk towards its predecessor, then subcategory;
+and the regression with these as features.
+
+## Likelihood against what happened
+
+`returned.noul` is a probability; the outcome is yes or no. One order cannot show whether "20%" was
+right, so the report compares them in groups, and always in three columns: what the model said, the
+true odds, and what happened.
+
+1. Buckets of predicted likelihood: how many orders, mean prediction, mean true odds, share returned.
+2. Predictions for orders that came back against orders that were kept: medians, quartiles, overlap.
+3. If the store acted on the riskiest 5%, 10% and 20%: share of all returns caught, false alarms.
+4. The same by product age, and for products with a predecessor.
+5. Ten single orders, picked by a fixed rule and not by hand: input summary, prediction, true odds, outcome.
+
 ## Store records (JSONL in `store/`, exactly these fields)
 
 - **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}`. SKU is
@@ -156,18 +214,11 @@ simulated orders; use it for calibration. `facts` at `as_of`: `gender, age_band
 
 ## What the model is asked
 
-Conditions, same checkouts:
-
-| condition | input | n |
-|---|---|---|
-| `no_history` | product and checkout only | 750 |
-| `raw` | + customer record and full ledger (JSON) | 750 |
-| `raw_stats` | + figures computed from the store database | 750 |
-| `raw_xml` | same content as `raw`, as XML | 250 |
-| `persona` | customer and ledger, no checkout; questions about the person | 150 |
+Conditions: see the table under *Product track record*. All use the same checkouts.
 
 Checkout questions: `returned` (noul), `return_risk` (score, 5 levels), `atypical` (noul).
-Persona questions: one per fact above. `atypical` is left out of `no_history`.
+Persona questions: one per fact above. `atypical` is asked only where the
+ledger is given.
 
 `Item.expected` stays empty and `Item.meta` holds only `checkout_id` / `customer_id` and `condition`.
 Scoring joins truth afterwards.
