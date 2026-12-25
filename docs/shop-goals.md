@@ -1,0 +1,38 @@
+# Shop: what we want to know, fixed before the live run
+
+**Vision:** a great dataset, then an honest test of how well Google's Decisions API holds up on it.
+
+Written 2026-12-25, after a 30-request smoke test (6 orders) and before any full run. Changes made
+after results are in go at the bottom, dated, and never replace what is written here.
+
+## The dataset is ready when
+
+1. All tests pass, and a rebuild from source gives identical files.
+2. An independent reviewer finds no leak: nothing in a request that the store could not know, nothing
+   from the future, no artefact that gives away an out-of-character order without the ledger.
+3. The reviewer, reading ledgers blind, puts wrong labels at no more than about 10% of the headline cases.
+4. Personalities show up in the purchase histories, not only in the hidden files.
+5. Weak spots that remain are written down.
+
+## How Google holds up: the questions
+
+| # | Question | Holds up if | Falls short if |
+|---|---|---|---|
+| 1 | Does the likelihood of a return mean what it says? | calibration gap at most 5 points | above 10 points, or steadily too high or too low |
+| 2 | Does it rank risky orders above safe ones? (`full`) | at least level with the regression | clearly below the regression, or no better than the category rate |
+| 3 | Does customer history help? (`raw` against `no_history`) | the interval of the gain excludes zero | no gain |
+| 4 | Does the product track record help? (`product_only` against `no_history`) | the same | no gain. The regression barely gains from it either, so a small effect is expected |
+| 5 | Can it tell an out-of-character order from a fitting one? (hinted pairs) | beats the "unusual share" rule | below the rule |
+| 6 | Does it read the person, or the stereotype? | similar for people who do and do not break type | clearly worse for those who break type |
+| 7 | Does it cope with little data? (new customers, new products) | less certain, still calibrated | confident and wrong |
+
+"Clearly" means that the 95% interval of the difference excludes zero. Anything in between is reported
+as undecided. Scores are read against the ceiling (the simulator's true odds), never against 100%.
+
+## What this cannot show
+
+How the API would do in a real shop. Personalities, tastes, incomes and return behaviour are invented.
+
+## Changes after the run
+
+None yet.
