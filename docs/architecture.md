@@ -1,7 +1,7 @@
 # Architecture guide
 
-How this repo is put together, mostly in pictures. It describes the code as it is; where the
-[shop spec](shop-spec.md) or another text says something else, see [the last section](#where-code-and-text-differ).
+How this repo is put together, mostly in pictures. It describes the code as it is. For the shop's
+exact rules and fields, see the [shop spec](shop-spec.md).
 
 **Read this in two minutes**
 
@@ -26,8 +26,7 @@ How this repo is put together, mostly in pictures. It describes the code as it i
 7. [The shop's tables](#7-the-shops-tables)
 8. [From a life to a return](#8-from-a-life-to-a-return)
 9. [What each test condition sees, and how it is scored](#9-what-each-test-condition-sees-and-how-it-is-scored)
-10. [Where code and text differ](#where-code-and-text-differ)
-11. [Regenerating the diagrams](#regenerating-the-diagrams)
+10. [Regenerating the diagrams](#regenerating-the-diagrams)
 
 **Colours:** green is code that does work, purple is stored data, red is a guard, orange is a wait, stop or error,
 blue is where you start or what you read, grey is outside this repo. Tap a diagram to zoom.
@@ -167,8 +166,8 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
 [![Customers have orders, and orders have returns. Customers also have checkouts, the test orders. Products have monthly totals. Each checkout has exactly one row in the hidden truth table, with its kind, whether it is atypical, the return probability, the outcome and facts about the person.](architecture/tables.svg)](architecture/tables.svg)
 
 - **A checkout is an order being placed.** It is not in `orders`, and the store does not yet know how it ends.
-- **Product links are not drawn:** `orders.lines` and `checkouts.line` hold a SKU, sometimes with a size or colour
-  added, that leads to `products`. `predecessor_sku` points to the version a product replaced.
+- **Product links are not drawn:** `orders.lines` and `checkouts.line` hold a SKU, with the size added for
+  things that come in sizes, that leads to `products`. `predecessor_sku` points to the version a product replaced.
 - **`product_months` is everybody else.** It holds monthly sales and returns for all customers we do not simulate
   one by one, so an old product has a long record and a new one almost none.
 - **IDs say nothing.** They are scrambled, and file order is too, so neither hints at the person or the answer.
@@ -180,7 +179,7 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
 
 [`simulate.py`](../gd2/shop/simulate.py) lives each person's life in the shop, order by order, up to their `as_of`.
 
-[![A person's tastes, family, pets, means and temperament decide the order days. Each order line is a rebuy, a want, a gift or a whim. The true chance of a return comes from misfit, faults, price, habit, gift and whim. The outcome is drawn at random with that chance, and is recorded as kept or returned.](architecture/life.svg)](architecture/life.svg)
+[![A person's tastes, family, pets, means and temperament set a pace and a taste that both drift over the years. The pace gives the order days, the tastes the items. Each order line is a rebuy, a want, a gift or a whim. The true chance of a return comes from misfit, faults, how far the listing oversells, price, habit, gift and whim. The outcome is drawn at random with that chance, and is recorded as kept or returned.](architecture/life.svg)](architecture/life.svg)
 
 - **People change.** A new baby, job, pet or home changes what they want from that month on, and how often they order:
   for a few months, or for a year or more after a baby, a first home or a lost job.
@@ -188,13 +187,12 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
   back, some fade, some start with one small order and buy a lot later. Within their interests, the emphasis shifts.
 - **Every order is kept**, so heavy buyers look heavy: a few have several hundred order lines.
 - **People differ.** Traits such as thrift, brand loyalty, impulsiveness and indecision are set per person, not per
-  age group. The undecided may order a second size and send one back.
-- **What can raise the chance:** faults, a listing that oversells, a wrong size, a high price for this person, a gift,
-  a whim, a habit of sending things back, or a second item ordered to compare.
-- **Chance decides, not a rule.** Two orders with the same 20% chance can end differently. We keep both the chance
-  and the outcome.
-- **A whim raises the chance of a return but never settles it.** The strengths are our assumptions, in one table
-  (`RETURN_ODDS`), not measured from real shops.
+  age group.
+- **Not in the diagram:** the undecided may order a second size or item to compare, and mostly send it back. The kind
+  of product counts too: clothes come back more often than groceries.
+- **Chance decides, not a rule.** Two orders with the same 20% chance can end differently, and even a whim may be
+  kept. We store both the chance and the outcome.
+- **The strengths are our assumptions**, in one table (`RETURN_ODDS`), not measured from real shops.
 - **Test orders come last.** Each person gets three. Where possible one is out of character, and it is the *same
   product* that fits someone else, so the product alone cannot give it away.
 - Checked by [`test_shop_simulate.py`](../tests/test_shop_simulate.py).
@@ -220,8 +218,7 @@ The same test orders are asked about several times, with more or less context. A
 - **Customer figures** cover *all* past orders, as a shop's own would: return rates, sizes kept and sent back, usual
   prices, and whether an earlier version of this product was bought.
 - **Track record** covers all customers, for this product, the version it replaces, and its category. Sales too recent
-  for returns to have arrived are kept out of the rates, and a product
-  with fewer than 30 rated sales gets counts, no rate.
+  for returns to have arrived are kept out of the rates. A product with fewer than 30 rated sales gets counts, no rate.
 - All but `persona` ask: *will it be returned?* (a likelihood) and *how risky is it?* (five levels). With past orders,
   they also ask *is it out of character?*
 
@@ -240,10 +237,6 @@ Then three numbers meet for each order:
 - **The true chance is the ceiling.** Luck aside, nothing can beat it, and it uses facts the store does not have. Scores are read
   against it and against the simple rivals, never against 100%.
 - Pass marks were [fixed before the full run](shop-goals.md).
-
-## Where code and text differ
-
-No known differences at present.
 
 ## Regenerating the diagrams
 

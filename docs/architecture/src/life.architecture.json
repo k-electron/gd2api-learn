@@ -27,13 +27,43 @@
       "icon": "none"
     },
     {
-      "id": "when",
+      "id": "pace",
       "type": "backend",
-      "label": "Pick the order days",
-      "sublabel": "their rhythm, the season, life events",
+      "label": "Pace drifts",
+      "sublabel": "busy years, quiet years",
       "pos": [
         30,
         156
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "taste",
+      "type": "backend",
+      "label": "Tastes drift",
+      "sublabel": "the emphasis shifts",
+      "pos": [
+        240,
+        156
+      ],
+      "size": [
+        176,
+        56
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "when",
+      "type": "backend",
+      "label": "Make the orders",
+      "sublabel": "days from the pace, items from the tastes",
+      "pos": [
+        30,
+        256
       ],
       "size": [
         386,
@@ -48,7 +78,7 @@
       "sublabel": "ran out",
       "pos": [
         30,
-        256
+        356
       ],
       "size": [
         86,
@@ -63,7 +93,7 @@
       "sublabel": "fits them",
       "pos": [
         130,
-        256
+        356
       ],
       "size": [
         86,
@@ -78,7 +108,7 @@
       "sublabel": "for others",
       "pos": [
         230,
-        256
+        356
       ],
       "size": [
         86,
@@ -93,7 +123,7 @@
       "sublabel": "unlike them",
       "pos": [
         330,
-        256
+        356
       ],
       "size": [
         86,
@@ -105,10 +135,10 @@
       "id": "odds",
       "type": "backend",
       "label": "True chance of a return",
-      "sublabel": "misfit, fault, price, habit, gift, whim",
+      "sublabel": "misfit, fault, listing, price, habit, gift, whim",
       "pos": [
         30,
-        366
+        466
       ],
       "size": [
         386,
@@ -123,7 +153,7 @@
       "sublabel": "at random, with that chance",
       "pos": [
         30,
-        466
+        566
       ],
       "size": [
         386,
@@ -138,7 +168,7 @@
       "sublabel": "in orders",
       "pos": [
         30,
-        566
+        666
       ],
       "size": [
         176,
@@ -153,7 +183,7 @@
       "sublabel": "in orders and returns",
       "pos": [
         240,
-        566
+        666
       ],
       "size": [
         176,
@@ -164,10 +194,36 @@
   ],
   "connections": [
     {
-      "id": "who-when",
+      "id": "who-pace",
       "from": "who",
+      "to": "pace",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "who-taste",
+      "from": "who",
+      "to": "taste",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "pace-when",
+      "from": "pace",
       "to": "when",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "taste-when",
+      "from": "taste",
+      "to": "when",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "when-rebuy",
