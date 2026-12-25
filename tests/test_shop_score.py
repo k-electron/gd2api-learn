@@ -28,7 +28,7 @@ def dump(path, rows):
 
 def product(category, i):
     return {"sku": f"{category[:4].upper()}-SUBC-BRND-{i:04d}", "title": f"{category} {i}", "brand": "Brnd",
-            "category": category, "subcategory": f"{category}-{i % 2}", "price": 20.0 + i, "listed_on": "2020-01-01",
+            "category": category, "subcategory": f"{category}-{i % 2}", "price": 20.0 + i, "listed_on": "2020-01-01", "predecessor_sku": None, "discontinued_on": None,
             "attributes": {"sizes": ["38", "39", "40"]} if category == "Shoes" else {}}
 
 
@@ -37,29 +37,42 @@ def order_line(p, size=None, **more):
     return {"sku": sku, "size": size, "qty": 1, "unit_price": p["price"], "discount_pct": 0} | more
 
 
-def write_store(root, products, orders, returns, checkouts):
+def month(p, name, sold, back):
+    """A month of background sales; `back` maps the month of return to units."""
+    return {"sku": p["sku"], "month": name, "units_sold": sold, "units_returned": sum(back.values()),
+            "reasons": {"changed_mind": sum(back.values())} if back else {}, "returned_by_month": back}
+
+
+def write_store(root, products, orders, returns, checkouts, months=()):
     who = sorted({x["customer_id"] for x in [*orders, *checkouts]})
     customers = [{"customer_id": c, "account_opened": "2021-01-01", "region": "West", "loyalty_tier": "none",
                   "marketing_opt_in": False} for c in who]
     for name, rows in (("products", products), ("customers", customers), ("orders", orders), ("returns", returns),
-                       ("checkouts", checkouts)):
+                       ("checkouts", checkouts), ("product_months", months)):
         dump(root / "store" / f"{name}.jsonl", rows)
+
+
+CUSTOMERS = 60
 
 
 @pytest.fixture(scope="module")
 def world(tmp_path_factory):
-    """60 customers who each like two of four categories. Returns follow a personal habit, the
+    """Customers who each like two of four categories. Returns follow a personal habit, the
     category and being out of character."""
     rng = random.Random(1)
     root = tmp_path_factory.mktemp("shop")
     products = [product(c, i) for c in CATEGORIES for i in range(6)]
+    fault = {p["sku"]: rng.choice([0, 0, 2]) for p in products}  # seen only through the track record
+    for i, p in enumerate(products):
+        if i % 6 == 5:
+            p["predecessor_sku"] = products[i - 2]["sku"]
     orders, returns, checkouts, truth = [], [], [], []
-    logit = lambda habit, p, odd: 1 / (1 + math.exp(3 - 2.5 * habit - (p["category"] == "Shoes") - 2 * odd))  # noqa: E731
+    logit = lambda habit, p, odd: 1 / (1 + math.exp(3.2 - 2.5 * habit - fault[p["sku"]] - 2 * odd))  # noqa: E731
     fits = {}
-    for n in range(60):
+    for n in range(CUSTOMERS):
         who, habit = f"c{n:03d}", rng.random()
         likes = rng.sample(CATEGORIES, 2)
-        as_of = datetime(2026, 9, 1) + timedelta(days=n)
+        as_of = datetime(2026, 9, 1) + timedelta(days=n % 60)
         tenure, length = (("new", 3), ("medium", 12), ("established", 30))[n % 3]
         for k in range(length):
             p = rng.choice([p for p in products if p["category"] in likes])
@@ -84,15 +97,23 @@ def world(tmp_path_factory):
             truth.append({"checkout_id": cid, "persona_id": f"p{n}", "kind": kind, "atypical": kind == "atypical",
                           "p_return": odds, "returned": rng.random() < odds, "cause": None, "pair_id": pair, "tenure": tenure,
                           "weight": 0.2 if kind == "atypical" else 1.0,
-                          "facts": {"gender": "woman" if n % 3 else "man", "has_dog": "Pets" in likes}})
+                          "hinted": n % 5 > 0, "product_age": ("launch", "young", "established")[products.index(p) % 3],
+                          "has_predecessor": p["predecessor_sku"] is not None,
+                          "facts": {"gender": "woman" if n % 3 else "man", "has_dog": "Pets" in likes, "bargain_hunter": n % 2 == 0,
+                                    "affluence": ("low", "middle", "high", "high")[n % 4]}})
             if kind == "typical":
                 fits[p["sku"]] = truth[-1]
-    write_store(root, products, orders, returns, checkouts)
+    months = []
+    for i, p in enumerate(products):
+        for n in range(1, 9) if i % 6 else (8,):
+            sold = 40
+            months.append(month(p, f"2026-{n:02d}", sold, {f"2026-{n + 1:02d}": sum(rng.random() < logit(0.5, p, False) for _ in range(sold))}))
+    write_store(root, products, orders, returns, checkouts, months)
     dump(root / "hidden" / "truth.jsonl", truth)
     return root
 
 
-def shop_run(world, tmp_path, model, conditions=("no_history", "raw"), meta=META, run="live-1", persona=None):
+def shop_run(world, tmp_path, model, conditions=("no_history", "product_only", "raw", "full"), meta=META, run="live-1", persona=None):
     """Write a run in which `model(truth, condition, rng)` gives (P(returned), P(atypical)), or None to fail."""
     rng = random.Random(7)
     truth = [json.loads(x) for x in (world / "hidden" / "truth.jsonl").read_text().splitlines()]
@@ -110,7 +131,7 @@ def shop_run(world, tmp_path, model, conditions=("no_history", "raw"), meta=META
             got = model(t, condition, rng)
             answers = got and {"returned": noul(got[0]), "atypical": noul(got[1]),
                                "return_risk": {"type": "score", "score": 4 * got[0], "confidence": 0.5, "probabilities": {"0": 1.0}}}
-            questions = {"returned": NOUL, "return_risk": RISK} | ({"atypical": NOUL} if condition != "no_history" else {})
+            questions = {"returned": NOUL, "return_risk": RISK} | ({"atypical": NOUL} if condition not in ("no_history", "product_only") else {})
             add(f"{condition}-{t['checkout_id']}", {"checkout_id": t["checkout_id"], "condition": condition}, questions, answers)
     for t in truth[::5] if persona else ():
         gender, dog = persona(t["facts"])
@@ -126,7 +147,7 @@ def shop_run(world, tmp_path, model, conditions=("no_history", "raw"), meta=META
 
 @pytest.fixture(autouse=True)
 def fast(monkeypatch, world):
-    monkeypatch.setattr(score, "N_BOOT", 150)
+    monkeypatch.setattr(score, "N_BOOT", 100)
 
 
 # --- hand-checked numbers ---------------------------------------------------------------------
@@ -191,6 +212,33 @@ def test_pair_test_by_hand():
     assert pair_test(cs, "m") == {"n": 3, "rate": 0.5, "ci": None}  # win, tie, loss
 
 
+def test_pairs_split_by_hint():
+    cs = [case(1, "atypical", 0.9, pair="a"), case(2, "typical", 0.1, pair="a"),
+          case(3, "atypical", 0.3, pair="b"), case(4, "typical", 0.6, pair="b")]
+    cs[3].hinted = False
+    assert [pair_test(cs, "m", hinted=h)["rate"] for h in (True, False, None)] == [1, 0, 0.5]
+
+
+def test_flagging_by_hand():
+    cs = [case(1, p=0.9, returned=True), case(2, p=0.5, returned=True), case(3, p=0.5), case(4, p=0.1, returned=True, weight=2)]
+    pick = score.flagged([c.values["returned"]["m"] for c in cs], [c.weight for c in cs], 0.4)
+    assert pick([1, 1, 1, 1]) == pytest.approx([1, 0.5, 0.5, 0])  # 2 of 5 by weight; the tie is shared
+    assert pick([0, 1, 1, 1]) == pytest.approx([0, 0.8, 0.8, 0])
+    assert score.caught("m", 0.4)(cs) == pytest.approx(1.5 / 4)
+    assert score.caught("m", 1)(cs) == 1
+
+
+def test_weighted_quantiles():
+    assert score.quantile_of([3, 1, 2], [1, 1, 1], 0.5) == 2
+    assert score.quantile_of([3, 1, 2], [5, 1, 1], 0.5) == 3
+    assert score.quantile_of([], [], 0.5) is None
+
+
+def test_buckets_include_their_lower_edge():
+    got = score.buckets([case(i, p=p) for i, p in enumerate((0, 0.05, 0.0999, 0.1, 1))], "m")
+    assert [(g, len(cs)) for g, cs in got] == [("0% to 5%", 1), ("5% to 10%", 2), ("10% to 20%", 1), ("80% to 100%", 1)]
+
+
 def test_balanced_accuracy_ignores_rare_answers():
     row = lambda predicted: type("R", (), {"predicted": predicted})()  # noqa: E731
     pairs = [(row(True), "true")] * 5 + [(row(True), "false")] * 4 + [(row(False), "false")] + [(row(True), "none")]
@@ -201,13 +249,13 @@ def test_balanced_accuracy_ignores_rare_answers():
 # --- baselines --------------------------------------------------------------------------------
 
 
-def tiny_store(root, orders, returns, checkout_line, as_of="2026-09-01"):
+def tiny_store(root, orders, returns, checkout_line, as_of="2026-09-01", months=()):
     write_store(root, [product(c, i) for c in CATEGORIES for i in range(2)],
                 [{"order_id": oid, "customer_id": who, "ordered_at": at, "gift_option": False, "ship_to": "home",
                   "lines": [{"line_id": "1"} | ln]} for oid, who, at, ln in orders],
                 [{"order_id": oid, "line_id": "1", "returned_at": at, "reason": "changed_mind"} for oid, at in returns],
                 [{"checkout_id": "k", "customer_id": "a", "as_of": as_of, "gift_option": False, "ship_to": "home",
-                  "line": checkout_line}])
+                  "line": checkout_line}], months)
     return root / "store"
 
 
@@ -224,12 +272,29 @@ def test_rates_by_hand(tmp_path):
     assert got["unusual_share"] == pytest.approx(usual / (usual + 2 * usual / (3 + 2)))
 
 
+def test_track_record_by_hand():
+    old, new, other = product("Books", 0), product("Books", 2), product("Books", 4)
+    new["predecessor_sku"] = old["sku"]
+    months = [month(old, "2026-01", 100, {"2026-02": 30}), month(new, "2026-07", 10, {"2026-07": 1, "2026-08": 1, "2026-09": 1}),
+              month(new, "2026-08", 50, {"2026-08": 9})]
+    track = baselines.TrackRecord({p["sku"]: p for p in (old, new, other)}, months, [], base=0.2)
+    now = datetime(2026, 9, 10)
+    assert track.counts(new["sku"], now) == (2, 10)  # August is too recent, and September's return is not in yet
+    assert track.counts(new["sku"], datetime(2026, 10, 1)) == (12, 60)
+    shelf = (32 + 25 * 0.2) / (110 + 25)
+    first = (30 + 25 * shelf) / (100 + 25)
+    assert track.rate(other["sku"], now) == pytest.approx(shelf)  # no sales: its subcategory
+    assert track.rate(new["sku"], now) == pytest.approx((2 + 25 * first) / (10 + 25))
+
+
 def test_nothing_later_than_the_checkout_matters(tmp_path):
     book, shoe = order_line(product("Books", 0)), order_line(product("Shoes", 0), "39")
     orders = [(str(i), "ab"[i % 2], f"2026-0{1 + i % 6}-0{1 + i % 9}", (book, shoe)[i % 3 == 0]) for i in range(30)]
-    before = baselines.predict(tiny_store(tmp_path / "x", orders, [("3", "2026-08-30")], shoe))
+    past, future = month(product("Shoes", 0), "2026-06", 50, {"2026-07": 9}), month(product("Shoes", 0), "2026-09", 50, {"2026-09": 40})
+    before = baselines.predict(tiny_store(tmp_path / "x", orders, [("3", "2026-08-30")], shoe, months=[past]))
     later = [*orders, ("99", "a", "2026-09-01", shoe), ("98", "b", "2026-10-01", shoe)]
-    after = baselines.predict(tiny_store(tmp_path / "y", later, [("3", "2026-08-30"), ("4", "2026-09-02"), ("99", "2026-09-05")], shoe))
+    after = baselines.predict(tiny_store(tmp_path / "y", later, [("3", "2026-08-30"), ("4", "2026-09-02"), ("99", "2026-09-05")], shoe,
+                                         months=[past, future]))
     assert before == after
 
 
@@ -263,9 +328,11 @@ def test_logistic_recovers_a_rule():
 def test_baselines_on_the_small_world(world):
     cases, facts, tenure = load_cases(world)
     cs = list(cases.values())
-    assert len(cs) == 300 and len(facts) == 60 and tenure["c000"] == "new"
+    assert len(facts) == CUSTOMERS and len(cs) == 5 * CUSTOMERS and tenure["c000"] == "new"
     assert score.auc("store_rate")(cs) == 0.5
-    assert score.rank("logistic")(cs) > score.rank("category_rate")(cs) > 0
+    assert score.rank("logistic_full")(cs) > score.rank("category_rate")(cs)
+    assert score.rank("product_rate")(cs) > score.rank("category_rate")(cs)
+    assert "past items" in cs[0].summary and cs[0].items_past_year <= 30
     assert score.gap(CEILING)(cs) == 0
     no_gifts = [c for c in cs if c.kind != "gift"]
     assert score.auc("unusual_share", "atypical", "atypical")(no_gifts) > 0.8
@@ -282,60 +349,99 @@ def product_only(t):
     return 0.1 + 0.02 * (len(t["checkout_id"]) % 3)
 
 
+def quiet(rng):
+    """An uninformative answer."""
+    return 0.2 + rng.random() / 10, 0.5
+
+
 def test_near_perfect_model(world, tmp_path):
     def model(t, condition, rng):
-        return (t["p_return"], 0.9 if t["atypical"] else 0.1) if condition == "raw" else (rng.random() / 2, 0)
+        # The odd one out is spotted unless the ledger of the customer it fits says nothing for the item.
+        return (t["p_return"], 0.9 if t["atypical"] or not t["hinted"] else 0.1) if condition == "full" else quiet(rng)
 
     text = shop_run(world, tmp_path, model, persona=lambda f: (f["gender"], 0.9 if f["has_dog"] else 0.2))
-    assert text.index("| Source |") < text.index("**In short**")
-    assert "`raw` rates a returned order above a kept one" in text and "That is better than guessing." in text
-    assert "The model does better than a small logistic regression" in text
-    assert "as more atypical 100.0% of the time" in text
-    assert "better than always answering the store-wide rate (skill" in text
-    assert "The ledger helps the model predict returns" in text
-    assert "`raw` predictions are not clearly too high or too low on average" in text
-    assert "rated higher: atypical (+80.0 pts" in text and "not clearly different: progression" in text
+    summary = section(text, "Summary")
+    assert "`full` rates a returned order above a kept one" in summary and "That is better than guessing." in summary
+    assert "The model does better than a simple method given the same facts (regression, ledger and track record)" in summary
+    assert "`full` predictions are not clearly too high or too low on average" in summary
+    assert "Giving it the customer's ledger is not shown to help" in summary
+    assert "more atypical 100.0% of the time" in summary
+    assert len(summary.splitlines()) < 25
+
+    helps = section(text, "What helps")
+    assert "Giving it both helps the model predict returns" in helps
+    assert "Adding the track record to the ledger helps the model predict returns" in helps
+    assert "`raw_xml` minus `raw` | 0 | not in this run" in helps
+
+    odd = section(text, "Out-of-character orders")
+    full = next(x for x in odd.splitlines() if x.startswith("| `full`")).split(" | ")
+    assert full[2] == "100.0%" and full[5].startswith("50.0%")  # with a hint, and without one: all ties
+    assert "Left out for having too few pairs to conclude anything: `raw`" in odd
+
     persona = section(text, "What the model infers")
     assert "Clearly more often right than the commonest answer: `gender`, `has_dog`." in persona
     assert "| 100.0% (50.0%) | 1.00 |" in persona
     assert "rises with its own P(atypical)" in section(text, "Does \"atypical\" feed")
-    assert "`raw_xml` minus `raw` | 0 | not in this run" in text
+    assert "resembles US adults in outline" in section(text, "Limits")
     assert "MOCK" not in text and "nan" not in text.lower().replace("finance", "")
+
+
+def test_likelihood_section_of_a_perfect_model(world, tmp_path):
+    text = section(shop_run(world, tmp_path, lambda t, c, rng: (t["p_return"], 0.5)), "Likelihood against what happened")
+    assert "one in five such orders should come back" in text and "too high at" not in text and "too low at" not in text
+    first = next(x for x in text.splitlines() if x.startswith("| 10% to 20% |")).split(" | ")
+    assert first[2] == first[3] and first[5].startswith("+0.0 pts")  # likelihood equals the true odds
+    flagged = [x.strip("| ").split(" | ") for x in text.splitlines() if re.match(r"\| (5|10|20)% \|", x)]
+    assert len(flagged) == 3
+    for row in flagged:
+        assert row[1] == row[2]
+        assert float(row[3][:-1]) + float(row[4][:-1]) == pytest.approx(100, abs=0.11)
+        assert row[5].split(" ")[0] == row[7]  # catches what the true odds catch
+    orders = text.split("**5. Ten single orders.**")[1]
+    assert orders.count("past items") == 10 and "came back |" in orders and "kept |" in orders
+    assert "| launch |" in text and "| replaces an earlier version |" in text
 
 
 def test_random_model(world, tmp_path):
     text = shop_run(world, tmp_path, lambda t, c, rng: (rng.random(), rng.random()), persona=lambda f: ("woman", 0.4))
     assert "That is better than guessing." not in text
     assert "That cannot be told apart from guessing." in text
-    assert "The model does worse than a small logistic regression" in text
-    assert "This run does not show that the ledger helps" in text
-    assert "`raw` predictions are systematically too high" in text
+    assert "The model does worse than a simple method given the same facts" in text
+    assert "Giving it the customer's ledger is not shown to help" in text
+    assert "`full` predictions are systematically too high" in text
     assert "Clearly more often right than the commonest answer: none." in text
     assert "shows no clear link with its own P(atypical)" in text
 
 
 def test_model_that_ignores_history(world, tmp_path):
     text = shop_run(world, tmp_path, lambda t, c, rng: (product_only(t), 0.3))
-    assert "This run does not show that the ledger helps" in text
-    assert "as more atypical 50.0% of the time" in text
-    odd = section(text, "Out-of-character orders")
-    assert "Overall, `raw` does worse than the rule" in odd and "The model loses to a simple rule" in text
-    assert "The ledger helps" not in text
+    assert "helps the model predict returns" not in text
+    assert "more atypical 50.0% of the time" in text
+    assert "Overall, `full` does worse than the rule" in text and "The model loses to a simple rule" in text
 
 
 def test_model_that_overestimates(world, tmp_path):
     text = shop_run(world, tmp_path, lambda t, c, rng: (0.4 + t["p_return"] / 2, 0.5))
-    assert "`raw` predictions are systematically too high" in text
-    assert "too low" not in section(text, "Are the return predictions").replace("too high or too low", "")
-    raw = next(r for r in text.splitlines() if r.startswith("| `raw` | 300"))
-    ceiling = next(r for r in text.splitlines() if r.startswith("| ceiling"))
-    assert raw.split("|")[3] == ceiling.split("|")[3]  # ranking is as good as the true odds
-    assert float(raw.split("|")[5].split("%")[0]) < 0  # but the size of the predictions costs skill
+    assert "`full` predictions are systematically too high" in text
+    assert "the likelihood, against the true odds, is too high at 40% to 60%" in text and "too low at" not in text
+    full = next(r for r in text.splitlines() if r.startswith("| `full`")).split("|")
+    ceiling = next(r for r in text.splitlines() if r.startswith("| true odds")).split("|")
+    assert full[4] == ceiling[4]  # ranking is as good as the true odds
+    assert float(full[6].split("%")[0]) < 0  # but the size of the predictions costs skill
 
 
 def test_model_that_history_hurts(world, tmp_path):
     text = shop_run(world, tmp_path, lambda t, c, rng: (t["p_return"] if c == "no_history" else rng.random(), 0.5))
-    assert "The ledger makes the return predictions worse" in text
+    assert "Giving it the customer's ledger makes the return predictions worse" in text
+
+
+def test_evenness_finds_who_is_overrated(world, tmp_path, monkeypatch):
+    monkeypatch.setattr(score, "MIN_GROUP", 15)
+    text = section(shop_run(world, tmp_path, lambda t, c, rng: (min(1, t["p_return"] + 0.2 * t["facts"]["bargain_hunter"]), 0.5)),
+                   "Are errors spread evenly")
+    assert re.search(r"Clear differences: .*bargain hunter against not, lean \(\+1\d", text)
+    monkeypatch.setattr(score, "MIN_GROUP", 1000)
+    assert "Not compared" in section(shop_run(world, tmp_path, lambda t, c, rng: quiet(rng), run="live-2"), "Are errors spread evenly")
 
 
 # --- incomplete runs --------------------------------------------------------------------------
@@ -348,8 +454,9 @@ def test_failures_and_missing_conditions(world, tmp_path):
     text = shop_run(world, tmp_path, model, conditions=("raw_stats",), meta=META | {"stopped_early": "Quota\nused"})
     assert "**Stopped early:** Quota used." in text
     assert "| `raw_stats` | 300 | 240 | 60 | 0 |" in text and "| 500 | HTTP 500 | 60 |" in text
-    assert "`raw_stats` rates a returned order" in text and "different n cover different checkouts" in text
-    assert "**Purchase history.**" not in text
+    assert "`raw_stats` rates a returned order" in text and "different n cover different orders" in text
+    assert "This run has no answers for `full`, so `raw_stats` is shown." in text
+    assert "- **History.**" not in text
     assert "No question about the customers themselves was answered" in text
 
 

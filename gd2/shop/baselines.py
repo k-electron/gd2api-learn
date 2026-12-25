@@ -16,14 +16,17 @@ from pathlib import Path
 from statistics import median
 from typing import Any, Sequence
 
-from gd2.shop.view import STORE_DIR, base_sku, load_store, when
+from gd2.shop.view import STORE_DIR, Store, base_sku, load_store, when
 
 SETTLED = timedelta(days=30)  # an order this old without a return is counted as kept
 SMOOTHING = 5  # a customer or product rate starts as this many orders at the store-wide rate
 SHARE_SMOOTHING = 2  # the same, for what share of a customer's orders falls in a category
+PRODUCT_SMOOTHING = 25  # units at the predecessor's or subcategory's rate that a product starts with
+FEW_UNITS = 30
 RIDGE = 10.0  # penalty on standardised weights
 
-RETURN_BASELINES = ("store_rate", "category_rate", "customer_rate", "logistic")
+RETURN_BASELINES = ("store_rate", "category_rate", "product_rate", "product_shrunk", "customer_rate",
+                    "logistic", "logistic_full")
 ATYPICAL_BASELINES = ("never_bought", "unusual_share")
 
 
@@ -63,9 +66,8 @@ class Line:
         return self.returned_at is not None and self.returned_at < now
 
 
-def load(store_dir: Path = STORE_DIR) -> tuple[list[Line], list[Line]]:
+def lines_of(store: Store) -> tuple[list[Line], list[Line]]:
     """(past order lines, checkouts), both oldest first."""
-    store = load_store(store_dir)
 
     def line(key: str, order: dict[str, Any], row: dict[str, Any], at: str, back: dict[str, Any] | None = None) -> Line:
         return Line(key, order["customer_id"], when(at), store.products[base_sku(row["sku"])],
@@ -88,6 +90,62 @@ def return_rate(lines: Sequence[Line], now: datetime, prior: float) -> float:
     """Smoothed share returned, among lines old enough at `now` for their outcome to be known."""
     settled = [x for x in lines if x.at <= now - SETTLED]
     return smoothed(sum(x.returned_by(now) for x in settled), len(settled), prior)
+
+
+def _month(at: datetime) -> int:
+    return 12 * at.year + at.month
+
+
+class TrackRecord:
+    """What the store could count about each product, for full months before a given moment.
+
+    Joins the monthly totals of all other customers with the order lines of the simulated ones. A sale
+    counts once its 30 days for a return are over, and a return only once it has arrived.
+    """
+
+    def __init__(self, products: dict[str, dict[str, Any]], months: Sequence[dict[str, Any]],
+                 lines: Sequence[Line], base: float) -> None:
+        self.products, self.base = products, base
+        self.siblings = defaultdict(list)
+        for p in products.values():
+            self.siblings[p["category"], p["subcategory"]].append(p["sku"])
+        index = lambda month: _month(datetime.strptime(month, "%Y-%m"))  # noqa: E731
+        self.batches = defaultdict(list)
+        for row in months:
+            back = {index(k): n for k, n in row["returned_by_month"].items()}
+            self.batches[row["sku"]].append((index(row["month"]), row["units_sold"], back))
+        for x in lines:
+            back = {_month(x.returned_at): x.qty} if x.returned_at else {}
+            self.batches[x.product["sku"]].append((_month(x.at), x.qty, back))
+        self.known: dict[tuple[str, int], tuple[int, int]] = {}
+        self.rates: dict[tuple[str, int], float] = {}
+
+    def counts(self, sku: str, now: datetime) -> tuple[int, int]:
+        """(units returned, units sold)."""
+        key = sku, _month(now)
+        if key not in self.known:
+            settled = [b for b in self.batches[sku] if b[0] <= key[1] - 2]
+            self.known[key] = (sum(n for _, _, back in settled for month, n in back.items() if month < key[1]),
+                               sum(sold for _, sold, _ in settled))
+        return self.known[key]
+
+    def rate(self, sku: str, now: datetime) -> float:
+        """Shrunk towards the previous generation, or towards the subcategory when there is none."""
+        key = sku, _month(now)
+        if key not in self.rates:
+            p = self.products[sku]
+            if p["predecessor_sku"]:
+                prior = self.rate(p["predecessor_sku"], now)
+            else:
+                counted = [self.counts(s, now) for s in self.siblings[p["category"], p["subcategory"]]]
+                prior = smoothed(sum(k for k, _ in counted), sum(n for _, n in counted), self.base, PRODUCT_SMOOTHING)
+            self.rates[key] = smoothed(*self.counts(sku, now), prior, PRODUCT_SMOOTHING)
+        return self.rates[key]
+
+    def features(self, x: Line) -> list[float]:
+        rate, (_, units) = self.rate(x.product["sku"], x.at), self.counts(x.product["sku"], x.at)
+        return [math.log(rate / (1 - rate)), math.log1p(units), float(units < FEW_UNITS),
+                float(bool(x.product["predecessor_sku"]))]
 
 
 def features(x: Line, mine: Sequence[Line], same_product: Sequence[Line], base: float,
@@ -188,13 +246,23 @@ def _unusual_share(x: Line, mine: Sequence[Line], store: Counter, level: str) ->
     return usual / (usual + own)
 
 
-def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, float]]:
-    """{checkout_id: {baseline: probability of return, or 0-1 rating of how unusual the order is}}.
+def _summary(c: Line, mine: Sequence[Line], counted: tuple[int, int]) -> str:
+    back, units = counted
+    extra = "".join([f", size {c.size}" if c.size else "", ", as a gift" if c.gift else ""])
+    product = f"{units:,} sold, {back / units:.0%} returned" if units else "no sales old enough to count"
+    return (f"{c.product['title']} ({c.product['subcategory']}{extra}), ${c.price:,.2f}. Customer: {len(mine)} past items, "
+            f"{sum(y.returned_by(c.at) for y in mine)} returned. Product: {product}.")
+
+
+def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
+    """{checkout_id: {baseline: probability of return, or 0-1 rating of how unusual the order is}},
+    plus `summary` and `items_past_year`, which describe the order and the customer.
 
     Store-wide rates, category rates and the regression are fixed at the earliest checkout, so they
     cannot include anything later. Customer and product figures run up to each checkout.
     """
-    orders, checkouts = load(store_dir)
+    store = load_store(store_dir)
+    orders, checkouts = lines_of(store)
     if not checkouts:
         return {}
     cutoff = checkouts[0].at
@@ -213,18 +281,28 @@ def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, float]]:
         return features(x, [y for y in by_customer[x.customer] if y.at < x.at],
                         [y for y in by_product[x.product["sku"]] if y.at < x.at], base, categories)
 
-    model = Logistic([describe(x) for x in settled], [x.returned_by(cutoff) for x in settled])
+    track = TrackRecord(store.products, store.product_months, orders, base)
+    known, outcomes = [describe(x) for x in settled], [x.returned_by(cutoff) for x in settled]
+    model = Logistic(known, outcomes)
+    full = Logistic([f + track.features(x) for f, x in zip(known, settled)], outcomes)
     out = {}
     for c in checkouts:
         mine = [y for y in by_customer[c.customer] if y.at < c.at]
+        sku, described = c.product["sku"], describe(c)
+        back, units = track.counts(sku, c.at)
         first_kind = all(y.subcategory != c.subcategory for y in mine)
         first_category = all(y.category != c.category for y in mine)
         out[c.key] = {
             "store_rate": base,
             "category_rate": return_rate(by_category.get(c.category, []), cutoff, base),
             "customer_rate": return_rate(mine, c.at, base),
-            "logistic": model.predict(describe(c)),
+            "product_rate": back / units if units else base,
+            "product_shrunk": track.rate(sku, c.at),
+            "logistic": model.predict(described),
+            "logistic_full": full.predict(described + track.features(c)),
             "never_bought": (first_kind + first_category) / 2,
             "unusual_share": sum(_unusual_share(c, mine, sold[k], k) for k in sold) / 2,
+            "summary": _summary(c, mine, (back, units)),
+            "items_past_year": sum(y.at > c.at - timedelta(days=365) for y in mine),
         }
     return out

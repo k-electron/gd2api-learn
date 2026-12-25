@@ -10,10 +10,11 @@ import json
 import math
 import random
 import re
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from functools import cache
-from itertools import accumulate
+from itertools import accumulate, groupby
 from operator import add, itemgetter, mul
 from pathlib import Path
 from typing import Any, Callable, Hashable, Iterable, Sequence
@@ -24,21 +25,30 @@ from gd2.schema import DATA_DIR, Item, Result, read_items, read_results
 from gd2.shop import baselines
 
 SHOP_DIR = DATA_DIR / "shop"
-CONDITIONS = ("raw", "no_history", "raw_stats", "raw_xml")  # the first one answered leads the prose
-ORDER = ("no_history", "raw", "raw_stats", "raw_xml")
+CONDITIONS = ("full", "raw", "product_only", "no_history", "raw_stats", "raw_xml")  # the first one answered leads
+ORDER = ("no_history", "product_only", "raw", "full", "raw_stats", "raw_xml")
+MAIN = ORDER[:4]
+RIVALS = {"full": "logistic_full", "product_only": "product_shrunk"}  # simple method given the same facts; else "logistic"
 KINDS = ("typical", "progression", "gift", "size_slip", "atypical")
 FITTING = ("typical", "progression")
 RULE = "unusual_share"
 TENURES = ("new", "medium", "established")
+AGES = ("launch", "young", "established")
 CEILING = "ceiling"
+BUCKETS = (0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1)
+FLAGGED = (0.05, 0.1, 0.2)
+MIN_ORDERS = 30  # a group needs this many orders before the text says anything about it
+MIN_GROUP = 20  # and this many customers when customers are compared
+MIN_PAIRS = 60
 WIDE = 0.15
 N_BOOT = 1000
 RISK_LEVELS = 5
 MIN_CLASS = 5  # answers rarer than this among customers are left out of balanced accuracy
 
 NAMES = {"store_rate": "store-wide rate", "category_rate": "category rate", "customer_rate": "customer's own rate",
-         "logistic": "logistic regression", CEILING: "ceiling (true odds)",
-         "never_bought": "never bought this kind", "unusual_share": "unusual share"}
+         "product_rate": "product's own rate", "product_shrunk": "product's rate, steadied",
+         "logistic": "regression, ledger only", "logistic_full": "regression, ledger and track record",
+         CEILING: "true odds (ceiling)", "never_bought": "never bought this kind", "unusual_share": "unusual share"}
 
 
 @dataclass
@@ -55,6 +65,11 @@ class Case:
     tenure: str
     pair: Any
     new_kind: bool = False  # the customer has never bought in this subcategory
+    hinted: bool = True  # the ledger holds some support for the item
+    age: str = "established"  # of the product
+    successor: bool = False  # the product replaces an earlier version
+    summary: str = ""
+    items_past_year: int = 0
     values: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(dict))
 
 
@@ -128,6 +143,37 @@ def mean_of(xs: Sequence[float], weights: Sequence[float] | None = None) -> Eval
         total = _dot(weights, ns)
         return _dot(products, ns) / total if total else None
     return value
+
+
+def flagged(ps: Sequence[float], weights: Sequence[float], share: float) -> Callable[[Counts], list[float]]:
+    """Counts -> how much of each order's weight falls in the riskiest `share` of all orders. Orders
+    tied at the edge are flagged in part, as if picked at random."""
+    order = sorted(range(len(ps)), key=lambda i: -ps[i])
+    ties = [[i for i in group] for _, group in groupby(order, key=lambda i: ps[i])]
+
+    def value(ns: Counts) -> list[float]:
+        drawn, out = list(map(mul, weights, ns)), [0.0] * len(ps)
+        room = share * sum(drawn)
+        for tie in ties:
+            size = sum(drawn[i] for i in tie)
+            part = min(1.0, room / size) if size else 0
+            for i in tie:
+                out[i] = part * drawn[i]
+            room -= part * size
+            if room <= 1e-12:
+                break
+        return out
+    return value
+
+
+def quantile_of(xs: Sequence[float], weights: Sequence[float], q: float) -> float | None:
+    """The value that a share q of the weight lies at or below."""
+    room = q * sum(weights)
+    for x, w in sorted(zip(xs, weights, strict=True)):
+        room -= w
+        if room <= 1e-12:
+            return x
+    return None
 
 
 @cache
@@ -225,15 +271,30 @@ def skill(source: str) -> Stat:
     return _combine(brier(source), brier("store_rate"), lambda x, reference: 1 - x / reference if reference else None)
 
 
+def caught(source: str, share: float) -> Stat:
+    """Of all returns, the share found among the orders rated riskiest."""
+    def prepare(cs: Sequence[Case]) -> Evaluator:
+        pick = flagged([c.values["returned"][source] for c in cs], [c.weight for c in cs], share)
+        lost = [c.weight * c.returned for c in cs]
+        came_back = [int(c.returned) for c in cs]
+
+        def value(ns: Counts) -> float | None:
+            total = _dot(lost, ns)
+            return _dot(pick(ns), came_back) / total if total else None
+        return value
+    return Stat(prepare)
+
+
 def estimate(cases: Sequence[Case], stat: Stat) -> tuple[float | None, m.Interval | None]:
     """Value and 95% interval, resampling customers, because one customer's checkouts are alike."""
     value = stat(cases)
     return value, None if value is None else interval(stat.prepare(cases), [c.customer for c in cases])
 
 
-def pair_test(cases: Sequence[Case], source: str, rival: str | None = None) -> dict[str, Any]:
+def pair_test(cases: Sequence[Case], source: str, rival: str | None = None, hinted: bool | None = None) -> dict[str, Any]:
     """Same product, one customer it does not fit and one it does: how often is the first rated
     more atypical? Ties count half. With a rival, the rate is the difference, source minus rival.
+    `hinted` keeps the pairs whose fitting customer has, or lacks, support for the item in the ledger.
     A customer can be in several pairs on either side, so the interval is computed resampling each
     side in turn and the wider one is kept."""
     groups: dict[Any, list[Case]] = defaultdict(list)
@@ -246,7 +307,7 @@ def pair_test(cases: Sequence[Case], source: str, rival: str | None = None) -> d
         return 1.0 if pa > pb else 0.5 if pa == pb else 0.0
 
     pairs = [(a, b) for members in groups.values() for a in members if a.kind == "atypical"
-             for b in members if b.kind in FITTING and b.customer != a.customer]
+             for b in members if b.kind in FITTING and b.customer != a.customer and hinted in (None, b.hinted)]
     wins = [win(a, b, source) - (win(a, b, rival) if rival else 0) for a, b in pairs]
     cis = [interval(mean_of(wins), [pair[side].customer for pair in pairs]) for side in (0, 1)] if pairs else [None]
     return {"n": len(pairs), "rate": m.mean(wins),
@@ -340,97 +401,247 @@ class Report:
     # 1 ---------------------------------------------------------------------------------------
 
     def summary(self) -> list[str]:
-        sources = [*self.conditions("returned"), *baselines.RETURN_BASELINES, CEILING]
+        s = self.main
+        if s is None:
+            return ["No return question was answered, so there is nothing to conclude about the model."]
+        sources = [*(c for c in MAIN if self.on("returned", c)), "product_shrunk", "logistic_full", CEILING]
         lines = []
-        for s in sources:
-            exact = s == CEILING  # its gap and rank correlation are 0 and 1 by definition
-            lines.append([name(s), len(self.on("returned", s)), cell(*self.value(auc, s)), cell(*self.value(brier, s), num3),
-                          "0 (reference)" if s == "store_rate" else cell(*self.value(skill, s), pct),
-                          "0" if exact else cell(*self.value(gap, s)), "1" if exact else cell(*self.value(rank, s))])
-        out = ["How well each source predicts whether an order is returned. Brackets hold 95% intervals."]
-        out += table(["Source", "n", "AUROC", "Brier", "Skill", "Gap to true odds", "Rank correlation with true odds"], lines)
-        if len({row[1] for row in lines}) > 1:
-            out += ["Rows with a different n cover different checkouts, so compare them with the paired table under "
-                    "\"Does history help?\", not here.", ""]
+        for x in sources:
+            cs = self.on("returned", x)
+            lines.append([name(x), len(cs), pct(average(lambda c: c.values["returned"][x])(cs)), cell(*self.value(auc, x)),
+                          "1" if x == CEILING else cell(*self.value(rank, x)), cell(*self.value(skill, x), pct)])
+        cs = self.on("returned", s)
+        out = [f"True odds average {pct(average(lambda c: c.odds)(cs))}, and {pct(average(lambda c: float(c.returned))(cs))} of "
+               "orders came back. Brackets hold 95% intervals (CI): the range this much data leaves plausible."]
+        out += table(["Source", "n", "Average likelihood", "AUROC", "Rank correlation", "Skill"], lines)
         out += [
-            "- **Source**: `no_history`, `raw`, `raw_stats` and `raw_xml` are the model, given no customer history, the full "
-            "purchase ledger, the ledger plus computed figures, and the ledger as XML. The other rows are simple methods that "
-            "use the same store data. The ceiling uses hidden facts and is out of reach for all of them.",
-            "- **True odds**: the simulator gives every order its own chance of return, then draws the outcome. An order with "
-            "30% odds may or may not come back, so outcomes contain luck. Comparing with the odds removes that luck.",
-            "- **AUROC**: how often a returned order is rated above a kept one. 0.5 is guessing, 1 is perfect.",
-            "- **Brier**: average squared miss against the outcome; lower is better. **Skill** is how much lower than always "
-            "answering the store-wide rate: 0% is no gain, negative is worse.",
-            "- **Gap to true odds**: average distance between the prediction and the true odds; 0 is perfect.",
-            "- **Rank correlation**: do higher predictions go with higher true odds? 0 is no link, 1 is the same order.",
-            "- **95% interval (CI)**: the range of values this much data leaves plausible. Customers, not orders, are resampled, "
-            "because one customer's orders are alike.",
-            "- Brier, skill and the gap are weighted so that each kind of order counts as often as it happens in the store. "
-            "AUROC and rank correlation count every test order equally.", "", "**In short**", ""]
+            "`no_history` sees the order alone, `product_only` adds the product's track record, `raw` adds the customer's ledger, "
+            "and `full` has both. **AUROC**: how often a returned order is rated above a kept one; 0.5 is guessing, 1 is perfect. "
+            "**Rank correlation**: do higher likelihoods go with higher true odds? 0 is no link, 1 is the same order. **Skill**: "
+            "how much smaller the squared misses are than when always answering the store-wide rate; below 0% is worse.", ""]
         return out + self.headlines()
 
     def headlines(self) -> list[str]:
         s = self.main
-        if s is None:
-            return ["- No return question was answered, so there is nothing to conclude about the model."]
-        value, ci = self.value(auc, s)
-        out = []
-        if value is not None:
-            top = auc(CEILING)(self.on("returned", s))
-            out.append(f"- **Predicting returns.** `{s}` rates a returned order above a kept one {pct(value)} of the time "
-                       f"({ci_text(ci, pct)}). {versus_guessing(ci)} Knowing the true odds gives {pct(top)}.")
-        value, ci = self.value(rank, s, "logistic")
-        if value is not None:
-            verdict = {1: "The model does better than", -1: "The model does worse than",
-                       0: "This run does not separate the model from"}[side(ci)]
-            out.append(f"- **Against a simple method.** {verdict} a small logistic regression on the store's past orders: "
-                       f"rank correlation with the true odds differs by {signed(value)} ({ci_text(ci, signed)}).")
-        if lead := self.atypical_main:
-            pairs = pair_test(self.on("atypical", lead), lead)
-            if pairs["n"]:
-                simple, edge = pair_test(self.on("atypical", lead), RULE), pair_test(self.on("atypical", lead), lead, RULE)
-                verdict = {1: "The model beats", -1: "The model loses to", 0: "This run does not separate it from"}[side(edge["ci"])]
-                rule = (f" {verdict} a simple rule, *unusual share*, which manages {pct(simple['rate'])} on the same pairs "
-                        f"(difference {_points(edge['rate'])}, {ci_text(edge['ci'], _points)}).")
-                out.append(f"- **Spotting out-of-character orders.** For the same product, `{lead}` rates the customer it does "
-                           f"not fit as more atypical {pct(pairs['rate'])} of the time, where guessing gives 50% "
-                           f"({ci_text(pairs['ci'], pct)}). {versus_guessing(pairs['ci'])}{rule}")
-        if self.on("returned", "raw", "no_history"):
-            out.append(f"- **Purchase history.** {self.history_verdict()}")
         value, ci = self.value(skill, s)
-        worth = "" if value is None else " By Brier score they are " + {
+        worth = "" if value is None else " Against the outcomes, they are " + {
             1: "better than", -1: "worse than", 0: "not clearly better or worse than"}[side(ci)] + (
-            f" always answering the store-wide rate (skill {pct(value)}, {ci_text(ci, pct)}).")
-        out.append(f"- **Size of the predictions.** {self.bias_verdict(s)}{worth}")
+            f" always answering the store-wide rate (skill {pct(value)}).")
+        out = [f"- **Likelihood against outcome.** {self.bias_verdict(s)}{worth}"]
+        value, ci = self.value(auc, s)
+        if value is not None:
+            line = (f"- **Telling returns apart.** `{s}` rates a returned order above a kept one {pct(value)} of the time "
+                    f"({ci_text(ci, pct)}). {versus_guessing(ci)} The true odds manage {pct(auc(CEILING)(self.on('returned', s)))}.")
+            rival = RIVALS.get(s, "logistic")
+            edge, edge_ci = self.value(rank, s, rival)
+            if edge is not None:
+                verdict = {1: "The model does better than", -1: "The model does worse than",
+                           0: "This run does not separate the model from"}[side(edge_ci)]
+                line += (f" {verdict} a simple method given the same facts ({name(rival)}): rank correlation differs by "
+                         f"{signed(edge)} ({ci_text(edge_ci, signed)}).")
+            out.append(line)
+        out += [f"- **{what}.** {self.effect_verdict(what, a, b)}" for what, a, b in EFFECTS[:2] if self.on("returned", a, b)]
+        if lead := self.atypical_main:
+            pairs = pair_test(self.on("atypical", lead), lead, hinted=True)
+            if pairs["n"]:
+                edge = pair_test(self.on("atypical", lead), lead, RULE, hinted=True)
+                verdict = {1: "The model beats", -1: "The model loses to", 0: "This run does not separate it from"}[side(edge["ci"])]
+                out.append(f"- **Out-of-character orders.** For the same product, `{lead}` rates the customer it does not fit as "
+                           f"more atypical {pct(pairs['rate'])} of the time, where guessing gives 50% "
+                           f"({ci_text(pairs['ci'], pct)}). {versus_guessing(pairs['ci'])} {verdict} a simple rule "
+                           f"(difference {_points(edge['rate'])}, {ci_text(edge['ci'], _points)}).")
         return out
 
     # 2 ---------------------------------------------------------------------------------------
 
+    def bias_verdict(self, s: str) -> str:
+        value, ci = self.value(bias, s)
+        if value is None:
+            return "The weights of these orders add up to 0, so the average cannot be computed."
+        size = "slightly " if abs(value) < 0.02 else ""
+        said = {1: f"`{s}` predictions are systematically {size}too high", -1: f"`{s}` predictions are systematically {size}too low",
+                0: f"`{s}` predictions are not clearly too high or too low on average"}[side(ci)]
+        return f"{said}: they average {_points(value)} from the true odds ({ci_text(ci, _points)})."
+
+    def likelihood(self) -> list[str]:
+        """What the model said, the true odds, and what happened."""
+        s = self.main
+        if s is None:
+            return ["No return question was answered."]
+        cs = self.on("returned", s)
+        p = lambda c: c.values["returned"][s]  # noqa: E731
+        odds, came_back = average(lambda c: c.odds), average(lambda c: float(c.returned))
+        out = ["If the API says 20% and the order comes back, that does not prove it wrong: one in five such orders should come "
+               "back. Only a group can test it, by checking whether about 20 in every 100 such orders do.", "",
+               "So each table sets three things side by side: the **likelihood** the API returned, the **true odds** that only the "
+               "simulator knows, and what **came back**. Rates and averages are weighted so that each kind of order counts as often "
+               "as it does in the store; n is the plain number of test orders."]
+        if s != "full":
+            out += ["", f"This run has no answers for `full`, so `{s}` is shown."]
+
+        out += ["", f"**1. Orders grouped by likelihood, `{s}`.** For a well-judged likelihood, all three rates match in every row."]
+        lines, found = [], defaultdict(list)
+        for group, part in buckets(cs, s):
+            miss = estimate(part, average(lambda c: p(c) - c.odds))
+            lines.append([group, len(part), pct(average(p)(part)), pct(odds(part)), cell(*estimate(part, came_back), pct),
+                          cell(*miss, _points)])
+            if len(part) >= MIN_ORDERS:
+                found[side(miss[1])].append(group)
+        out += table(["Likelihood", "n", "Average likelihood", "True odds", "Came back", "Likelihood minus true odds"], lines)
+        said = {1: "too high", -1: "too low", 0: "not clearly off"}
+        if found:
+            out += [f"In groups of {MIN_ORDERS} orders or more, the likelihood, against the true odds, is "
+                    + "; ".join(f"{said[d]} at {', '.join(found[d])}" for d in (1, -1, 0) if found[d]) + ".", ""]
+
+        conditions = self.conditions("returned")
+        out += ["**The same for every condition.**"]
+        out += table(["Condition", "n", "Average likelihood", "True odds", "Came back", "Likelihood minus true odds"],
+                     [[name(x), len(part := self.on("returned", x)), pct(average(lambda c: c.values["returned"][x])(part)),
+                       pct(odds(part)), cell(*estimate(part, came_back), pct), cell(*self.value(bias, x), _points)] for x in conditions])
+        main = [x for x in MAIN if x in conditions]
+        groups = {x: dict(buckets(self.on("returned", x), x)) for x in main}
+        out += ["Each cell below reads: average likelihood / true odds / came back (n)."]
+        out += table(["Likelihood", *map(name, main)], [
+            [g, *("-" if g not in groups[x] else
+                  f"{whole(average(lambda c: c.values['returned'][x])(part := groups[x][g]))} / {whole(odds(part))} / "
+                  f"{whole(came_back(part))} ({len(part)})" for x in main)]
+            for g in map(bucket_name, zip(BUCKETS, BUCKETS[1:])) if any(g in groups[x] for x in main)])
+
+        out += [f"**2. Orders that came back against orders that were kept, `{s}`.** Half of each group lies between the quarter marks."]
+        halves = {what: [c for c in cs if c.returned is back] for what, back in (("Came back", True), ("Kept", False))}
+        lines = []
+        for what, part in halves.items():
+            marks = [[pct(quantile_of([get(c) for c in part], [c.weight for c in part], q)) for q in (0.25, 0.5, 0.75)]
+                     for get in (p, lambda c: c.odds)]
+            lines.append([what, len(part), *(f"{mid} ({low} to {high})" for low, mid, high in marks)])
+        out += table(["Outcome", "n", "Likelihood, median (quarter marks)", "True odds, median (quarter marks)"], lines)
+        if all(halves.values()):
+            above = []
+            for get in (p, lambda c: c.odds):
+                middle = quantile_of([get(c) for c in halves["Came back"]], [c.weight for c in halves["Came back"]], 0.5)
+                above.append(pct(average(lambda c: float(get(c) >= middle))(halves["Kept"])))
+            out += [f"The groups overlap: {above[0]} of kept orders got a likelihood at least as high as the middle returned order. "
+                    f"Some overlap is unavoidable, because outcomes contain luck: with the true odds it is {above[1]}.", ""]
+
+        rival = RIVALS.get(s, "logistic")
+        out += ["**3. If the store acted on the riskiest orders.** A false alarm is an order that was flagged but kept."]
+        lines = []
+        for share in FLAGGED:
+            picked = flagged([p(c) for c in cs], [c.weight for c in cs], share)([1] * len(cs))
+            of = lambda get: weighted_mean([get(c) for c in cs], picked)  # noqa: E731
+            back = of(lambda c: float(c.returned))
+            lines.append([f"{share:.0%}", pct(of(p)), pct(of(lambda c: c.odds)), pct(back), pct(None if back is None else 1 - back),
+                          cell(*estimate(cs, caught(s, share)), pct), pct(caught(rival, share)(cs)), pct(caught(CEILING, share)(cs))])
+        out += table(["Riskiest", "Average likelihood", "True odds", "Came back", "False alarms", "Share of all returns caught",
+                      f"Caught by {name(rival)}", "Caught by true odds"], lines)
+        out += ["Flagging at random would catch the same share of returns as of orders.", ""]
+
+        out += ["**4. By how long the product has been on sale.** `launch`: under 60 days or under 30 units sold; `young`: up to a year."]
+        lines = []
+        for group, part in self.by_product(cs):
+            lines.append([group, len(part), pct(average(p)(part)), pct(odds(part)), cell(*estimate(part, came_back), pct),
+                          cell(*estimate(part, bias(s)), _points), cell(*estimate(part, rank(s)))])
+        out += table(["Product", "n", "Average likelihood", "True odds", "Came back", "Likelihood minus true odds", "Rank correlation"], lines)
+
+        ranked = sorted(cs, key=lambda c: (p(c), c.id))
+        ten = [ranked[int((i + 0.5) / 10 * len(ranked))] for i in range(10)] if len(ranked) >= 10 else ranked
+        out += ["**5. Ten single orders.** Picked by rule: all orders sorted by likelihood, taking the middle one of each tenth."]
+        return out + table(["Order", "Likelihood", "True odds", "Outcome"],
+                           [[c.summary, whole(p(c)), whole(c.odds), "came back" if c.returned else "kept"] for c in ten])
+
+    def by_product(self, cases: Sequence[Case]) -> list[tuple[str, list[Case]]]:
+        groups = [(a, [c for c in cases if c.age == a]) for a in AGES]
+        groups += [("replaces an earlier version", [c for c in cases if c.successor]),
+                   ("no earlier version", [c for c in cases if not c.successor])]
+        return [(g, part) for g, part in groups if part]
+
+    # 3 ---------------------------------------------------------------------------------------
+
+    def effect_verdict(self, what: str, a: str, b: str) -> str:
+        value, ci = self.value(rank, a, b)
+        if value is None:
+            return "Cannot be judged: one of the two conditions gave the same answer throughout."
+        said = {1: "helps the model predict returns", -1: "makes the return predictions worse",
+                0: "is not shown to help the model predict returns"}[side(ci)]
+        return f"{ADDING[what]} {said}: rank correlation with the true odds changes by {signed(value)} ({ci_text(ci, signed)})."
+
+    def effects(self) -> list[str]:
+        def row(what: str, a: str, b: str) -> list[Any]:
+            head = [what, f"`{a}` minus `{b}`", n := len(self.on("returned", a, b))]
+            shown = [self.value(stat, a, b) for stat in (rank, auc, gap)] if n else []
+            return head + ([cell(*v, signed) for v in shown] or ["not in this run"] * 3)
+
+        header = ["What is added", "Comparison", "n", "Rank correlation", "AUROC", "Gap to true odds"]
+        out = ["Each row compares two conditions on the same orders; an interval that includes 0 means no clear difference. Rank "
+               "correlation is the measure to judge by, chosen before the run, because it is the least noisy: the true odds hold no "
+               "luck. Above 0 is better there and for AUROC. The gap is the average distance between likelihood and true odds, so "
+               "below 0 is better."]
+        out += table(header, [row(*e) for e in EFFECTS])
+        out += [f"- {self.effect_verdict(*e)}" for e in EFFECTS if self.on("returned", *e[1:])]
+        out += ["- `full` also holds figures computed from the customer's ledger, which `raw` does not. The first of the side tests "
+                "below shows what those figures do alone."]
+
+        shown = [e for e in EFFECTS[:3] if self.on("returned", *e[1:])]
+        if shown:
+            out += ["", "**By product** (change in rank correlation)."]
+            cases = {what: dict(self.by_product(self.on("returned", a, b))) for what, a, b in shown}
+            groups = dict.fromkeys(g for part in cases.values() for g in part)
+            out += table(["Product", "n", *(what for what, _, _ in shown)],
+                         [[g, len(cases[shown[0][0]].get(g, [])),
+                           *(cell(*estimate(cases[what].get(g, []), minus(rank(a), rank(b))), signed) for what, a, b in shown)]
+                          for g in groups])
+            for what, a, b in shown:
+                if what != "Track record":
+                    continue
+                gain = lambda age: minus(rank(a), rank(b)).among(lambda c: c.age == age)  # noqa: E731
+                value, ci = estimate(self.on("returned", a, b), minus(gain("established"), gain("launch")))
+                if value is not None:
+                    verdict = {1: "It helps more for established products than at launch", -1: "It helps more at launch than for established products",
+                               0: "This run does not show that the track record helps more for established products than at launch"}[side(ci)]
+                    out += [f"{verdict} (difference {signed(value)}, {ci_text(ci, signed)}).", ""]
+        out += ["**Side tests**, on part of the orders."]
+        return out + table(header, [row(*e) for e in SIDE_TESTS])
+
+    # 4 ---------------------------------------------------------------------------------------
+
     def atypical(self) -> list[str]:
-        conditions, lead = self.conditions("atypical"), self.atypical_main
+        lead = self.atypical_main
+        counted = {c: pair_test(self.on("atypical", c), c)["n"] for c in self.conditions("atypical")}
+        conditions = [c for c, n in counted.items() if c == lead or n >= MIN_PAIRS]
         out = [] if conditions else ["The model answered no question about atypical orders. Simple methods only.", ""]
         sources = [*conditions, *baselines.ATYPICAL_BASELINES]
 
         def scored(s: str) -> list[Case]:
-            return [c for c in self.on("atypical", s) if c.kind != "gift"]
+            return [c for c in self.on("atypical", s) if c.kind in ("atypical", *FITTING)]
 
+        out += ["Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one "
+                "it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.", "",
+                "**Pairs with a hint** are those where the ledger of the customer it fits holds some support for the item. "
+                "**Pairs without** have none, so no reader of the ledger could be expected to get these right. \"Minus rule\" is "
+                "the lead over *unusual share* on the same pairs."]
         lines = []
         for s in sources:
-            cases, pairs = scored(s), pair_test(self.on("atypical", s), s)
-            against = ["-", "-"]
-            if s != RULE:
-                edge = pair_test(self.on("atypical", s), s, RULE)
-                against = [cell(*estimate(cases, minus(spots_atypical(s), spots_atypical(RULE))), signed),
-                           cell(edge["rate"], edge["ci"], _points)]
-            lines.append([name(s), len(cases), cell(*estimate(cases, spots_atypical(s))), against[0],
-                          pairs["n"], cell(pairs["rate"], pairs["ci"], pct), against[1]])
-        out += ["Can it tell that an order does not fit the customer? AUROC leaves gifts out, because whether a gift is out of "
-                "character is arguable. The pair test takes one product ordered by two customers, one it fits and one it does "
-                "not, so knowing the product alone gives 50%. \"Minus rule\" is the lead over *unusual share* on the same orders."]
-        out += table(["Source", "n", "AUROC", "Minus rule", "Pairs", "Unfitting customer rated higher", "Minus rule"], lines)
+            cases, row = self.on("atypical", s), [name(s)]
+            for hinted in (True, False):
+                pairs = pair_test(cases, s, hinted=hinted)
+                row += [pairs["n"], cell(pairs["rate"], pairs["ci"], pct)]
+                if hinted:
+                    edge = pair_test(cases, s, RULE, hinted=True)
+                    row.append("-" if s == RULE else cell(edge["rate"], edge["ci"], _points))
+            lines.append(row)
+        out += table(["Source", "Pairs with a hint", "Unfitting customer rated higher", "Minus rule", "Pairs without", "Rated higher"], lines)
         out += ["*Never bought this kind* asks only whether the customer has bought in this category and subcategory before. "
                 "*Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind "
                 "of thing is partly what out of character means, so this rule is a strong opponent by construction.", ""]
+        if few := [f"`{c}` ({n})" for c, n in counted.items() if c not in conditions]:
+            out += [f"Left out for having too few pairs to conclude anything: {', '.join(few)}.", ""]
+
+        out += ["**All atypical orders against all fitting ones** (AUROC, typical and progression orders). Gifts are left out because "
+                "whether one is out of character is arguable. Orders in an unusual size are left out because nearly all are clothing, "
+                "so the product alone would give them away."]
+        out += table(["Source", "n", "AUROC", "Minus rule"], [
+            [name(s), len(scored(s)), cell(*estimate(scored(s), spots_atypical(s))),
+             "-" if s == RULE else cell(*estimate(scored(s), minus(spots_atypical(s), spots_atypical(RULE))), signed)] for s in sources])
         if conditions:
             value, ci = estimate(scored(lead), minus(spots_atypical(lead), spots_atypical(RULE)))
             if value is not None:
@@ -492,85 +703,29 @@ class Report:
         parts = [f"{said[d]}: {', '.join(found[d])}" for d in (1, -1, 0) if found[d]]
         return [f"Compared with typical orders in `{s}`, {'; '.join(parts)}.", ""] if parts else []
 
-    # 3 ---------------------------------------------------------------------------------------
+    # 5 ---------------------------------------------------------------------------------------
 
-    def history_verdict(self) -> str:
-        value, ci = self.value(rank, "raw", "no_history")
-        if value is None:
-            return "Adding the ledger cannot be judged: one of the two conditions gave the same answer throughout."
-        said = {1: "The ledger helps the model predict returns", -1: "The ledger makes the return predictions worse",
-                0: "This run does not show that the ledger helps the model predict returns"}[side(ci)]
-        return (f"{said}: with it, rank correlation with the true odds changes by {signed(value)} "
-                f"({ci_text(ci, signed)}).")
-
-    def history(self) -> list[str]:
+    def comparison(self) -> list[str]:
+        """Every source on every measure, then the two ways of asking."""
+        conditions, s = self.conditions("returned"), self.main
         lines = []
-        for a, b in (("raw", "no_history"), ("raw_stats", "raw"), ("raw_xml", "raw")):
-            n = len(self.on("returned", a, b))
-            if not n:
-                lines.append([f"`{a}` minus `{b}`", 0, *["not in this run"] * 5])
-                continue
-            shown = [self.value(stat, a, b) for stat in (rank, auc, gap, brier)]
-            both = [c for c in self.on("atypical", a, b) if c.kind != "gift"]
-            shown.append(estimate(both, minus(spots_atypical(a), spots_atypical(b))))
-            formats = (signed, signed, signed, lambda x: f"{round(x, 3) + 0.0:+.3f}", signed)
-            lines.append([f"`{a}` minus `{b}`", n, *(cell(*v, f) for v, f in zip(shown, formats))])
-        out = ["Each row compares two conditions on the same checkouts. An interval that includes 0 means no clear difference. "
-               "Rank correlation is the measure to judge by, chosen before the run, because it is the least noisy; with five "
-               "measures, one can look clear by luck. For AUROC and rank correlation, above 0 favours the first condition; for "
-               "gap and Brier, below 0 does."]
-        out += table(["Comparison", "n", "Rank correlation", "Returned AUROC", "Gap to true odds", "Brier", "Atypical AUROC"], lines)
-        if self.on("returned", "raw", "no_history"):
-            out.append(f"- {self.history_verdict()}")
-        for a, what in (("raw_stats", "Adding computed figures to the ledger"), ("raw_xml", "Sending XML instead of JSON")):
-            if self.on("returned", a, "raw"):
-                value, ci = self.value(rank, a, "raw")
-                verdict = {1: "improves the return predictions", -1: "makes the return predictions worse",
-                           0: "makes no clear difference to the return predictions"}[side(ci)]
-                if value is not None:
-                    out.append(f"- {what} {verdict} ({signed(value)}, {ci_text(ci, signed)}).")
-        out += ["- `no_history` was not asked about atypical orders, so it has no atypical score."]
-        return out
-
-    # 4 ---------------------------------------------------------------------------------------
-
-    def bias_verdict(self, s: str) -> str:
-        value, ci = self.value(bias, s)
-        if value is None:
-            return "The weights of these orders add up to 0, so the average cannot be computed."
-        size = "slightly " if abs(value) < 0.02 else ""
-        said = {1: f"`{s}` predictions are systematically {size}too high", -1: f"`{s}` predictions are systematically {size}too low",
-                0: f"`{s}` predictions are not clearly too high or too low on average"}[side(ci)]
-        return f"{said}: they average {_points(value)} from the true odds ({ci_text(ci, _points)})."
-
-    def calibration(self) -> list[str]:
-        conditions = self.conditions("returned")
-        if not conditions:
-            return ["No return question was answered."]
-        lines = []
-        for s in conditions:
-            cs = self.on("returned", s)
-            lines.append([name(s), len(cs), pct(average(lambda c: c.values["returned"][s])(cs)),
-                          cell(*estimate(cs, average(lambda c: float(c.returned))), pct), pct(average(lambda c: c.odds)(cs)),
-                          cell(*self.value(bias, s), _points)])
-        out = ["When the model says 30%, do about 30% come back? Orders are weighted to the store's normal mix."]
-        out += table(["Condition", "n", "Average prediction", "Actually returned", "True odds", "Prediction minus true odds"], lines)
-        out += [f"- {self.bias_verdict(s)}" for s in conditions]
-
-        s = self.main
-        cs = self.on("returned", s)
-        p = lambda c: c.values["returned"][s]  # noqa: E731
-        bins = []
-        for b in m.reliability([p(c) for c in cs], [c.returned for c in cs], bins=5):
-            part = [c for c in cs if b["lo"] <= p(c) <= b["hi"]]
-            bins.append([f"{pct(b['lo'])} to {pct(b['hi'])}", len(part), pct(average(p)(part)),
-                         cell(*estimate(part, average(lambda c: float(c.returned))), pct), pct(average(lambda c: c.odds)(part))])
-        out += ["", f"**`{s}` in detail.** Orders sorted by prediction and split into groups of about equal size. In a "
-                "well-calibrated model the prediction matches the last two columns in every row."]
-        out += table(["Predicted", "n", "Average prediction", "Actually returned", "True odds"], bins)
-
+        for x in [*conditions, *baselines.RETURN_BASELINES, CEILING]:
+            exact = x == CEILING  # its gap and rank correlation are 0 and 1 by definition
+            lines.append([name(x), len(self.on("returned", x)), cell(*self.value(auc, x)), cell(*self.value(brier, x), num3),
+                          "0 (reference)" if x == "store_rate" else cell(*self.value(skill, x), pct),
+                          "0" if exact else cell(*self.value(gap, x)), "1" if exact else cell(*self.value(rank, x))])
+        out = table(["Source", "n", "AUROC", "Brier", "Skill", "Gap to true odds", "Rank correlation"], lines)
+        if len({row[1] for row in lines}) > 1:
+            out += ["Rows with a different n cover different orders, so do not compare them here; the paired tables above do.", ""]
+        out += [
+            "- **Brier** is the average squared miss against the outcome; lower is better.",
+            "- Brier, skill and the gap are weighted to the store's mix of orders. AUROC and rank correlation count every test order equally.",
+            "- Intervals resample customers, not orders, because one customer's orders are alike.",
+            "- The store-wide and category rates come from these customers' own past orders. *Steadied* means that a product with few "
+            "sales starts from the rate of the version it replaces, or else of its subcategory.",
+            "- The true odds use hidden facts and are out of reach for everyone else.", ""]
         lines, verdict = [], "the risk score was not answered."
-        for c in conditions:
+        for c in (c for c in conditions if c in MAIN):
             both = [x for x in self.on("return_risk", c) if c in x.values["returned"]]
             if both:
                 risk, noul = auc(c, "return_risk"), auc(c)
@@ -590,7 +745,7 @@ class Report:
                        "is turned into a chance in a straight line for the gap.")
         return out
 
-    # 5 ---------------------------------------------------------------------------------------
+    # 6 ---------------------------------------------------------------------------------------
 
     def persona(self) -> list[str]:
         """What the model infers about the person from the ledger alone."""
@@ -636,7 +791,55 @@ class Report:
                 "**By length of history** (model vs always saying the commonest answer). These groups are small, so read them loosely."]
         return out + table(["Fact", *TENURES], tenures)
 
-    # 6 ---------------------------------------------------------------------------------------
+    # 7 ---------------------------------------------------------------------------------------
+
+    def evenness(self) -> list[str]:
+        """Do some customers get worse predictions than others?"""
+        s = self.main
+        if s is None:
+            return ["No return question was answered."]
+        cs = self.on("returned", s)
+        bought = {c.customer: c.items_past_year for c in cs}
+        low, high = (m.quantile(list(bought.values()), q) for q in (1 / 3, 2 / 3))
+        fact = lambda key, want: lambda c: label(self.facts[c.customer].get(key)) == want  # noqa: E731
+        comparisons = [
+            ("Buys a lot", "buys little", lambda c: c.items_past_year > high, lambda c: c.items_past_year <= low),
+            ("Bargain hunter", "not", fact("bargain_hunter", "true"), fact("bargain_hunter", "false")),
+            ("Low affluence", "high affluence", fact("affluence", "low"), fact("affluence", "high")),
+            ("Middle affluence", "high affluence", fact("affluence", "middle"), fact("affluence", "high")),
+        ]
+        lines, clear, skipped, tests = [], [], [], 0
+        for a, b, in_a, in_b in comparisons:
+            groups = [[c for c in cs if test(c)] for test in (in_a, in_b)]
+            sizes = [len({c.customer for c in g}) for g in groups]
+            if min(sizes) < MIN_GROUP:
+                skipped.append(f"{a.lower()} against {b} ({sizes[0]} and {sizes[1]} customers)")
+                continue
+            both = [c for c in cs if in_a(c) or in_b(c)]
+            row = [f"{a} / {b}", f"{sizes[0]} / {sizes[1]}"]
+            for get in (average(lambda c: c.values["returned"][s]), average(lambda c: c.odds), average(lambda c: float(c.returned))):
+                row.append(" / ".join(pct(get(g)) for g in groups))
+            for stat, what in ((gap(s), "average miss"), (bias(s), "lean")):
+                value, ci = estimate(both, minus(stat.among(in_a), stat.among(in_b)))
+                row.append(cell(value, ci, _points))
+                tests += 1
+                if side(ci):
+                    clear.append(f"{a.lower()} against {b}, {what} ({_points(value)})")
+            lines.append(row)
+        out = [f"Does `{s}` miss by more for some customers? *Average miss* is the distance from the true odds. *Lean* is the likelihood "
+               "minus the true odds, so above 0 the first group's risk is overstated more. *Buys a lot* and *little* are the top and "
+               "bottom third by items bought in the past year."]
+        if lines:
+            out += table(["Groups", "Customers", "Average likelihood", "True odds", "Came back", "Difference in average miss",
+                          "Difference in lean"], lines)
+            out.append((f"Clear differences: {'; '.join(clear)}." if clear else "No clear difference, which is not evidence that there is none.")
+                       + f" With {tests} comparisons, one can look clear by luck. Misses also tend to grow with the true odds, so a "
+                       "group that returns more can show larger ones for that reason alone.")
+        if skipped:
+            out += ["", f"Not compared, with fewer than {MIN_GROUP} customers on one side: {'; '.join(skipped)}."]
+        return out
+
+    # 8 ---------------------------------------------------------------------------------------
 
     def link(self) -> list[str]:
         out = ["In the simulator, being out of character raises the odds of return. Does the model link the two? "
@@ -670,7 +873,7 @@ class Report:
                        "one answer caused the other.")
         return out
 
-    # 7 ---------------------------------------------------------------------------------------
+    # 9 ---------------------------------------------------------------------------------------
 
     def behaviour(self) -> list[str]:
         best = m.best_results(self.results)
@@ -717,10 +920,13 @@ class Report:
         out += [f"Started {_when(self.meta.get('started'))}, finished {_when(self.meta.get('finished'))}.", ""]
         if self.meta.get("stopped_early"):
             out += [f"**Stopped early:** {' '.join(str(self.meta['stopped_early']).split())}. Scores cover only what finished.", ""]
-        for title, body in (("Summary", self.summary), ("Out-of-character orders", self.atypical),
-                            ("Does history help?", self.history), ("Are the return predictions the right size?", self.calibration),
+        for title, body in (("Summary", self.summary), ("Likelihood against what happened", self.likelihood),
+                            ("What helps: the customer's history or the product's track record?", self.effects),
+                            ("Out-of-character orders", self.atypical),
                             ("What the model infers about the customer", self.persona),
+                            ("Are errors spread evenly over customers?", self.evenness),
                             ("Does \"atypical\" feed the return estimate?", self.link),
+                            ("All sources, all measures", self.comparison),
                             ("Errors, speed and tokens", self.behaviour), ("Limits", lambda: LIMITS)):
             out += [f"## {title}{tag}", "", *body(), ""]
         return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).rstrip() + "\n"
@@ -729,12 +935,43 @@ class Report:
 LIMITS = [
     "- **We wrote the return rules.** A good score means the model picks up patterns we put in the data. It does not show "
     "accuracy on real returns.",
+    "- **An invented population.** The sample resembles US adults in outline (age, region, household, pets), but personalities, "
+    "incomes, tastes and return behaviour are invented. So the results say how the model reads this simulated shop, not how it "
+    "would do in a real one.",
     "- **An AI wrote the customers.** They may be more stereotyped, and easier to guess, than real people.",
     "- **One run.** The service can change without notice, and other wording of the questions could score differently.",
     "- **Many comparisons.** With this many numbers, a few will look clear by luck.",
-    "- **The regression learned from the same rules it is scored on.** It has thousands of past orders to learn from; the "
+    "- **The regressions learned from the same rules they are scored on.** They have thousands of past orders to learn from; the "
     "model sees one customer at a time.",
 ]
+
+
+EFFECTS = (("History", "raw", "no_history"), ("Track record", "product_only", "no_history"), ("Both together", "full", "no_history"),
+           ("History, on top of the track record", "full", "product_only"), ("Track record, on top of history", "full", "raw"))
+ADDING = {"History": "Giving it the customer's ledger", "Track record": "Giving it the product's track record", "Both together": "Giving it both",
+          "History, on top of the track record": "Adding the ledger to the track record",
+          "Track record, on top of history": "Adding the track record to the ledger"}
+SIDE_TESTS = (("Figures computed from the ledger", "raw_stats", "raw"), ("XML instead of JSON", "raw_xml", "raw"))
+
+
+def bucket_name(edges: tuple[float, float]) -> str:
+    return f"{edges[0]:.0%} to {edges[1]:.0%}"
+
+
+def buckets(cases: Sequence[Case], source: str) -> list[tuple[str, list[Case]]]:
+    """Fixed ranges of likelihood, the lower edge included; empty ones are dropped."""
+    groups = defaultdict(list)
+    for c in cases:
+        groups[min(bisect_right(BUCKETS, c.values["returned"][source]), len(BUCKETS) - 1)].append(c)
+    return [(bucket_name(BUCKETS[i - 1:i + 1]), groups[i]) for i in sorted(groups)]
+
+
+def whole(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.0%}"
+
+
+def weighted_mean(xs: Sequence[float], weights: Sequence[float]) -> float | None:
+    return mean_of(xs, weights)([1] * len(xs))
 
 
 def num3(x: float | None) -> str:
@@ -774,7 +1011,8 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
             raise ValueError(f"{cid} is in truth.jsonl but not in the store: rebuild both together")
         who = customer[cid]
         case = cases[cid] = Case(cid, who, t["kind"], t["atypical"] is True, t["p_return"], bool(t["returned"]),
-                                 t["weight"], t["tenure"], t["pair_id"], predictions[cid]["never_bought"] > 0)
+                                 t["weight"], t["tenure"], t["pair_id"], predictions[cid]["never_bought"] > 0, t["hinted"],
+                                 t["product_age"], t["has_predecessor"], predictions[cid]["summary"], predictions[cid]["items_past_year"])
         case.values["returned"] = {k: predictions[cid][k] for k in baselines.RETURN_BASELINES} | {CEILING: case.odds}
         case.values["atypical"] = {k: predictions[cid][k] for k in baselines.ATYPICAL_BASELINES}
         facts[who], tenure[who] = t["facts"], t["tenure"]
