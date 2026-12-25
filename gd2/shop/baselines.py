@@ -109,7 +109,7 @@ class TrackRecord:
         self.siblings = defaultdict(list)
         for p in products.values():
             self.siblings[p["category"], p["subcategory"]].append(p["sku"])
-        index = lambda month: _month(datetime.strptime(month, "%Y-%m"))  # noqa: E731
+        index = lambda month: 12 * int(month[:4]) + int(month[5:7])  # noqa: E731
         self.batches = defaultdict(list)
         for row in months:
             back = {index(k): n for k, n in row["returned_by_month"].items()}
