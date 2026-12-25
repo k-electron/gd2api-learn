@@ -348,12 +348,53 @@ def interval(value: Evaluator, keys: Sequence[Keys]) -> m.Interval | None:
     return _middle(_resample(value, [row[by] for row in keys], N_BOOT), stretch)
 
 
+# Shares need more than that. When all 25 of 25 are right, every resample is all right too, and the interval above
+# shrinks to a point. The Wilson interval does not: it asks which true shares could have given this one. So a share, and
+# a difference of two, gets the wider of both ends.
+
+
+def effective_n(xs: Sequence[float], weights: Sequence[float], keys: Sequence[Keys]) -> float:
+    """How many independent, equally weighted rows would say as much about the share."""
+    total = sum(weights)
+    if not total:
+        return 0.0
+    mean = _dot(xs, weights) / total
+    misses = [w * (x - mean) for x, w in zip(xs, weights)]
+    alone = _dot(misses, misses)
+    linked = sum(h * sum(misses[j] for j in js) for h, js in zip(misses, _linked(tuple(keys))))
+    alike = linked / alone if alone > 1e-12 else 1.0  # without any miss, nothing shows that linked rows are alike
+    return total * total / _dot(weights, weights) / max(alike, 1.0)
+
+
+def _wilson(share: float, n: float) -> m.Interval:
+    low, high = m.wilson(share * n, n)
+    return min(low, share), max(high, share)  # up to rounding, they hold it anyway
+
+
+def _wider(a: m.Interval | None, b: m.Interval | None) -> m.Interval | None:
+    return (min(a[0], b[0]), max(a[1], b[1])) if a and b else None
+
+
+def share_interval(xs: Sequence[float], weights: Sequence[float], keys: Sequence[Keys], resampled: m.Interval | None) -> m.Interval | None:
+    """`resampled`, widened to at least the Wilson interval. None stays None: too few customers."""
+    n = effective_n(xs, weights, keys) if resampled else 0
+    return _wider(resampled, _wilson(_dot(xs, weights) / sum(weights), n)) if n else resampled
+
+
+def difference_interval(a: float, a_ci: m.Interval, b: float, b_ci: m.Interval, together: float = 0.0) -> m.Interval:
+    """For share a minus share b, from the Wilson interval of each (Newcombe 1998, methods 10 for pairs and for two groups).
+    `together` is the correlation of the two when both were measured on the same rows."""
+    side = lambda x, y: math.sqrt(max(0.0, x * x - 2 * together * x * y + y * y))  # noqa: E731
+    return a - b - side(a - a_ci[0], b_ci[1] - b), a - b + side(a_ci[1] - a, b - b_ci[0])
+
+
 @dataclass(frozen=True)
 class Stat:
     """A number computed from cases. `prepare` returns its evaluator for one set of cases."""
 
     prepare: Callable[[Sequence[Case]], Evaluator]
     parts: tuple[Stat, Stat, Callable[[float, float], float | None]] | None = None  # when made of two others
+    yes: Callable[[Case], bool] | None = None  # for a weighted share: what is counted
 
     def __call__(self, cases: Sequence[Case]) -> float | None:
         return self.prepare(cases)([1] * len(cases)) if cases else None
@@ -419,7 +460,7 @@ def bias(source: str) -> Stat:
 
 
 ODDS = average(lambda c: c.odds)
-CAME_BACK = average(lambda c: float(c.returned))
+CAME_BACK = Stat(average(lambda c: float(c.returned)).prepare, yes=lambda c: c.returned)
 
 
 @cache
@@ -520,8 +561,10 @@ def interval_on(cases: Sequence[Case], stat: Stat) -> m.Interval | None:
     cases = tuple(cases)
     if len({c.customer for c in cases}) < m.MIN_BOOTSTRAP_CLUSTERS:
         return None
-    by, stretch = _stretch(tuple(c.keys for c in cases), _influences(stat, cases))
-    return _middle(_replicates(stat, cases, N_BOOT, by), stretch)
+    keys = tuple(c.keys for c in cases)
+    by, stretch = _stretch(keys, _influences(stat, cases))
+    found = _middle(_replicates(stat, cases, N_BOOT, by), stretch)
+    return share_interval([float(stat.yes(c)) for c in cases], [c.weight for c in cases], keys, found) if stat.yes else found
 
 
 def estimate(cases: Sequence[Case], stat: Stat) -> Estimate:
@@ -542,9 +585,9 @@ def pairs_of(cases: Sequence[Case], hinted: bool | None = None) -> list[Pair]:
             for b in members if b.kind in FITTING and b.customer != a.customer and hinted in (None, b.hinted)]
 
 
-def pair_interval(value: Evaluator, pairs: Sequence[Pair]) -> m.Interval | None:
+def pair_keys(pairs: Sequence[Pair]) -> list[Keys]:
     """Pairs are alike when they share a customer, on either side, or a product."""
-    return interval(value, [(a.keys[0], b.keys[0], a.keys[1] if a.product else ("pair", a.pair)) for a, b in pairs])
+    return [(a.keys[0], b.keys[0], a.keys[1] if a.product else ("pair", a.pair)) for a, b in pairs]
 
 
 def pair_wins(pairs: Sequence[Pair], source: str) -> list[float]:
@@ -560,10 +603,34 @@ def pair_test(cases: Sequence[Case], source: str, rival: str | None = None, hint
 
 
 def _pair_rate(pairs: Sequence[Pair], source: str, rival: str | None = None) -> dict[str, Any]:
-    wins = pair_wins(pairs, source)
-    if rival:
-        wins = [x - y for x, y in zip(wins, pair_wins(pairs, rival))]
-    return {"n": len(pairs), "rate": m.mean(wins), "ci": pair_interval(mean_of(wins), pairs) if pairs else None}
+    if not pairs:
+        return {"n": 0, "rate": None, "ci": None}
+    own, theirs = pair_wins(pairs, source), pair_wins(pairs, rival) if rival else None
+    keys, ones = pair_keys(pairs), [1] * len(pairs)
+    if theirs is None:
+        rate, ci = m.mean(own), share_interval(own, ones, keys, interval(mean_of(own), keys))
+    else:
+        leads = [x - y for x, y in zip(own, theirs)]
+        rate, ci = m.mean(leads), interval(mean_of(leads), keys)
+        if ci:
+            a, b = ((m.mean(xs), _wilson(m.mean(xs), effective_n(xs, ones, keys))) for xs in (own, theirs))
+            ci = _wider(ci, difference_interval(*a, *b, _correlation(own, theirs, ones) or 0.0))
+    return {"n": len(pairs), "rate": rate, "ci": ci}
+
+
+def split_difference(xs: Sequence[float], first: Sequence[bool], keys: Sequence[Keys]) -> Estimate:
+    """Share of the first group minus share of the rest."""
+    value = split_means(xs, first)
+    diff = value([1] * len(xs)) if xs else None
+    ci = None if diff is None else interval(value, keys)
+    if ci:
+        ends = []
+        for want in (True, False):
+            part = [i for i, f in enumerate(first) if bool(f) is want]
+            own = [xs[i] for i in part]
+            ends += [m.mean(own), _wilson(m.mean(own), effective_n(own, [1] * len(own), [keys[i] for i in part]))]
+        ci = _wider(ci, difference_interval(*ends))
+    return Estimate(diff, ci)
 
 
 PAIR_GROUPS: dict[str, tuple[str, Callable[[Case, Case], bool]]] = {
@@ -916,9 +983,7 @@ class Report:
         pairs = pairs_of(self.on("atypical", x), hinted=True)
         defies = [a.breaks_type or b.breaks_type for a, b in pairs]
         rates = {what: _pair_rate([p for p, d in zip(pairs, defies) if d is want], x) for what, want in (("breaks", True), ("fits", False))}
-        value = split_means(pair_wins(pairs, x), defies)
-        diff = value([1] * len(pairs)) if pairs else None
-        return rates | {"difference": Estimate(diff, None if diff is None else pair_interval(value, pairs))}
+        return rates | {"difference": split_difference(pair_wins(pairs, x), defies, pair_keys(pairs))}
 
     # 0 ---------------------------------------------------------------------------------------
 
@@ -929,10 +994,12 @@ class Report:
                  self.spots_misfits(), self.reads_the_person(), self.copes_with_little()]
         out = []
         for i, ((question, holds, falls), judged) in enumerate(zip(QUESTIONS, found, strict=True), 1):
+            short = judged if isinstance(judged, str) else None  # why there is no verdict
+            judged = None if short else judged
             mark = judged.mark if judged else 0
             out.append({"number": i, "question": question, "holds_up_if": holds, "falls_short_if": falls,
                         "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark], "provisional": self.partial,
-                        "why": judged.reason if judged else "Cannot be judged: too little data, or the same answer for every order.",
+                        "why": judged.reason if judged else short or "Cannot be judged: too little data, or the same answer for every order.",
                         "numbers": judged.numbers if judged else {}, "skill": judged.skill if judged else None})
         return out
 
@@ -965,9 +1032,13 @@ class Report:
         return Judged(mark_gain(gain), f"Rank correlation changes by {signed(gain.value)} ({ci_text(gain.ci, signed)}).", {"gain": gain},
                       (Check(f"the test orders, shown with {shown}", "rank", own),))
 
-    def spots_misfits(self) -> Judged | None:
+    def spots_misfits(self) -> Judged | str | None:
         lead = self.atypical_main
-        if lead is None or None in (got := self.pairs(lead)["main"])["minus_rule"]:
+        if lead is None or (got := self.pairs(lead)["main"])["rate"] is None:
+            return None
+        if got["n"] < MIN_ORDERS:
+            return f"Cannot be judged: {got['n']} pairs of the main test are answered, and a verdict needs {MIN_ORDERS}."
+        if got["minus_rule"].ci is None:
             return None
         edge, rule, wider = got["minus_rule"], self.pairs(RULE)["main"], self.pairs(lead)["hinted"]
         own = Estimate(got["rate"], got["ci"])
@@ -978,9 +1049,14 @@ class Report:
                 {"pairs": got["n"], "model": own, "rule": Estimate(rule["rate"], rule["ci"]), "minus_rule": edge, "all_hinted": wider},
                 (Check("these harder pairs", "pairs", own),))
 
-    def reads_the_person(self) -> Judged | None:
+    def reads_the_person(self) -> Judged | str | None:
         lead = self.atypical_main
-        if lead is None or None in (diff := (got := self.by_type(lead))["difference"]) or min(got[g]["n"] for g in ("breaks", "fits")) < MIN_ORDERS:
+        if lead is None or not any((got := self.by_type(lead))[g]["n"] for g in ("breaks", "fits")):
+            return None
+        if min(got[g]["n"] for g in ("breaks", "fits")) < MIN_ORDERS:
+            return (f"Cannot be judged: {got['breaks']['n']} pairs in which a stereotype is broken and {got['fits']['n']} others are answered, "
+                    f"and a verdict needs {MIN_ORDERS} of each.")
+        if None in (diff := got["difference"]):
             return None
         rule, breaks = self.by_type(RULE)["difference"], got["breaks"]
         return Judged(mark_similar(diff, breaks["ci"]),
@@ -1422,13 +1498,12 @@ class Report:
         for fact, pairs in self.judged_facts().items():
             hits = [float(label(r.predicted) == t) for r, t in pairs]
             defies = [breaks[r.meta["customer_id"]] for r, _ in pairs]
-            value = split_means(hits, defies)
             out[fact] = {}
             for what, want in (("breaks", True), ("fits", False)):
                 part = [h for h, d in zip(hits, defies) if d is want]
                 out[fact][what] = {"n": len(part), "rate": m.mean(part), "ci": m.wilson(sum(part), len(part))}
             enough = min(out[fact][g]["n"] for g in ("breaks", "fits")) >= MIN_GROUP
-            out[fact]["difference"] = Estimate(value([1] * len(hits)), interval(value, [(i,) for i in range(len(hits))])) if enough else None
+            out[fact]["difference"] = split_difference(hits, defies, [(i,) for i in range(len(hits))]) if enough else None
         return out
 
     def persona(self) -> list[str]:
@@ -1739,9 +1814,10 @@ READING = [
     "- **2 to 4.** Judged by rank correlation with the true odds. *At least level*, *no better* and *no gain* go by the measured value; "
     "the interval shows how sure that is.",
     "- **5.** Judged on the hinted pairs in which the unfitting customer has bought in the product's category before, within the past orders "
-    "that a request lists. *Beats* and *below* need an interval that excludes zero.",
+    f"that a request lists. *Beats* and *below* need an interval that excludes zero. With fewer than {MIN_ORDERS} such pairs there is no verdict.",
     "- **6.** *Similar* means that the interval rules out being 10 or more points worse. If it also excludes zero, the result is clearly "
-    "worse and falls short. Clearly worse than guessing for people who break type also falls short.",
+    "worse and falls short. Clearly worse than guessing for people who break type also falls short. "
+    f"With fewer than {MIN_ORDERS} pairs in either group there is no verdict.",
     "- **7.** The marks of question 1, for new customers and for new products separately. Both must hold up; one that falls short is enough "
     "to fall short. Overconfidence shows up as a wider gap. How much the likelihoods vary is reported, but decides nothing: the true odds "
     "of new customers' orders vary slightly more than those of established customers.",

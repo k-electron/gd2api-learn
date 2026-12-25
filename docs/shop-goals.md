@@ -90,6 +90,14 @@ a chart, including those where the API does badly.
 
 How the API would do in a real shop. Personalities, tastes, incomes and return behaviour are invented.
 
+## Changes during the run
+
+2026-12-25, after about 10% of the full run, when partial results were already visible: a statistical review found
+that intervals shrank to nothing near 0% and 100%, and that question 5 could be judged on a handful of pairs. Shares
+and the differences in questions 5 and 6 now get intervals that stay honest there, and question 5 needs at least 30
+main pairs (question 6 already needed 30 in each group). No pass mark changed, nothing was tuned to the partial
+results, and both changes can only make a verdict harder to reach.
+
 ## Changes after the run
 
 None yet.

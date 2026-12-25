@@ -441,6 +441,14 @@ Scoring joins truth afterwards.
   Checked on 400 made-up shops of 900 orders with known truth: 92-96% of the intervals held it. Redrawing customers alone
   fell to 71% when products mattered and occurred up to 6 times, and to 60% when some occurred up to 37 times.
   Redrawing both at once and multiplying the counts held it 96-100% of the time, with intervals about 1.1 to 1.7 times as wide.
+  - **Shares near 0% and 100% need more**, because every redraw of 25 right out of 25 is all right again. So the share of
+    pairs right, the share of orders that came back, and the differences in questions 5 and 6 get the wider end, on each
+    side, of the redraws and a score interval: Wilson for a share, Newcombe for a difference (with the correlation of the
+    two when both judge the same pairs). It counts *effective* orders or pairs: fewer when weights are uneven or when those
+    of one customer or product turn out alike.
+  - Checked by simulation on the real pairs, with 10, 30, 99 and 218 of them, 85% to 100% right, independent or alike:
+    redraws alone held the truth as rarely as 18% of the time, the wider interval 94-100%. With 99 pairs or more and up to 85%
+    right it is about 5% wider than before. For shares that came back, by range of likelihood: 94% or more, after 49-96%.
 - **Verdicts:** the report opens with the seven questions of [shop-goals.md](shop-goals.md), each judged *holds up*,
   *falls short* or *undecided* by the marks set there. Where a mark leaves room, the report says how it was read:
   - A question can hold up only if the model is also clearly better than guessing on the orders in question: a rank
@@ -453,6 +461,8 @@ Scoring joins truth afterwards.
     range with 30 orders or more.
   - *At least level*, *no better* and *no gain* go by the measured value; *beats* and *below* the rule need an
     interval that excludes zero.
+  - Question 5 needs at least 30 pairs in the main test, and question 6 at least 30 in each group. Below that there is no
+    verdict, and the report says so.
   - *Similar* for people who break type means that the interval rules out being 10 or more points worse. If the interval
     also excludes zero, it is clearly worse and falls short. Clearly worse than guessing for people
     who break type also falls short.

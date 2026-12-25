@@ -1,0 +1,222 @@
+{
+ "run": "live-shop-20261225-230122",
+ "rule": "The first ordinary Home & Kitchen order in the run's fixed sequence whose price and true odds both lie in the middle 80% of all ordinary test orders. The answer played no part in the choice.",
+ "order": "Clay Diya Lamps, Painted, Set of 12, $16.19",
+ "customer": "7 past items, 2 returned",
+ "product": "12,436 sold. Of those old enough to count, 15% came back",
+ "said": 0.15004415389023093,
+ "true_odds": 0.0673,
+ "returned": false,
+ "past_orders": 6,
+ "past_orders_shown": 2,
+ "input": {
+  "today": "2026-11-17",
+  "new_order": {
+   "title": "Clay Diya Lamps, Painted, Set of 12",
+   "brand": "Yulebeck",
+   "category": "Home & Kitchen",
+   "subcategory": "Party & Seasonal",
+   "attributes": {
+    "material": "clay",
+    "pack_size": "12"
+   },
+   "replaces_earlier_version": false,
+   "qty": 1,
+   "list_price": 17.99,
+   "unit_price": 16.19,
+   "discount_pct": 10,
+   "gift_option": false,
+   "ship_to": "home"
+  },
+  "product_stats": {
+   "covers": {
+    "from": "2021-01",
+    "to": "2026-10"
+   },
+   "this_product": {
+    "days_since_launch": 3548,
+    "units_sold": 12436,
+    "too_recent_to_rate": {
+     "units_sold": 688,
+     "units_returned_so_far": 68
+    },
+    "lifetime": {
+     "units_rated": 11748,
+     "units_returned": 1777,
+     "return_rate": 0.151
+    },
+    "latest_3_rated_months": {
+     "units_rated": 543,
+     "units_returned": 63,
+     "return_rate": 0.116
+    },
+    "top_return_reasons": [
+     {
+      "reason": "defective",
+      "units": 568
+     },
+     {
+      "reason": "not_as_described",
+      "units": 424
+     },
+     {
+      "reason": "changed_mind",
+      "units": 307
+     }
+    ]
+   },
+   "subcategory": {
+    "name": "Party & Seasonal",
+    "products": 11,
+    "units_rated": 99968,
+    "units_returned": 16873,
+    "return_rate": 0.169,
+    "products_with_a_rate": 11,
+    "product_return_rates": {
+     "percentile_10": 0.125,
+     "percentile_50": 0.151,
+     "percentile_90": 0.252
+    }
+   },
+   "category": {
+    "name": "Home & Kitchen",
+    "products": 110,
+    "units_rated": 511528,
+    "units_returned": 83788,
+    "return_rate": 0.164,
+    "products_with_a_rate": 104,
+    "product_return_rates": {
+     "percentile_10": 0.1,
+     "percentile_50": 0.169,
+     "percentile_90": 0.28
+    }
+   }
+  },
+  "customer": {
+   "account_opened": "2024-01-12",
+   "region": "West",
+   "loyalty_tier": "none",
+   "marketing_opt_in": true
+  },
+  "order_history": [
+   "[4 earlier orders left out here; the API got all 6]",
+   {
+    "date": "2025-01-04",
+    "lines": [
+     {
+      "title": "12 V Compact Drill with Bits",
+      "brand": "Handyvale",
+      "category": "Garden, DIY & Car",
+      "subcategory": "Tools & Hardware",
+      "unit_price": 34.99,
+      "returned": {
+       "date": "2025-01-24",
+       "reason": "defective"
+      }
+     }
+    ]
+   },
+   {
+    "date": "2025-04-06",
+    "lines": [
+     {
+      "title": "Cast Iron Teapot with Infuser, 30 oz",
+      "brand": "Kettlebourne",
+      "category": "Home & Kitchen",
+      "subcategory": "Coffee & Tea Equipment",
+      "attributes": {
+       "colour": "jade"
+      },
+      "unit_price": 38.0
+     }
+    ]
+   }
+  ],
+  "customer_stats": {
+   "all_categories": {
+    "orders": 6,
+    "lines": 7,
+    "returned_lines": 2,
+    "return_rate": 0.286,
+    "days_since_last_order": 590
+   },
+   "this_category": {
+    "bought_before": true,
+    "lines": 1,
+    "returned_lines": 0,
+    "return_rate": 0.0
+   },
+   "this_subcategory": {
+    "bought_before": false,
+    "lines": 0,
+    "returned_lines": 0
+   },
+   "price": {
+    "this_item": 16.19,
+    "customer_median": 34.99,
+    "customer_max": 80.1,
+    "ratio_to_customer_median": 0.46
+   }
+  }
+ },
+ "questions": {
+  "returned": {
+   "type": "noul",
+   "instructions": "Will the customer return the item in `new_order`? Judge from `new_order`, `product_stats`, `customer`, `order_history` and `customer_stats`. `product_stats` covers all customers of the store. Its rates use only sales old enough for returns to have arrived, and are given from 30 units up. In `order_history`, `returned` marks a line that was sent back; every other line has been kept so far. A field left out means quantity 1, no discount, no gift option, or shipped home.",
+   "criteria": {
+    "true_description": "The customer sends the item back to the store, for any reason: the size, a fault, a mismatch with the listing, late arrival or a change of mind.",
+    "false_description": "The customer keeps the item."
+   }
+  },
+  "return_risk": {
+   "type": "score",
+   "instructions": "How likely is the customer to return the item in `new_order`? Judge from `new_order`, `product_stats`, `customer`, `order_history` and `customer_stats`. `product_stats` covers all customers of the store. Its rates use only sales old enough for returns to have arrived, and are given from 30 units up. In `order_history`, `returned` marks a line that was sent back; every other line has been kept so far. A field left out means quantity 1, no discount, no gift option, or shipped home.",
+   "criteria": [
+    "Very low: a 0% to 20% chance of a return",
+    "Low: a 20% to 40% chance of a return",
+    "Medium: a 40% to 60% chance of a return",
+    "High: a 60% to 80% chance of a return",
+    "Very high: an 80% to 100% chance of a return"
+   ]
+  },
+  "atypical": {
+   "type": "noul",
+   "instructions": "Is `new_order` out of character for this customer, given `order_history`? When there are only a few past orders, judge by what those few suggest about the customer. In `order_history`, `returned` marks a line that was sent back; every other line has been kept so far. A field left out means quantity 1, no discount, no gift option, or shipped home.",
+   "criteria": {
+    "true_description": "The item fits neither this customer nor anyone they appear to buy for: it is at odds with the interests, household, tastes and spending that `order_history` shows or points to.",
+    "false_description": "The item fits the customer or someone they appear to buy for. In character too are: a new interest or life stage that `order_history` already points to, something new from a customer who often tries new things, and a usual kind of item in a different size."
+   }
+  }
+ },
+ "answers": {
+  "returned": {
+   "confidence": 0.8499558461097689,
+   "noul": 0.15004415389023093,
+   "type": "noul"
+  },
+  "atypical": {
+   "confidence": 0.5545599870112711,
+   "noul": 0.44544001298872893,
+   "type": "noul"
+  },
+  "return_risk": {
+   "confidence": 0.6785352968264662,
+   "score": 0.6330652527606316,
+   "probabilities": {
+    "1": 0.3899185927899889,
+    "4": 0.009617604033140553,
+    "3": 0.01933021228002003,
+    "0": 0.5077907873978402,
+    "2": 0.0733428034990102
+   },
+   "legend": {
+    "0": "Very low: a 0% to 20% chance of a return",
+    "2": "Medium: a 40% to 60% chance of a return",
+    "4": "Very high: an 80% to 100% chance of a return",
+    "1": "Low: a 20% to 40% chance of a return",
+    "3": "High: a 60% to 80% chance of a return"
+   },
+   "type": "score"
+  }
+ }
+}

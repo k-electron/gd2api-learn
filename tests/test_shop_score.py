@@ -237,14 +237,84 @@ def test_intervals_allow_for_shared_products():
 def test_pairs_share_customers_on_either_side_and_products():
     a, b, c = (case(i, "atypical" if i == 0 else "typical", customer=f"c{i}") for i in range(3))
     a.product = b.product = c.product = "p"
-    seen = []
-    value = score.mean_of([1.0, 0.0])
-    original, score.interval = score.interval, lambda v, keys: seen.extend(keys)
-    try:
-        score.pair_interval(value, [(a, b), (c, a)])
-    finally:
-        score.interval = original
+    seen = score.pair_keys([(a, b), (c, a)])
     assert seen[0][0] == seen[1][1] == ("customer", "c0") and seen[0][2] == seen[1][2] == ("product", "p")
+
+
+def test_wilson_with_an_effective_number_of_rows():
+    apart = [(f"c{i}", f"p{i}") for i in range(10)]
+    xs = [1.0] * 8 + [0.0] * 2
+    assert score.effective_n(xs, [1] * 10, apart) == pytest.approx(10)
+    assert score.share_interval(xs, [1] * 10, apart, (0.6, 0.9)) == pytest.approx(m.wilson(8, 10))
+    assert score.share_interval(xs, [1] * 10, apart, (0.4, 0.99)) == (0.4, 0.99)  # never narrower than the resamples
+    assert score.share_interval(xs, [1] * 10, apart, None) is None
+    assert score.effective_n([1, 0, 1, 0], [3, 3, 1, 1], apart[:4]) == pytest.approx(64 / 20)  # uneven weights count for less
+    twins = [(f"c{i // 2}", f"p{i}") for i in range(12)]
+    assert score.effective_n([1.0, 1.0, 0.0, 0.0] * 3, [1] * 12, twins) == pytest.approx(6)  # both rows of a customer agree
+
+
+def test_difference_interval_known_values():
+    # Newcombe (1998), 56/70 against 48/80: 0.0524 to 0.3339 by his method 10.
+    a, b = (56 / 70, m.wilson(56, 70)), (48 / 80, m.wilson(48, 80))
+    assert score.difference_interval(*a, *b) == pytest.approx((0.0524, 0.3339), abs=1e-4)
+    wide, narrow = (score.difference_interval(*a, *b, together=x) for x in (0.0, 0.5))
+    assert narrow[1] - narrow[0] < wide[1] - wide[0]
+
+
+def alike_pairs(n, right, breaks=lambda i: False):
+    """n pairs of different customers and products; `right` says which the model and the rule get right."""
+    out = {}
+    for i in range(n):
+        odd, fit = case(f"a{i}", "atypical", pair=i), case(f"b{i}", "typical", pair=i)
+        odd.category_seen, odd.breaks_type = True, breaks(i)
+        for source, good in zip(("full", score.RULE), right(i)):
+            odd.values["atypical"][source], fit.values["atypical"][source] = (0.9, 0.1) if good else (0.1, 0.9)
+        out |= {odd.id: odd, fit.id: fit}
+    return Report([], [], {"mock": False}, out, {}, {})
+
+
+def test_all_right_is_not_certain():
+    got = alike_pairs(25, lambda i: (True, True)).pairs("full")["main"]
+    assert got["rate"] == 1 and got["ci"] == pytest.approx((m.wilson(25, 25)[0], 1))
+    low, high = got["minus_rule"].ci
+    assert got["minus_rule"].value == 0 and low < -0.1 and high > 0.1
+    none = alike_pairs(25, lambda i: (False, True)).pairs("full")["main"]
+    assert none["ci"] == pytest.approx((0, m.wilson(0, 25)[1])) and none["minus_rule"].ci[1] < 0
+    split = alike_pairs(60, lambda i: (True, True), breaks=lambda i: i % 2 == 0).by_type("full")["difference"]
+    assert split.value == 0 and split.ci[0] < -0.1 and split.ci[1] > 0.1
+    kept = [case(i, weight=0.2 if i % 3 else 1.0) for i in range(40)]  # nothing came back
+    value, (low, high) = score.estimate(kept, score.CAME_BACK)
+    assert value == low == 0 and high > m.wilson(0, 40)[1]  # uneven weights: fewer than 40 orders' worth
+
+
+@pytest.mark.parametrize("right", [0.85, 0.95, 0.98])
+def test_intervals_near_the_edge_hold_the_truth(right):
+    """A model and a rule that are right as given and 87% of the time, on 60 pairs that share customers."""
+    rng, held = random.Random(5), Counter()
+    keys = [(f"c{i % 45}", f"d{i % 40}", f"p{i}") for i in range(60)]
+    first = [i % 5 < 2 for i in range(60)]
+    for _ in range(150):
+        own, rule = ([float(rng.random() < p) for _ in keys] for p in (right, 0.87))
+        low, high = score.share_interval(own, [1] * 60, keys, score.interval(score.mean_of(own), keys))
+        held["share"] += low <= right <= high
+        low, high = score.split_difference(own, first, keys).ci
+        held["split"] += low <= 0 <= high
+        cases = alike_pairs(60, lambda i: (own[i], rule[i]))
+        low, high = cases.pairs("full")["main"]["minus_rule"].ci
+        held["paired"] += low <= right - 0.87 <= high
+    assert min(held.values()) >= 0.92 * 150, held
+
+
+@pytest.mark.parametrize("n, judged", [(29, False), (30, True)])
+def test_pair_verdicts_need_thirty_pairs(n, judged):
+    five = alike_pairs(n, lambda i: (True, i % 2)).verdicts()[4]  # far better than the rule
+    six = alike_pairs(60 + n, lambda i: (True, True), breaks=lambda i: i < n).verdicts()[5]
+    if judged:
+        assert five["verdict"] == "holds_up" and six["numbers"]
+    else:
+        assert five["why"] == "Cannot be judged: 29 pairs of the main test are answered, and a verdict needs 30."
+        assert "29 pairs in which a stereotype is broken and 60 others" in six["why"]
+        assert all(v["verdict"] == "undecided" and v["numbers"] == {} and v["skill"] is None for v in (five, six))
 
 
 def test_weighted_scores():
@@ -439,10 +509,10 @@ def test_near_perfect_model(world, tmp_path):
 
     odd = section(text, "Out-of-character orders")
     main, split = [[y.strip("| ") for y in x.split(" | ")] for x in odd.splitlines() if x.startswith("| `full`")][:2]
-    assert main[2] == "100.0%"
+    assert main[2].startswith("100.0% (") and main[2].endswith(" to 100.0%)")  # not certain
     rates, sizes = zip(*(x.split(", n=") for x in split[1:]))
-    assert rates == ("100.0%", "100.0%", "50.0%")  # clean, both hinted, and no hint: all ties
-    assert main[5] == "100.0%" and 0 < int(main[1]) < int(main[4])  # the main test is part of all hinted pairs
+    assert [r.split(" (")[0] for r in rates] == ["100.0%", "100.0%", "50.0%"]  # clean, both hinted, and no hint: all ties
+    assert main[5].startswith("100.0% (") and 0 < int(main[1]) < int(main[4])  # the main test is part of all hinted pairs
     assert int(sizes[0]) + int(sizes[1]) == int(main[4]) and int(sizes[1]) > 0
     assert "favours the simple rule" in odd
     assert "Left out for having too few pairs to conclude anything: `raw`" in odd
@@ -547,14 +617,15 @@ def test_verdicts(world, tmp_path):
     text, data, got = judged(world, tmp_path, good)
     assert got[:3] == ["holds_up"] * 3 and got[3] in ("undecided", "falls_short")
     assert got[4] == "undecided"  # both the model and the rule get every pair right
-    assert got[5] == "undecided" and data["verdicts"][5]["why"] == "Cannot be judged: too little data, or the same answer for every order."  # few pairs
+    assert got[5] == "undecided" and "a verdict needs 30 of each" in data["verdicts"][5]["why"]  # few pairs
     assert "| 1 | Does the likelihood of a return mean what it says? | **holds up** |" in section(text, "Verdicts")
     assert text.index("## Verdicts") < text.index("## Summary")
 
     _, data, got = judged(world, tmp_path, lambda t, c, rng: (min(1, t["p_return"] + 0.04), 0.5), "live-2")
     assert got[0] == "holds_up" and "steadily too high (on average +" in data["verdicts"][0]["why"]  # small, and reported
     assert data["verdicts"][0]["numbers"]["steady"] == 1
-    assert got[2:5] == ["falls_short"] * 3  # no gain, and below the rule
+    assert got[2:4] == ["falls_short"] * 2  # no gain
+    assert got[4] == "undecided" and "a verdict needs 30" in data["verdicts"][4]["why"]
     _, data, got = judged(world, tmp_path, lambda t, c, rng: (rng.random(), 0.5), "live-3")
     assert got[:2] == ["falls_short"] * 2 and got[6] in ("undecided", "falls_short")
     assert judged(world, tmp_path, lambda t, c, rng: None, "live-4")[2] == ["undecided"] * 7
@@ -693,8 +764,8 @@ def test_little_data_verdict_reads_its_groups(monkeypatch):
 def test_question_five_uses_the_harder_pairs(monkeypatch):
     """The model wins every hinted pair except those whose odd order is in a familiar category."""
     cases = {}
-    for n in range(60):
-        familiar = n < 30
+    for n in range(80):
+        familiar = n < 40
         odd = case(f"a{n}", "atypical", pair=n)
         fit = case(f"b{n}", "typical", pair=n)
         odd.category_seen, fit.hinted = familiar, n % 10 > 0
@@ -703,11 +774,11 @@ def test_question_five_uses_the_harder_pairs(monkeypatch):
             cases[c.id] = c
     report = Report([], [], {"mock": False}, cases, {}, {})
     got = report.pairs("full")
-    assert (got["main"]["n"], got["main"]["rate"]) == (27, 0) and (got["hinted"]["n"], got["hinted"]["rate"]) == (54, 0.5)
+    assert (got["main"]["n"], got["main"]["rate"]) == (36, 0) and (got["hinted"]["n"], got["hinted"]["rate"]) == (72, 0.5)
     judged = report.spots_misfits()
     why, numbers = judged.why, judged.numbers
-    assert judged.mark == -1 and "0.0% of 27 pairs right" in why and "On all 54 hinted pairs: 50.0%" in why
-    assert numbers["pairs"] == 27 and numbers["all_hinted"]["n"] == 54
+    assert judged.mark == -1 and "0.0% of 36 pairs right" in why and "On all 72 hinted pairs: 50.0%" in why
+    assert numbers["pairs"] == 36 and numbers["all_hinted"]["n"] == 72
 
 
 def test_equally_bad_is_not_similar():

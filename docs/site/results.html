@@ -3,9 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>gd2api-learn results</title>
-<meta name="claude:search" content="Results of the gd2api-learn shop test, with charts. Google's Gemini Decisions API estimates whether orders in a simulated shop will be returned, and the page compares its likelihoods with the true odds and with what happened. It gives a verdict on seven questions that were fixed before the run, and lets you look at every single order.">
+<meta name="claude:search" content="Results of the gd2api-learn shop test, in plain words and with charts. Google's Gemini Decisions API estimates whether orders in an invented shop will be returned, and the page compares its likelihoods with the true odds and with what happened. It gives a verdict on seven questions that were fixed before the run, explains how to read every chart, and lets you look at every single order.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&display=swap">
+<!-- Apache ECharts 6.1.0, "common" build: unlike the full one, it holds no code that runs text as a program. -->
+<script defer src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.common.min.js"
+  integrity="sha384-Eocxm0VcwHzkU/WL/hiZUvWxg2ISrOO+xcgznp2yXB0nAUIgQUk+GcTHQ+v62nj9" crossorigin="anonymous"
+  onload="window.dispatchEvent(new Event('charts'))" onerror="window.noCharts = true; window.dispatchEvent(new Event('charts'))"></script>
 <style>
   :root {
     color-scheme: light dark;
@@ -31,9 +35,9 @@
   }
   h1 { font-size: 1.25rem; line-height: 1.3; margin: 0; }
   h2 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 8px; text-wrap: balance; }
-  h3 { font-size: 1rem; margin: 24px 0 0; }
-  p { margin: 0 0 8px; max-width: 68ch; }
-  a { color: inherit; }
+  h3 { font-size: 1.125rem; line-height: 1.35; margin: 32px 0 4px; text-wrap: balance; }
+  p, .facts { margin: 0 0 8px; max-width: 68ch; }
+  a { color: inherit; text-underline-offset: 4px; }
   .soft { color: var(--soft); }
   :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
@@ -46,55 +50,58 @@
   #progress { border: 2px solid var(--ink); padding: 12px 16px; margin: 12px 0; }
   #progress p { margin: 0; }
   #progress progress { display: block; width: 100%; height: 12px; margin: 8px 0; accent-color: var(--ink); }
+  #summary { margin: 8px 0 0; font-weight: 700; }
+  #summary a { display: inline-block; padding: 10px 0; }
+  #findings { margin: 12px 0; }
+  #findings a { display: inline-flex; align-items: center; min-height: 48px; padding: 8px 16px; background: var(--accent); color: #000; font-weight: 700; }
+  #findings p { margin: 8px 0 0; }
   .tag { background: var(--accent); color: #000; font-size: 0.875rem; font-weight: 700; padding: 2px 6px; margin-left: 8px; vertical-align: middle; }
-  section { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 24px; scroll-margin-top: 8px; }
-  #verdicts { border: 0; margin-top: 16px; padding-top: 0; }
-  #verdicts h2 { font-size: 1.75rem; }
+  section { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 24px; scroll-margin-top: 8px; }
+  main > section:first-child { margin-top: 20px; }
 
-  .verdicts { list-style: none; margin: 16px 0 0; padding: 0; }
-  .verdicts li { display: grid; grid-template-columns: 1fr; gap: 6px 16px; padding: 16px 0; border-top: 1px solid var(--line); }
-  .verdicts h3 { margin: 0; }
-  .verdicts h3 a { display: inline-block; padding: 10px 0; margin: -10px 0; text-underline-offset: 4px; }
+  .verdicts { list-style: none; margin: 16px 0; padding: 0; }
+  .verdicts li { padding: 8px 0; border-top: 1px solid var(--line); }
+  .verdicts li:last-child { border-bottom: 1px solid var(--line); }
+  .verdicts a { display: inline-block; padding: 10px 0; margin: -8px 0; font-weight: 700; }
   .verdicts p { margin: 0; }
-  .verdicts b { font-size: 1.25rem; }
-  .badge { display: inline-flex; align-items: center; gap: 8px; height: 32px; width: 136px; padding: 0 10px; border: 2px solid var(--ink); font-weight: 700; }
-  .badge path { fill: none; stroke: currentColor; stroke-width: 2.5; }
-  @media (min-width: 640px) { .verdicts li { grid-template-columns: 136px 1fr; } }
+  .verdicts .icon { display: inline-block; vertical-align: -2px; margin-right: 6px; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 2px solid var(--ink); font-weight: 700; }
+  .icon path { fill: none; stroke: currentColor; stroke-width: 2.5; }
+  .badge svg, .legend svg { display: block; overflow: visible; }
+  .judged { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0 12px; }
+  .judged p { margin: 0; }
+  .marks { list-style: none; margin: 12px 0; padding: 0; max-width: 68ch; }
+  .marks li { padding: 6px 0; border-top: 1px solid var(--line); }
+  .marks li:last-child { border-bottom: 1px solid var(--line); }
+  blockquote { margin: 8px 0 12px; padding: 0 0 0 12px; border-left: 4px solid var(--ink); max-width: 68ch; }
+  pre { margin: 0 0 16px; padding: 12px; border: 1px solid var(--line); max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
 
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 0 4px; padding: 0; list-style: none; font-size: 0.9375rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0 4px; padding: 0; list-style: none; font-size: 0.9375rem; }
   .legend li { display: flex; align-items: center; gap: 8px; }
   .legend b { font-variant-numeric: tabular-nums; min-width: 2.6em; }
-  .chart { margin: 8px 0; }
-  .chart svg, .legend svg, .badge svg { display: block; overflow: visible; }
-  .chart text { font: 13px "Hanken Grotesk", system-ui, sans-serif; fill: var(--soft); }
-  .chart text.name { font-size: 15px; fill: var(--ink); paint-order: stroke; stroke: var(--ground); stroke-width: 5; stroke-linejoin: round; }
-  .grid { stroke: var(--line); }
-  .ref { stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 6 4; }
-  .band { fill: transparent; }
-  .hit { outline: none; }
-  .hit:hover .band, .hit:focus-visible .band { fill: var(--line); opacity: 0.45; }
-  .said { fill: var(--said); stroke: var(--said); }
-  .odds { fill: var(--odds); stroke: var(--odds); }
-  .real { fill: var(--real); stroke: var(--real); }
-  .plain { fill: var(--plain); stroke: var(--plain); }
-  .random { fill: none; stroke: var(--soft); }
-  path.line { fill: none; stroke-width: 2; stroke-linejoin: round; }
-  .random.line { stroke-width: 1.5; stroke-dasharray: 6 4; }
-  .mark { stroke: var(--ground); stroke-width: 2; }
-  .whisker { stroke-width: 2; }
-  .dot { stroke: var(--ground); stroke-width: 1; opacity: 0.75; }
-  .picked { fill: none; stroke: var(--ink); stroke-width: 3; }
+  .chart { width: 100%; margin: 8px 0; touch-action: pan-y pinch-zoom; }
+  .noCharts .chart, .noCharts .legend:not(.values), .noCharts .how, .noCharts .zoom { display: none; }
+  .noCharts .nochart { border: 2px solid var(--ink); padding: 12px 16px; }
+  .shape.said { fill: var(--said); stroke: var(--said); }
+  .shape.odds { fill: var(--odds); stroke: var(--odds); }
+  .shape.real { fill: var(--real); stroke: var(--real); }
+  .shape.plain { fill: var(--plain); stroke: var(--plain); }
+  .shape.random { stroke: var(--soft); }
+  .shape.open { fill: none; stroke-width: 2; }
+  path.stroke { fill: none; stroke-width: 2.5; }
+  .how { border-left: 4px solid var(--line); padding-left: 12px; }
 
-  #tip { position: fixed; z-index: 2; pointer-events: none; max-width: 280px; padding: 8px 12px; background: var(--ground); border: 1px solid var(--ink); font-size: 0.9375rem; }
-  #tip p { margin: 0; }
-  #tip b { font-variant-numeric: tabular-nums; }
+  .tip p { margin: 0; }
+  .tip b { font-variant-numeric: tabular-nums; }
+  .tip div { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; }
+  .tip p + div, .tip div + p { margin-top: 4px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
   .scroll { overflow: auto; max-height: 420px; }
   table { border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
   thead th { position: sticky; top: 0; background: var(--ground); }
 
-  input[type="range"] { appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; }
+  input[type="range"] { appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
   input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: var(--ink); }
   input[type="range"]::-moz-range-track { height: 4px; background: var(--ink); }
   input[type="range"]::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -12px; border: 2px solid #000; border-radius: 0; background: var(--accent); }
@@ -102,25 +109,36 @@
   .controls { display: flex; flex-wrap: wrap; gap: 12px 16px; margin: 16px 0 4px; }
   .controls label { display: grid; gap: 4px; font-size: 0.9375rem; }
   select, button { min-height: 44px; padding: 0 12px; font: inherit; color: var(--ink); background: var(--ground); border: 1px solid var(--ink); border-radius: 0; cursor: pointer; }
-  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; margin: 12px 0; padding: 12px 0; border-block: 1px solid var(--ink); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; margin: 12px 0; padding: 12px 0; border-block: 1px solid var(--ink); }
+  .cards .wide { grid-column: 1 / -1; }
   dt { font-size: 0.875rem; color: var(--soft); }
   dd { margin: 0; font-weight: 600; }
-  .notes li { margin-bottom: 8px; max-width: 68ch; }
-  .notes { padding-left: 20px; }
+  .terms dt { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; color: var(--ink); }
+  .terms dd { font-weight: 400; max-width: 68ch; margin: 0 0 10px; }
+  .facts { padding: 0; list-style: none; }
+  .facts li { margin-bottom: 8px; }
+  footer { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 16px; font-size: 0.9375rem; color: var(--soft); }
 </style>
 </head>
 <body>
 <header>
-  <h1>gd2api-learn results</h1>
+  <h1>How well does Google's Decisions API predict returns?</h1>
   <nav aria-label="Pages"><a href="index.html">Architecture</a><a href="results.html" aria-current="page">Results</a></nav>
   <div id="banner" hidden></div>
   <div id="progress" hidden></div>
+  <p id="summary" hidden></p>
+  <div id="findings" hidden></div>
 </header>
 <main id="main"><p id="status">Loading the results.</p></main>
-<div id="tip" hidden></div>
+<footer><p>Charts drawn with <a href="https://echarts.apache.org/">Apache ECharts</a> 6.1.0, under the
+  <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.</p></footer>
 <script>
 // Everything on this page that states a result is computed from results.json, the report.json of one run.
-// Its keys are described at the top of gd2/shop/score.py.
+// Its keys are described at the top of gd2/shop/score.py. This file alone is the page: replace it at any time,
+// also while a run rewrites results.json.
+// Optional: findings.json, {"href": "findings.html", "summary": "one sentence"}, or a key `findings` in results.json
+// with the same content. It adds a link to the written discussion near the top.
+// Optional: example.json, one order of the run with its request and answer. Shown only beside the run it names.
 
 // --- building blocks ---------------------------------------------------------------------------
 const make = (create) => (tag, attributes = {}, ...children) => {
@@ -135,127 +153,218 @@ const $ = (id) => document.getElementById(id);
 
 const MINUS = "\u2212";
 const pct = (x) => x == null ? "n/a" : Math.round(100 * x) + "%";
+const pct1 = (x) => x == null ? "n/a" : Number((100 * x).toFixed(1)) + "%";
 const points = (x) => x == null ? "n/a" : (100 * Math.abs(x)).toFixed(1) + " points";
 const signed = (x, digits = 2) => {
+  if (x == null) return "n/a";
   if (Math.abs(x) < 0.5 * 10 ** -digits && Math.abs(x) >= 0.05 * 10 ** -digits) digits += 1;   // small, but not zero
   const text = Math.abs(x).toFixed(digits);
   return (Number(text) === 0 ? "" : x > 0 ? "+" : MINUS) + text;
 };
-const signedPoints = (x) => signed(100 * x, 1) + " points";
-const plainNumber = (x) => x == null ? "n/a" : (x < 0 ? MINUS : "") + Math.abs(x).toFixed(2);
-const interval = (ci, format) => ci ? `95% interval ${format(ci[0])} to ${format(ci[1])}` : "too few customers for an interval";
 const inPoints = (x) => signed(100 * x, 1);
+const signedPoints = (x) => x == null ? "n/a" : inPoints(x) + " points";
+const score = (x) => x == null ? "n/a" : (x < 0 ? MINUS : "") + Math.abs(x).toFixed(2);
+/** Two scores side by side, with a third digit when two would make them look the same. */
+const pair = (a, b) => [a, b].map((x) => (x < 0 ? MINUS : "") + Math.abs(x).toFixed(a !== b && a.toFixed(2) === b.toFixed(2) ? 3 : 2));
+/** An interval of no width comes from resamples that are all alike. It says nothing about luck, so it is not shown as a range. */
+const wide = (ci) => ci && ci[1] > ci[0] ? ci : null;
+const interval = (ci, format) => wide(ci) ? `95% interval ${format(ci[0])} to ${format(ci[1])}` : ci ? "no interval: every resample gave this same value" : "too few customers for an interval";
+const between = (ci, format) => wide(ci) ? `${format(ci[0])} to ${format(ci[1])}` : "n/a";
+const plausible = (ci, format) => wide(ci) ? ` (plausible: ${between(ci, format)})` : "";
 const side = (ci, neutral = 0) => ci ? (ci[0] > neutral) - (ci[1] < neutral) : 0;
 const count = (n, one, many = one + "s") => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
+const plainText = (text) => text.replaceAll("`", "").replaceAll("*", "");
 
-const MIN_ORDERS = 30;   // smaller groups are shown, but no sentence relies on them
-const ANSWER = { holds_up: "Yes.", falls_short: "No.", undecided: "Undecided." };
+const MIN_ORDERS = 30;   // smaller groups are shown pale, and no sentence relies on them
 const VERDICT = { holds_up: "Holds up", falls_short: "Falls short", undecided: "Undecided" };
 const VERDICT_ICON = { holds_up: "M2 8l4 4 8-9", falls_short: "M3 3l10 10M13 3L3 13", undecided: "M2 8h12" };
-const SHOWN = { no_history: "the order alone", product_only: "the order and the product's track record",
-  raw: "the order and the customer's history", full: "the order, the customer's history and the product's track record" };
+const SHOWN = { no_history: "the order alone", product_only: "the order and the product's record",
+  raw: "the order and the customer's past orders", full: "the order, the customer's past orders and the product's record" };
 const KIND = { typical: "ordinary", progression: "next step of an interest", gift: "gift", size_slip: "wrong size", atypical: "out of character" };
 const TENURE = { new: "new", medium: "in between", established: "long-standing" };
+const TENURE_NOTE = { new: "1 to 3 past orders", medium: "4 to 15", established: "16 or more" };
 const AGE = { launch: "just launched", young: "up to a year", established: "established" };
+const AGE_NOTE = { launch: "under 60 days or 30 sales", young: "over 60 days", established: "over a year" };
+const QUESTION = {   // [section, short question, why an engineer would care]
+  1: ["means", "Does its likelihood mean what it says?", "If your code acts above a threshold, say 40%, the number itself has to be right."],
+  2: ["ranks", "Does it put risky orders above safe ones?", "If you can check only some orders before they ship, you want the risky ones first."],
+  3: ["history", "Do the customer's past orders help?", "Past orders are personal data, and they make every request longer. That is worth it only if the answers improve."],
+  4: ["record", "Does the product's record help?", "Sales and returns have to be counted for every product and kept up to date. That is worth it only if the answers improve."],
+  5: ["misfits", "Can it tell when an order does not fit the customer?", "Such an order can be a gift, a mistake or someone else using the account. A shop may want to ask before it ships."],
+  6: ["person", "Does it judge the person, or a stereotype?", "A model that judges by stereotype works worse for the people who do not match it, and an overall average hides that."],
+  7: ["little", "Does it cope with little data?", "Every shop has new customers and new products, and its own statistics say least about them."],
+};
+const LEANING = "above 5 and clearly too high (or too low) on average, and in every group of 30 or more orders";
+const MARKS = {   // the marks of docs/shop-goals.md in plain words: [holds up if, falls short if]. The exact text is in the third layer
+  1: ["the distance is at most 5 points.", `it is above 10, or ${LEANING}.`],
+  2: ["it scores at least as high as the baseline.", "it scores clearly lower, or no higher than the average of the product's category."],
+  3: ["the gain is clear: the whole plausible range lies above no change.", "there is no gain."],
+  4: ["the gain is clear: the whole plausible range lies above no change.", "there is no gain."],
+  5: ["it is right clearly more often than the simple rule.", "it is right clearly less often."],
+  6: ["we can be confident that any drop is under 10 points, and it is clearly better than a coin flip where a stereotype is broken.", "there is a clear drop, or it is clearly worse than a coin flip there."],
+  7: ["the distance is at most 5 points for new customers and for just-launched products.", `it is, for either of them, above 10, or ${LEANING}.`],
+};
+const ASKED = {   // as sent; the questions are defined in gd2/shop/view.py
+  returned: "Will the customer return the item in `new_order`?",
+  atypical: "Is `new_order` out of character for this customer, given `order_history`? When there are only a few past orders, judge by what those few suggest about the customer.",
+  yes: "The item fits neither this customer nor anyone they appear to buy for: it is at odds with the interests, household, tastes and spending that `order_history` shows or points to.",
+  no: "The item fits the customer or someone they appear to buy for. In character too are: a new interest or life stage that `order_history` already points to, something new from a customer who often tries new things, and a usual kind of item in a different size.",
+};
 
-function shape(series, x, y) {
-  const paths = { odds: `M${x} ${y - 7}l7 7-7 7-7-7z`, real: `M${x - 5} ${y - 5}h10v10h-10z` };
-  return paths[series] ? svg("path", { d: paths[series], class: `mark ${series}` }) : svg("circle", { cx: x, cy: y, r: 6, class: `mark ${series}` });
+// --- charts --------------------------------------------------------------------------------------
+// Each chart keeps its element and its ECharts instance when the page is rebuilt, and gets new data in place.
+const SHAPE = { said: "circle", odds: "diamond", real: "rect", plain: "triangle" };
+const DASH = { said: "solid", odds: [10, 4], plain: [4, 3], random: [1, 4] };
+const plots = new Map();
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const probe = html("span", { hidden: "" });
+document.body.append(probe);
+const colour = (name) => { probe.style.color = `var(--${name})`; return getComputedStyle(probe).color; };
+
+/** option(width) gives the ECharts option; answer is the chart's message in words. */
+function plot(id, answer, height, option, clicked) {
+  let p = plots.get(id);
+  if (!p) {
+    plots.set(id, p = { host: html("div", { class: "chart", id: "chart-" + id, role: "img" }) });
+    new ResizeObserver(() => p.chart && p.host.clientWidth && p.host.clientWidth !== p.width && draw(p)).observe(p.host);
+  }
+  Object.assign(p, { tall: typeof height === "function" ? height : () => height, option, clicked });
+  p.height = p.tall(p.host.clientWidth || $("main").clientWidth);
+  p.host.setAttribute("aria-label", `Chart. ${answer} The table under "The statistics" holds the numbers.`);
+  p.host.style.height = p.height + "px";
+  return p.host;
 }
-const swatch = (series, line) => svg("svg", { width: 20, height: 16, "aria-hidden": "true" },
-  line ? svg("path", { d: "M0 8h20", class: `line ${series}` }) : shape(series, 10, 8));
-const legend = (entries, line) => html("ul", { class: "legend" }, entries.map(([series, name]) => html("li", {}, swatch(series, line), name)));
+
+function draw(p) {
+  if (!window.echarts?.init || !p.host.isConnected || !p.host.clientWidth) return;
+  if (!p.chart) {
+    p.host.replaceChildren();
+    p.chart = echarts.init(p.host, null, { renderer: "svg" });
+    p.chart.getZr().on("click", (e) => p.clicked?.(e, p.chart));
+    for (const type of ["mousemove", "click"]) p.chart.getZr().on(type, (e) => { p.at = { x: e.offsetX, y: e.offsetY }; });
+  }
+  p.height = p.tall(p.host.clientWidth);
+  p.host.style.height = p.height + "px";
+  if (p.width !== p.host.clientWidth || p.drawnHeight !== p.height) p.chart.resize({ width: p.host.clientWidth, height: p.height });
+  p.width = p.host.clientWidth;
+  p.drawnHeight = p.height;
+  const text = { fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 13, color: colour("soft") };
+  p.chart.setOption({
+    animation: !calm.matches, animationDuration: 300, animationDurationUpdate: 300, textStyle: text,
+    ...p.option(p.width),
+  });
+  const open = [...p.host.querySelectorAll(".tip")].pop()?.parentNode;   // an open tooltip gets the new numbers too
+  if (open && p.at && getComputedStyle(open).visibility === "visible" && getComputedStyle(open).display !== "none") p.chart.dispatchAction({ type: "showTip", ...p.at });
+}
+const pen = document.createElement("canvas").getContext("2d");
+/** Break text into lines that fit. ECharts does not keep a name and its note on lines of their own. */
+function lines(text, width, weight, size) {
+  pen.font = `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
+  return text.split(" ").reduce((out, word) => {
+    const longer = out.length ? out.at(-1) + " " + word : word;
+    return out.length && pen.measureText(longer).width <= width ? [...out.slice(0, -1), longer] : [...out, word];
+  }, []);
+}
+const drawAll = () => plots.forEach(draw);
+
+const tooltip = (formatter, more) => ({
+  confine: true, renderMode: "html", backgroundColor: colour("ground"), borderColor: colour("ink"), borderWidth: 1, borderRadius: 0, padding: [8, 12],
+  textStyle: { color: colour("ink"), fontSize: 14, fontWeight: 400 }, transitionDuration: calm.matches ? 0 : 0.15,
+  extraCssText: "box-shadow: none; white-space: normal; max-width: min(300px, 82vw); line-height: 1.4;", formatter, ...more });
+/** Tooltip content as nodes, so that no text from the data is ever read as HTML. */
+const tip = (title, rows, words) => html("div", { class: "tip" }, html("p", {}, html("b", {}, title)),
+  html("div", {}, rows.map(([value, name]) => [html("b", {}, value), html("span", {}, name)])), words && html("p", {}, words));
+
+const axisLabel = () => ({ color: colour("soft"), fontSize: 13, hideOverlap: false });
+const gridLine = () => ({ show: true, lineStyle: { color: colour("line"), width: 1 } });
+const bare = { axisLine: { show: false }, axisTick: { show: false } };
+
+/** Rows of marks with intervals on one shared scale. rows: {name, note, faint, marks: [{series, value, ci}], tip} */
+function dots(id, answer, { rows, from, to, ticks, format, refs = [] }) {
+  const lanes = Math.max(...rows.map((r) => r.marks.length)), top = 10 + 18 * refs.length, column = (width) => width > 600 ? 220 : 122;
+  const label = (r, width) => [...lines(r.name, column(width) - 12, 600, 14).map((t) => `{name|${t}}`), ...(r.note ? lines(r.note, column(width) - 12, 400, 13).map((t) => `{note|${t}}`) : [])];
+  const tall = (width) => Math.max(20 + 17 * lanes, 50, ...rows.map((r) => 16 + 17 * label(r, width).length));
+  const middle = (i, k) => i + (k + 0.5 + (lanes - rows[i].marks.length) / 2) / lanes * 0.76 + 0.12;
+  return plot(id, answer, (width) => top + tall(width) * rows.length + 30, (width) => {
+    const left = column(width), row = tall(width), step = ticks[1] - ticks[0], x = (v) => left + (v - from) / (to - from) * (width - left - 22);
+    const fits = (r) => x(r.value) + (lines(r.name, Infinity, 400, 13), pen.measureText(r.name).width) < width - 4;
+    const series = Object.keys(SHAPE).flatMap((s) => {
+      const mine = rows.flatMap((r, i) => r.marks.map((m, k) => ({ ...m, ci: wide(m.ci), y: middle(i, k), faint: r.faint })).filter((m) => m.series === s && m.value != null));
+      const whisker = (faint) => ({ id: `${s}-line-${faint}`, type: "line", silent: true, yAxisIndex: 1, z: 3, connectNulls: false, showAllSymbol: true, symbol: "rect", symbolSize: [2, 9],
+        lineStyle: { color: colour(s), width: 2, opacity: faint ? 0.4 : 1 }, itemStyle: { color: colour(s), opacity: faint ? 0.4 : 1 },
+        data: mine.filter((m) => m.ci && !!m.faint === faint).flatMap((m) => [[Math.max(from, m.ci[0]), m.y], [Math.min(to, m.ci[1]), m.y], [null, null]]) });
+      return [whisker(false), whisker(true), { id: s, type: "scatter", silent: true, yAxisIndex: 1, z: 4, symbol: SHAPE[s], symbolSize: s === "odds" ? 15 : 12,
+        itemStyle: { color: colour(s), borderColor: colour("ground"), borderWidth: 1 },
+        data: mine.map((m) => ({ value: [Math.max(from, Math.min(to, m.value)), m.y], itemStyle: { opacity: m.faint ? 0.45 : 1 } })) }];
+    });
+    return {
+      grid: { left, right: 22, top, height: row * rows.length },
+      tooltip: tooltip((all) => rows[[all].flat()[0].dataIndex]?.tip(), { trigger: "axis", axisPointer: { type: "shadow", axis: "y", shadowStyle: { color: colour("line"), opacity: 0.35 } } }),
+      xAxis: { type: "value", min: from, max: to, interval: step, ...bare, splitLine: gridLine(), axisPointer: { show: false }, axisLabel: { ...axisLabel(), formatter: (v) => format(Number(v.toFixed(6))) } },
+      yAxis: [
+        { type: "category", inverse: true, data: rows.map((r) => r.name), ...bare, splitLine: gridLine(), axisLabel: { interval: 0, margin: left, align: "left", lineHeight: 17, formatter: (_, i) => rows[i] ? label(rows[i], width).join("\n") : "",
+          rich: { name: { color: colour("ink"), fontSize: 14, fontWeight: 600, lineHeight: 17 }, note: { color: colour("soft"), fontSize: 13, lineHeight: 17 } } } },
+        { type: "value", inverse: true, min: 0, max: rows.length, show: false, axisPointer: { show: false } }],
+      series: [{ id: "rows", type: "bar", silent: true, itemStyle: { opacity: 0 }, data: rows.map(() => to) },
+        ...[0, 1].map((i) => ({ id: "ref" + i, type: "line", silent: true, yAxisIndex: 1, z: 2, symbol: "none", showAllSymbol: true, lineStyle: { color: colour("soft"), width: 1.5, type: [6, 4] },
+          data: refs[i] ? [{ value: [refs[i].value, 0] }, [refs[i].value, rows.length]] : [],
+          markPoint: { silent: true, symbol: "rect", symbolSize: 0.01, animation: false, data: refs[i] ? [{ coord: [refs[i].value, 0], value: refs[i].name }] : [],
+            label: { show: true, formatter: refs[i]?.name, color: colour("soft"), fontSize: 13, align: refs[i] && !fits(refs[i]) ? "right" : "left", verticalAlign: "bottom", offset: [0, -4 - 18 * i], position: "inside" } } })),
+        ...series],
+    };
+  });
+}
+
+// --- wording -------------------------------------------------------------------------------------
+const swatch = (series, line) => svg("svg", { width: line ? 28 : 16, height: 16, "aria-hidden": "true" }, line
+  ? svg("path", { d: "M0 8h28", class: `shape stroke ${series}`, "stroke-dasharray": [DASH[series]].flat().join(" ").replace("solid", "none") })
+  : svg("path", { class: `shape ${series.split(" ")[0]} ${series.split(" ")[1] ?? ""}`, d: { said: "M8 2a6 6 0 1 0 .01 0z", odds: "M8 0.5l7.5 7.5-7.5 7.5-7.5-7.5z", real: "M2 2h12v12h-12z", plain: "M8 2l7 12h-14z",
+    "plain open": "M8 3a5 5 0 1 0 .01 0z", "plain bar": "M2 2h12v12h-12z" }[series] }));
+const legend = (entries) => html("ul", { class: "legend" }, entries.map(([series, name]) => html("li", {}, swatch(series), name)));
+const how = (...text) => html("p", { class: "how" }, html("b", {}, "How to read this. "), text);
 
 function table(head, rows) {
   const body = html("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": "Numbers" });
-  const box = html("details", {}, html("summary", {}, "Show the numbers"), body);
-  const fill = () => body.replaceChildren(html("table", {},
+  body.fill = () => body.replaceChildren(html("table", {},
     html("thead", {}, html("tr", {}, head.map((c) => html("th", { scope: "col" }, c)))),
     html("tbody", {}, (typeof rows === "function" ? rows() : rows).map((row) =>
       html("tr", {}, row.map((c, i) => html(i ? "td" : "th", i ? {} : { scope: "row" }, String(c))))))));
+  return body;
+}
+/** The third layer: exact method, measures, intervals, marks, and the table. Filled when opened. */
+function statistics(facts, ...tables) {
+  const fill = () => tables.forEach((t) => t.fill());
+  const box = html("details", {}, html("summary", {}, "The statistics"),
+    html("ul", { class: "facts" }, facts.filter(Boolean).map(([name, ...text]) => html("li", {}, html("b", {}, name + " "), text))), tables);
   box.addEventListener("toggle", () => box.open && fill());
   box.refresh = () => box.open && fill();
   return box;
 }
 
-/** A box that draws itself again whenever its width changes. */
-function chart(label, draw) {
-  const box = html("div", { class: "chart" });
-  let width = 0;
-  box.redraw = () => width && box.replaceChildren(draw(width));
-  box.fit = () => {
-    const now = Math.floor(box.clientWidth);
-    if (now !== width) { width = now; box.redraw(); }
-  };
-  new ResizeObserver(box.fit).observe(box);
-  box.setAttribute("role", "group");
-  box.setAttribute("aria-label", label);
-  return box;
-}
-
-const tip = $("tip");
-function withTip(node, title, lines) {
-  const show = (x, y) => {
-    tip.replaceChildren(html("p", {}, title), ...lines.map(([value, name]) => html("p", {}, html("b", {}, value), " " + name)));
-    tip.hidden = false;
-    const box = tip.getBoundingClientRect();
-    tip.style.left = Math.max(8, Math.min(x + 12, innerWidth - box.width - 8)) + "px";
-    tip.style.top = (y + 16 + box.height > innerHeight ? y - box.height - 12 : y + 16) + "px";
-  };
-  const hide = () => { tip.hidden = true; };
-  node.addEventListener("pointermove", (e) => show(e.clientX, e.clientY));
-  node.addEventListener("pointerdown", (e) => show(e.clientX, e.clientY));
-  node.addEventListener("pointerleave", hide);
-  node.addEventListener("focus", () => { const r = node.getBoundingClientRect(); show(r.left + 40, r.bottom - 12); });
-  node.addEventListener("blur", hide);
-  for (const [key, value] of Object.entries({ tabindex: 0, role: "img", class: "hit",
-    "aria-label": `${title}: ${lines.map((l) => l.join(" ")).join("; ")}` })) node.setAttribute(key, value);
-  return node;
-}
-addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
-
-/** Rows of marks with intervals on one shared scale. rows: {name, note, faint, marks: [{series, name, value, ci}]} */
-function dots(label, { rows, from, to, ticks, format, refs = [] }) {
-  return chart(label, (width) => {
-    const side = width > 600 ? 230 : 0, edge = 18, top = refs.length ? 14 + 16 * refs.length : 8, lane = 16;
-    const x = (v) => side + edge + (Math.max(from, Math.min(to, v)) - from) / (to - from) * (width - side - 2 * edge);
-    let y = top;
-    const drawn = rows.map((row) => {
-      const head = side ? 10 : 26, height = head + lane * row.marks.length + 10, start = y;
-      y += height;
-      const marks = row.marks.map((m, i) => {
-        const at = start + head + lane * i + 6;
-        return svg("g", {}, m.ci && svg("path", { d: `M${x(m.ci[0])} ${at}H${x(m.ci[1])}`, class: `whisker ${m.series}` }), shape(m.series, x(m.value), at));
-      });
-      const group = svg("g", {},
-        svg("rect", { x: 0, y: start, width, height, class: "band" }),
-        svg("text", { x: 0, y: start + 19, class: "name" }, row.name),
-        row.note && svg("text", side ? { x: 0, y: start + 36 } : { x: width, y: start + 19, "text-anchor": "end" }, row.note),
-        svg("g", { opacity: row.faint ? 0.45 : null }, marks));
-      return withTip(group, row.note ? `${row.name} (${row.note})` : row.name,
-        row.marks.map((m) => [format(m.value), m.name + (m.ci ? ` (${interval(m.ci, format)})` : "")]));
-    });
-    return svg("svg", { width, height: y + 24 },
-      ticks.map((t) => svg("g", {}, svg("path", { d: `M${x(t)} ${top}V${y}`, class: "grid" }),
-        svg("text", { x: x(t), y: y + 18, "text-anchor": "middle" }, format(t)))),
-      refs.map((r, i) => svg("g", {}, svg("path", { d: `M${x(r.value)} ${16 * i + 18}V${y}`, class: "ref" }),
-        svg("text", { x: x(r.value), y: 16 * i + 13, "text-anchor": x(r.value) > width * 0.7 ? "end" : "start" }, r.name))),
-      drawn);
-  });
-}
+/** Why a gain counts or not, in words: the value, and where its range lies. */
+const gain = ({ value, ci }) => value <= 0 ? `${signed(value)}: no gain` + (wide(ci) && ci[1] > 0 ? `. The plausible range (${between(ci, signed)}) reaches above no change, but this mark goes by the measured value` : "")
+  : !wide(ci) ? `${signed(value)}, with too few customers to say what luck could do` : side(ci) > 0 ? `${signed(value)}, and its whole plausible range (${between(ci, signed)}) lies above no change`
+  : `${signed(value)}, but its plausible range (${between(ci, signed)}) includes no change`;
+const LEAN = { 1: ", clearly too high", [-1]: ", clearly too low", 0: "" };
+/** Of new customers and just-launched products, the group that decides question 7. */
+const weakest = (n) => [["new customers", n.tenure_new], ["just-launched products", n.product_age_launch]].map(([name, g]) =>
+  ({ name, g, mark: g.calibration_gap <= 0.05 ? 1 : g.steady || g.calibration_gap > 0.1 ? -1 : 0 }))
+  .sort((a, b) => a.mark - b.mark || b.g.calibration_gap - a.g.calibration_gap)[0];
+const off = (miss, who) => Math.abs(miss) < 0.005 ? `On average, ${who} was right here.` : `On average, ${who} said ${points(miss)} too ${miss > 0 ? "much" : "little"} here.`;
+const FEW = `Fewer than ${MIN_ORDERS} orders: too few to rely on.`;
 
 // --- the page ----------------------------------------------------------------------------------
-const chosen = { share: 10, outcome: "", kind: "", order: null };   // what the reader picked; outlives a refresh
+const chosen = { share: 10, outcome: "", kind: "", zoom: "1", order: null };   // what the reader picked; outlives a refresh
 
-function build(data) {
+function build(data, example) {
   // Only a run that says it was real may be called Google's.
-  const real = data.mock === false, who = real ? "Google's API" : data.mock ? "the made-up stand-in" : "the model";
-  const said = `what ${real ? "Google" : who} said`, lead = data.lead.returned, spot = data.lead.atypical;
+  const real = data.mock === false, who = real ? "Google's API" : data.mock ? "the made-up stand-in" : "the model", Who = capital(who);
+  const whose = real ? "Google's" : who + "'s", lead = data.lead.returned, spot = data.lead.atypical;
   const verdict = Object.fromEntries(data.verdicts.map((v) => [v.number, v]));
   const partial = data.progress?.finished === false;   // reports from before there was such a key cover finished runs
-  const answer = (number) => [html("b", {}, (partial ? "So far: " : "") + ANSWER[verdict[number].verdict] + " "),
-    verdict[number].skill?.decided ? "The mark is met, but the model is not clearly better than guessing. " : ""];
+  const baseline = lead === "full" ? "logistic_full" : "logistic", planned = data.meta.by_condition?.[lead]?.requests;
+  const two = [["said", Who], ["plain", "Simple rule"]];
   const main = $("main");
   main.replaceChildren();
 
@@ -265,419 +374,600 @@ function build(data) {
     $("banner").hidden = false;
   }
   showProgress(data);
-  function section(id, title, ...content) {
-    const mark = real ? null : html("span", { class: "tag" }, data.mock ? "MOCK" : "ORIGIN UNKNOWN");
-    main.append(html("section", { id }, html("h2", {}, title, mark), content));
+  const mark = () => real ? null : html("span", { class: "tag" }, data.mock ? "MOCK" : "ORIGIN UNKNOWN");
+  const section = (id, title, ...content) => main.append(html("section", { id }, html("h2", {}, title, mark()), content));
+  const nothing = () => html("p", {}, partial ? "There are not enough answers yet to show this." : "This run holds no answers that could show this.");
+  const icon = (v) => svg("svg", { class: "icon", width: 16, height: 16, "aria-hidden": "true" }, svg("path", { d: VERDICT_ICON[v.verdict] }));
+  const badge = (v) => html("span", { class: "badge" }, icon(v), VERDICT[v.verdict]);
+  /** Why it matters, what was done, the verdict with its answer in words, and the marks. */
+  const opening = (number, answer, before) => {
+    const v = verdict[number], judged = Object.keys(v.numbers).length > 0;
+    return [html("p", { class: "soft" }, QUESTION[number][2]), before,
+      html("div", { class: "judged" }, badge(v), partial && html("p", { class: "soft" }, "so far")),
+      html("p", {}, judged && !needs(number) ? [alike(number), answer] : cannot(number), v.skill?.decided && " The pass mark is met, but this is not clearly better than guessing, so it stays undecided.",
+        judged && orders > 0 && orders < MIN_ORDERS && ` With ${count(orders, "test order")}, this says very little yet.`),
+      html("ul", { class: "marks" }, ["Holds up if", "Falls short if"].map((name, i) => html("li", {}, html("b", {}, name + " "), MARKS[number][i])))];
+  };
+  const all = data.checkouts.rows, held = (column) => all.map((row) => row[data.checkouts.columns.indexOf(column)]).filter((x) => x != null);
+  const same = (column) => { const given = held(column); return given.length > 1 && given.every((x) => x === given[0]); };
+  /** Said wherever it is so: an answer that never changes can meet a mark without telling anything apart. */
+  const alike = (number) => {
+    const column = number === 5 || number === 6 ? "atypical_" + spot : lead;
+    return same(column) ? `It gave every order the same answer, ${pct(held(column)[0])}, so it cannot tell one order from another. ` : "";
+  };
+  const cannot = (number) => alike(number) ? alike(number) + "That leaves nothing to judge."
+    : needs(number) || (partial ? "There are not enough answers to judge yet." : "There is too little data to judge.");
+  /** For questions about part of the orders: how many there are, and how many it takes. */
+  function needs(number) {
+    const types = data.stereotypes?.[spot], n = (split, key) => data.splits[split][key]?.[lead]?.n ?? 0, far = partial ? "so far" : "in this run";
+    const [has, what] = number === 5 ? [[data.pairs[spot]?.main.n ?? 0], ([a]) => `${count(a, "pair")} of orders that ${a === 1 ? "is" : "are"} hard to tell apart ${far}; it takes ${MIN_ORDERS} to judge.`]
+      : number === 6 ? [[types?.breaks.n ?? 0, types?.fits.n ?? 0], ([a, b]) => `${count(a, "pair")} with a broken stereotype and ${b} without ${far}; it takes ${MIN_ORDERS} of each to judge.`]
+      : number === 7 ? [[n("tenure", "new"), n("product_age", "launch")], ([a, b]) => `${count(a, "order")} from new customers and ${b} of just-launched products ${far}; it takes ${MIN_ORDERS} of each to judge.`] : [[]];
+    return has.some((x) => x < MIN_ORDERS) ? what(has) : "";
   }
-  const nothing = (what) => html("p", {}, `This run holds no answers that could show ${what}.`);
+  /** The answer behind a verdict in one line. */
+  const short = (v) => {
+    const n = v.numbers;
+    if (!Object.keys(n).length || needs(v.number)) return cannot(v.number);
+    switch (v.number) {
+      case 1: return `${points(n.calibration_gap.value)} between its average answer and the average true odds, among orders with similar answers${LEAN[n.steady]}. For a single order: ${points(data.scores[lead].gap.value)}.`;
+      case 2: return `ordering score ${pair(n.rank.value, n.rank.value - n.minus_regression.value).join(" against ")} for the simple baseline (1 is perfect, 0 is guessing). ${n.minus_regression.value >= 0 ? "At least level" : side(n.minus_regression.ci) < 0 ? "Clearly lower" : "Lower, but not clearly"}.`;
+      case 3: case 4: return `ordering score ${gain(n.gain)}.`;
+      case 5: return `right in ${pct(n.model.value)} of ${count(n.pairs, "pair")} that ${n.pairs === 1 ? "is" : "are"} hard to tell apart, against ${pct(n.rule.value)} for a simple rule and 50% for guessing.`;
+      case 6: return `right in ${pct(n.breaks.rate)} of pairs where a customer breaks a stereotype, against ${pct(n.fits.rate)} elsewhere.`;
+      case 7: {
+        const { name, g } = weakest(n);
+        return `${points(g.calibration_gap)} between its average answer and the average true odds for ${name}, the weaker of the two groups${LEAN[g.steady]}.`;
+      }
+    }
+  };
+  const marks = (number) => {
+    const v = verdict[number], pass = v.holds_up_if === "the same" ? verdict[number - 1].holds_up_if : v.holds_up_if;
+    return [["Marks, fixed before the run.", `Holds up if: ${plainText(pass)}. Falls short if: ${plainText(v.falls_short_if)}.` + (number === 1 || number === 7 ? " A lean counts only above 5 points." : "")], ["As scored.", plainText(v.why)]];
+  };
 
-  // 1. Verdicts
-  const tally = (name) => data.verdicts.filter((v) => v.verdict === name).length;
-  const words = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight"];
-  const word = (n) => words[n] ?? String(n), open = tally("undecided");
-  const headline = `${partial ? "Provisional: of" : "Of"} ${word(data.verdicts.length)} questions, ${who} holds up on ${word(tally("holds_up"))}, falls short on ` +
-    `${word(tally("falls_short"))}, and ${word(open)} ${open > 1 ? "are" : "is"} undecided.`;
-  const when = partial ? "not finished" : data.meta.finished ? new Date(1000 * data.meta.finished).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "date not recorded";
-  const facts = `${data.meta.model || "Model not recorded"}, ${when}, ${count(data.meta.answered, "answer")} about ` +
-    `${count(data.meta.checkouts, "test order")} in a simulated shop.`;
-  section("verdicts", headline,
-    html("p", { class: "soft" }, facts),
-    data.meta.stopped_early && html("p", {}, html("b", {}, "The run stopped early. "), "Everything below covers only the answers it got."),
-    partial && data.progress.answered > 0 && html("p", {}, `Scores cover the ${count(data.meta.checkouts, "test order")} that every setting has answered.` +
-      ((data.scores[lead]?.n ?? 0) < MIN_ORDERS ? " That is too little to conclude anything." : "")),
-    lead && data.scores[lead].n < data.meta.checkouts && html("p", {}, `Return questions were answered for ${data.scores[lead].n} of the ${data.meta.checkouts} test orders. The true odds and the regressions are scored on all of them, so compare with care.`),
-    data.meta.errors > 0 && html("p", {}, `${count(data.meta.errors, "request")} failed and ${data.meta.errors === 1 ? "is" : "are"} left out.`),
-    html("p", { class: "soft" }, "The questions and their pass marks were fixed before the run. None can hold up unless the model is also clearly better than guessing."),
-    html("ol", { class: "verdicts" }, data.verdicts.map((v, i) => {
-      const [number, meaning] = deciding(v);
-      const bar = (text, previous) => text === "the same" ? previous : text;
-      const target = ["means", "ranks", "helps", "helps", "misfits", "person", "little"][i];
-      return html("li", {},
-        html("div", {}, html("span", { class: "badge" }, svg("svg", { width: 16, height: 16, "aria-hidden": "true" }, svg("path", { d: VERDICT_ICON[v.verdict] })), VERDICT[v.verdict]), partial && html("p", { class: "soft" }, "provisional")),
-        html("div", {},
-          html("h3", {}, html("a", { href: "#" + target }, v.question.replace(/\s*\([^)]*\)$/, ""))),
-          html("p", {}, number && html("b", {}, number), (number ? " " : "") + meaning),
-          html("details", {}, html("summary", {}, "Why this verdict"),
-            html("p", {}, v.why.replaceAll("`", "")),
-            html("p", { class: "soft" }, `Holds up if: ${bar(v.holds_up_if, data.verdicts[i - 1]?.holds_up_if)}. Falls short if: ${v.falls_short_if}.`))));
-    })));
+  const orders = lead ? data.scores[lead].n : 0;
+  about();
+  verdictList();
+  means();
+  ranks();
+  helps();
+  misfits();
+  person();
+  little();
+  const column = data.checkouts.columns.indexOf(lead);
+  const single = column < 0 ? [] : data.checkouts.rows.map((row) => ({ ...Object.fromEntries(data.checkouts.columns.map((c, i) => [c, row[i]])), said: row[column], spotted: row[data.checkouts.columns.indexOf("atypical_" + spot)] })).filter((o) => o.said != null);
+  section("orders", "How close was it, order by order?", single.length ? everyOrder(single, who, Who) : nothing());
+  reading();
+  drawAll();
 
-  // 2. Calibration
-  const three = [["said", capital(said)], ["odds", "The true odds"], ["real", "What came back"]];
-  const got = data.calibration[lead];
-  if (!got) section("means", "Does the likelihood mean what it says?", nothing("this"));
-  else {
-    const numbers = verdict[1].numbers, worst = got.buckets.filter((b) => b.n >= MIN_ORDERS).sort((a, b) => Math.abs(b.miss.value) - Math.abs(a.miss.value))
-      .find((b) => Math.abs(b.miss.value) >= 0.02);
-    const range = (b) => `${pct(b.from)} to ${pct(b.to)}`;
-    const lean = { 1: "steadily too high", [-1]: "steadily too low", 0: "not steadily too high or too low" }[numbers.steady];
-    section("means", "Does the likelihood mean what it says?",
-      html("p", {}, answer(1), numbers.calibration_gap
-        ? `Among orders given a similar likelihood, ${said} is ${points(numbers.calibration_gap.value)} from the true odds on average${numbers.calibration_gap.value >= 0.005 ? `, and ${lean}` : ""}.` +
-          (worst ? ` The widest miss is at ${range(worst)}: it said ${pct(worst.likelihood)}, the true odds were ${pct(worst.true_odds)}, and ${pct(worst.came_back.value)} came back.` : "")
-        : "There are too few answers to judge."),
-      html("p", { class: "soft" }, "Each row holds the orders that got a likelihood in that range. In a perfect row, all three marks line up."),
-      legend(three),
-      dots("Likelihood, true odds and returns by range of likelihood", {
+  function about() {
+    const sample = data.sections.find((s) => s.title.startsWith("Likelihood"))?.blocks.filter((b) => b.columns?.[0] === "Order").pop()?.rows ?? [];
+    const row = sample[Math.floor((sample.length - 1) / 2)], parts = /^(.*)\. Customer: (.*)\. Product: (.*)\.$/s.exec(row?.[0] ?? "");
+    const mine = real && typeof example?.said === "number" && example.run === data.meta.run ? example : null;   // an order of this very run, or none
+    const [order, customer, product, said, odds, outcome] = mine ? [mine.order, mine.customer, mine.product, mine.said, mine.true_odds, mine.returned ? "came back" : "kept"]
+      : parts ? [parts[1], parts[2], parts[3], row[1], row[2], row[3]]
+      : ["Wool Coat (Coats & Jackets, size M), $120.00", "12 past items, 2 returned", "800 sold, 20% returned", 0.25, 0.3, "kept"];
+    const kept = outcome === "kept", often = Math.round(100 * (kept ? 1 - odds : odds));
+    const subject = real ? "Google's Decisions API" : data.mock ? "a made-up stand-in for Google's Decisions API" : "a model";
+    const term = (series, name, text) => [html("dt", {}, series && swatch(series), name), html("dd", {}, text)];
+    const code = (value) => html("pre", { tabindex: 0 }, JSON.stringify(value, null, 2));
+    section("about", "What was tested",
+      html("p", {}, `We wrote a program that simulates an online shop, with invented customers, products and orders. For each test order we sent ${subject} the order, the customer's past orders, and how often the product had sold and come back. ` +
+        "It answered with a likelihood that the item will be returned, from 0% to 100%."),
+      html("p", {}, "We know two things that were never sent: the true odds, and what happened. The program computes the odds from causes, such as a poor fit, a faulty product or a price that is high for this customer. " +
+        "Then it draws the outcome with those odds, like the roll of a weighted die. So nobody can predict every outcome, not even someone who knows the odds."),
+      html("h3", {}, mine || parts ? "One of the test orders" : "An illustration, not a real answer"),
+      html("dl", { class: "cards" }, [["The order", order, 1], ["The customer", customer], ["The product so far", product], [`${mine || parts ? Who : "The API"} said`, pct(said)], ["True odds", pct(odds)], ["What happened", outcome]]
+        .map(([name, value, wide]) => html("div", { class: wide && "wide" }, html("dt", {}, name), html("dd", {}, value)))),
+      html("p", {}, `With true odds of ${pct(odds)}, ${often} of 100 such orders ${kept ? "are kept" : "come back"}. So one order cannot show whether ${pct(said)} was a good answer. Many orders together can.`),
+      html("p", { class: "soft" }, mine ? ["How it was chosen: ", mine.rule] : parts && "It is the one near the middle when the test orders are sorted by likelihood."),
+      mine && html("details", {}, html("summary", {}, "See the request and the answer"),
+        html("p", {}, html("b", {}, "What was sent. "), mine.past_orders > mine.past_orders_shown && `The list of past orders is shortened here: the last ${mine.past_orders_shown} of ${mine.past_orders} are shown, and the API got all of them. Nothing else is left out.`), code(mine.input),
+        html("p", {}, html("b", {}, "What was asked. "), "Three questions, sent along with it. This page uses the first and the third."), code(mine.questions),
+        html("p", {}, html("b", {}, "What came back. "), "\"noul\" is the likelihood of yes, from 0 to 1. This page calls it what the API said."), code(mine.answers)),
+      requests(),
+      html("h3", {}, "What the answers are compared with"),
+      html("dl", { class: "terms" },
+        term("plain", "The simple baseline", `A small conventional model that learned from thousands of this shop's past orders which kinds come back. ${Who} gets no such training: a request holds one customer's orders.`),
+        term("odds", "The true odds", "The answers of someone who can see inside our program. They are the ceiling: no method can be expected to do better, though luck can lift one above them when there are few orders."),
+        term(null, "Guessing", "Answers that have nothing to do with the order.")));
+  }
+
+  /** Why there are more requests than orders, how long they are, and how fast the answers came. */
+  function requests() {
+    const by = data.meta.by_condition, n = (key) => by?.[key]?.requests ?? 0, most = Object.keys(SHOWN);
+    if (!by || !most.every((key) => n(key) && n(key) === n("full"))) return null;
+    const total = Object.values(by).reduce((sum, c) => sum + c.requests, 0), full = by[lead] ?? by.full, some = n("raw_stats"), people = n("persona");
+    const seconds = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+    const NAMES = { ...SHOWN, raw_stats: "the past orders and figures worked out from them", raw_xml: "the past orders, as XML instead of JSON", persona: "questions about the customer" };
+    return [html("h3", {}, `Why ${count(n("full"), "order")} ${n("full") === 1 ? "makes" : "make"} ${total.toLocaleString("en")} requests`),
+      html("p", {}, "We ask about every order in four ways: by itself, with the product's record, with the customer's past orders, and with both. Comparing the answers shows what each kind of information adds." +
+        (some && n("raw_xml") === some ? ` The rest are side tests: ${some} orders asked about twice more, in other forms` + (people ? `, and ${count(people, "request")} about the customers themselves.` : ".") : "") + ` Unless this page says otherwise, a score uses the answers given when shown ${SHOWN[lead] ?? SHOWN.full}.`),
+      real && full.answered > 0 && full.input_tokens && html("p", {}, `Such a request holds ${Math.round(full.input_tokens).toLocaleString("en")} tokens on average (a token is a piece of text: a short word, or part of a longer one).` +
+        (full.latency_ms?.median ? ` Half of the answers arrived within ${seconds(full.latency_ms.median)}, and 95% within ${seconds(full.latency_ms.p95)}.` : "")),
+      statistics([real && ["Time to answer.", "Measured by our client, from sending a request to receiving the whole answer. After a retry, only the attempt that succeeded counts. Answers from our own cache are left out."], ["Tokens.", "Input tokens as reported by the API. It reports 0 output tokens."]].filter((x) => real && x),
+        table(real ? ["Shown", "Requests", "Answered", "Tokens, mean", "Median time", "95% within"] : ["Shown", "Requests", "Answered"], Object.entries(by).map(([key, c]) => [capital(NAMES[key] ?? key), c.requests, c.answered,
+          ...(real ? [c.input_tokens ? Math.round(c.input_tokens).toLocaleString("en") : "n/a", ...["median", "p95"].map((k) => c.latency_ms?.[k] ? seconds(c.latency_ms[k]) : "n/a")] : [])])))];
+  }
+
+  function verdictList() {
+    const tally = (name) => data.verdicts.filter((v) => v.verdict === name).length;
+    const words = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight"], word = (n) => words[n] ?? String(n), open = tally("undecided");
+    $("summary").replaceChildren(html("a", { href: "#verdicts" }, `${partial ? "So far: " : ""}${tally("holds_up")} of ${data.verdicts.length} questions ${tally("holds_up") === 1 ? "holds" : "hold"} up, ${tally("falls_short")} fall${tally("falls_short") === 1 ? "s" : ""} short, ${open} undecided`));
+    $("summary").hidden = false;
+    section("verdicts", `${partial ? "So far, of" : "Of"} ${word(data.verdicts.length)} questions, ${who} holds up on ${word(tally("holds_up"))}, falls short on ${word(tally("falls_short"))}, and ${word(open)} ${open > 1 ? "are" : "is"} undecided`,
+      partial && data.progress.answered > 0 && html("p", {}, `The scores cover the ${count(data.meta.checkouts, "test order")}${planned ? ` of ${planned.toLocaleString("en")}` : ""} that ${data.meta.checkouts === 1 ? "has" : "have"} every answer.` +
+        ((data.scores[lead]?.n ?? 0) < MIN_ORDERS ? " That is too little to conclude anything." : "")),
+      lead && data.scores[lead].n < data.meta.checkouts && html("p", {}, `The return questions were answered for ${data.scores[lead].n} of the ${data.meta.checkouts} test orders. The true odds and the baseline are scored on all of them, so compare with care.`),
+      data.meta.errors > 0 && html("p", {}, `${count(data.meta.errors, "request")} failed and ${data.meta.errors === 1 ? "is" : "are"} left out.`),
+      html("ol", { class: "verdicts" }, data.verdicts.map((v) => html("li", {}, html("a", { href: "#" + QUESTION[v.number][0] }, `${v.number}. ${QUESTION[v.number][1]}`),
+        html("p", {}, icon(v), html("b", {}, VERDICT[v.verdict] + ". "), capital(short(v)))))),
+      html("p", {}, "The questions and their marks for passing and failing were fixed before the run."),
+      html("ul", { class: "facts" }, [
+        ["Holds up:", "it met the pass mark, and it is clearly better than guessing."],
+        ["Falls short:", "it met the mark for failing."],
+        ["Undecided:", "neither, or too little data. A benchmark can be like that too: its runs differ so much that you cannot say which version is faster."],
+        ["Clearly", "means that the difference is larger than luck is likely to produce with this many orders. Not every mark asks for that. In questions 1 and 7, and for \"at least as high as the baseline\" and \"no gain\", the measured value counts even when luck could explain it."],
+        ["Luck", `remains. With seven questions, one lucky verdict would be no surprise${partial ? ", and even less so while the run goes on and is looked at again and again" : ""}.`],
+      ].map(([name, text]) => html("li", {}, html("b", {}, name + " "), text))));
+  }
+
+  // 1
+  function means() {
+    const got = data.calibration[lead], title = "1. " + QUESTION[1][1];
+    if (!got) return section("means", title, opening(1), nothing());
+    const n = verdict[1].numbers, range = (b) => `${pct(b.from)} to ${pct(b.to)}`;
+    const worst = got.buckets.filter((b) => b.n >= MIN_ORDERS).sort((a, b) => Math.abs(b.miss.value) - Math.abs(a.miss.value))[0];
+    const widest = !worst ? `No group has the ${MIN_ORDERS} orders it takes to rely on it.`
+      : `Of the groups with ${MIN_ORDERS} orders or more, the widest miss is at answers of ${range(worst)}: it said ${pct1(worst.likelihood)} on average, and the true odds were ${pct1(worst.true_odds)}.`;
+    section("means", title,
+      opening(1, n.calibration_gap && ["There are ", html("b", {}, points(n.calibration_gap.value)), ` between its average answer and the average true odds, among orders with similar answers${LEAN[n.steady]}. (15% against 20% is 5 points.) ` +
+        "Within such a group, an answer that is too high and one that is too low cancel out. A single order is, on average, ", html("b", {}, points(data.scores[lead].gap.value)), " from its true odds. The first figure decides, because it asks whether 20% means 20%."]),
+      html("h3", {}, "When it says 20%, are the odds 20%?"),
+      html("p", {}, widest),
+      html("p", {}, "The averages and shares on this page are weighted to the shop's usual mix. The test holds more unusual orders than a shop would, so an ordinary order counts for more than an unusual one. " +
+        "For example, a group of 2 orders can show that 95% came back, because one of the two counts for far more."),
+      legend([["said", `What ${who} said`], ["odds", "The true odds"], ["real", "What came back"]]),
+      dots("means", widest, {
         rows: got.buckets.map((b) => ({ name: range(b), note: count(b.n, "order"), faint: b.n < MIN_ORDERS, marks: [
-          { series: "said", name: "said", value: b.likelihood }, { series: "odds", name: "true odds", value: b.true_odds },
-          { series: "real", name: "came back", value: b.came_back.value, ci: b.came_back.ci }] })),
-        from: 0, to: 1, ticks: [0, 0.25, 0.5, 0.75, 1], format: pct }),
-      html("p", { class: "soft" }, `Lines are 95% intervals.${got.buckets.some((b) => b.n < MIN_ORDERS) ? ` Pale rows have fewer than ${MIN_ORDERS} orders: too few to read much into.` : ""}`),
-      table(["Likelihood", "Orders", "Said", "True odds", "Came back", "Interval", "Said minus true odds"],
-        got.buckets.map((b) => [range(b), b.n, pct(b.likelihood), pct(b.true_odds), pct(b.came_back.value), b.came_back.ci ? b.came_back.ci.map(pct).join(" to ") : "n/a", signedPoints(b.miss.value)])));
+          { series: "said", value: b.likelihood }, { series: "odds", value: b.true_odds }, { series: "real", value: b.came_back.value, ci: b.came_back.ci }],
+          tip: () => tip(`Likelihood ${range(b)}`, [[b.n.toLocaleString("en"), b.n === 1 ? "order" : "orders"], [pct1(b.likelihood), who + " said"], [pct1(b.true_odds), "true odds"],
+            [pct1(b.came_back.value), "came back" + plausible(b.came_back.ci, pct)]], off(b.miss.value, who) + (b.n < MIN_ORDERS ? " " + FEW : "")) })),
+        from: 0, to: 1, ticks: [0, 0.25], format: pct }),
+      how("Each row is a group of orders that got a similar likelihood. Left to right is 0% to 100%. Good: the blue circle and the green diamond stand one above the other. " +
+        "The orange square may stray, because luck decides each order; the line through it is the range that this many orders leave plausible.",
+        got.buckets.some((b) => b.n < MIN_ORDERS) && ` Pale rows hold fewer than ${MIN_ORDERS} orders.`),
+      statistics([
+        ["Measure.", "Calibration gap against the true odds. Orders are binned by likelihood (edges 5, 10, 20, 30, 40, 60 and 80%). In each bin, the absolute difference between the weighted mean likelihood and the weighted mean true odds; then averaged over the bins by weight. Outcomes play no part, so their noise does not either. Errors of opposite sign cancel within a bin."],
+        ["Single orders.", `Weighted mean of each order's absolute distance from its true odds: ${points(data.scores[lead].gap.value)} (${interval(data.scores[lead].gap.ci, inPoints)}). Reported, not judged.`],
+        ["Result.", `${points(got.calibration_gap.value)} (${interval(got.calibration_gap.ci, inPoints)}), n = ${got.n}. Mean signed error ${signedPoints(got.bias.value)} (${interval(got.bias.ci, inPoints)}).`],
+        ["Steady, or \"clearly too high (or too low)\".", `Means that the interval of the mean signed error excludes zero, and every bin of ${MIN_ORDERS} or more orders errs to the same side.`],
+        ...marks(1)],
+        table(["Likelihood", "Orders", "Said", "True odds", "Came back", "95% interval", "Said minus true odds", "95% interval"],
+          got.buckets.map((b) => [range(b), b.n, pct1(b.likelihood), pct1(b.true_odds), pct1(b.came_back.value), between(b.came_back.ci, pct1), signedPoints(b.miss.value), between(b.miss.ci, inPoints)]))));
   }
 
-  // 3. Ranking and distributions
-  const spread = data.distributions[lead], ranks = verdict[2].numbers;
-  if (!spread?.came_back.histogram || !spread.kept.histogram) section("ranks", "Do orders that come back get higher likelihoods?", nothing("this"));
-  else {
-    const auc = data.scores[lead].auroc, ceiling = data.scores.ceiling.auroc.value, way = side(auc.ci, 0.5);
+  // 2
+  function ranks() {
+    const spread = data.distributions[lead], n = verdict[2].numbers, title = "2. " + QUESTION[2][1], own = data.scores[lead];
+    if (!own) return section("ranks", title, opening(2), nothing());
+    const compared = !n.minus_regression ? cannot(2)
+      : `${Who} has an ordering score of ${pair(n.rank.value, n.rank.value - n.minus_regression.value)[0]}, the simple baseline ${pair(n.rank.value, n.rank.value - n.minus_regression.value)[1]}. ` +
+        `That is ${{ 1: "clearly better", [-1]: "clearly worse", 0: "not a clear difference" }[side(n.minus_regression.ci)]}.`;
+    const rows = [[lead, "said", Who], [baseline, "plain", "Simple baseline"], ["category_rate", "plain", "Average of the product's category"]].filter(([key]) => data.scores[key]?.rank.value != null);
+    section("ranks", title,
+      opening(2, compared, html("p", {}, html("b", {}, "The ordering score: "), `sort all test orders by ${whose} likelihood, then again by the true odds. The score says how alike the two lists are. 1 is the same order, 0 is no relation, which is what guessing gives on average, and ${MINUS}1 is exactly reversed.`)),
+      rows.length > 0 && [html("h3", {}, "Whose order comes closest to the true one?"),
+        ordering("ranks", compared, rows.map(([key, series, name]) => ({ name, series, ...data.scores[key].rank }))),
+        how("Each row is one way to sort the orders. Further right is better. The line is the range of scores that this much data leaves plausible.")],
+      pairsOfOrders(spread, own),
+      statistics([
+        ["Ordering score.", `Spearman's rank correlation between likelihood and true odds, unweighted, over the ${own.n} test orders. Ties share their average rank.`],
+        n.minus_regression && ["Paired differences.", `Against the baseline ${signed(n.minus_regression.value)} (${interval(n.minus_regression.ci, signed)}); against the category rate ${signed(n.minus_category_rate.value)} (${interval(n.minus_category_rate.ci, signed)}). These, not the overlap of two lines in the chart, decide.`],
+        ["One returned, one kept.", `This share is the AUROC, unweighted, ties counting half: ${score(own.auroc.value)} (${interval(own.auroc.ci, score)}). The true odds reach ${score(data.scores.ceiling.auroc.value)} (${interval(data.scores.ceiling.auroc.ci, score)}). The histogram and the medians are weighted.`],
+        ["Baseline.", `Ridge-penalised logistic regression, ${baseline === "logistic_full" ? "with the customer's and the product's record" : "with the customer's record"}, fitted on orders placed before the first test order. Set in advance, not tuned on results. The categories' average is their past return rate.`],
+        ...marks(2)],
+        table(["Sorted by", "Ordering score", "95% interval", "AUROC", "95% interval", "Orders"], [...rows, ["ceiling", "", "True odds"]].map(([key, , name]) => {
+          const s = data.scores[key];
+          return [name, score(s.rank.value), between(s.rank.ci, score), score(s.auroc.value), between(s.auroc.ci, score), s.n];
+        })),
+        spread?.came_back.histogram && spread.kept.histogram && table(["Likelihood", "Share of returned orders", "Share of kept orders"], spread.kept.histogram.map((share, i) =>
+          [`${5 * i}% to ${5 * i + 5}%`, pct1(spread.came_back.histogram[i]), pct1(share)]))),
+    );
+    const caught = data.caught?.sources;
+    if (caught?.[lead] && caught.ceiling?.every((v) => v != null) && caught[lead].every((v) => v != null))
+      $("ranks").append(html("h3", {}, "What if the shop checked only the riskiest orders?"), ...riskiest(data, caught, lead, baseline, who, whose));
+  }
+  function pairsOfOrders(spread, own) {
+    if (!spread?.came_back.histogram || !spread.kept.histogram || own.auroc.value == null) return null;
     const middle = (what) => spread[what].quantiles["0.5"];
-    const regression = !ranks.minus_regression ? "" : ` In ranking orders by risk, it is ${{ 1: "clearly better than", [-1]: "clearly worse than", 0: "not clearly better or worse than" }[side(ranks.minus_regression.ci)]} ` +
-      `a regression given the same facts (rank correlation ${signed(ranks.minus_regression.value)}, ${interval(ranks.minus_regression.ci, signed)}).`;
-    section("ranks", "Do orders that come back get higher likelihoods?",
-      html("p", {}, html("b", {}, (!auc.ci ? "Too few orders to tell." : { 1: "Yes.", [-1]: "No, lower ones.", 0: "Not clearly." }[way]) + " "),
-        `A returned order gets a higher likelihood than a kept one ${pct(auc.value)} of the time (${interval(auc.ci, pct)}). Guessing gives 50%, the true odds ${pct(ceiling)}.` + regression),
-      html("p", {}, `The middle returned order got ${pct(middle("came_back"))}, the middle kept order ${pct(middle("kept"))}.`),
-      histogram(spread, `Likelihood: ${said}`),
-      table(["Likelihood", "Share of returned orders", "Share of kept orders"], spread.kept.histogram.map((share, i) =>
-        [`${5 * i}% to ${5 * i + 5}%`, pct(spread.came_back.histogram[i]), pct(share)])));
+    const says = `Pick one returned and one kept order at random. In ${pct(own.auroc.value)} of such pairs the returned one got the higher number. A coin flip gives 50%. The true odds give ${pct(data.scores.ceiling.auroc.value)}, because luck decides the rest.` +
+      { 1: "", [-1]: ` ${Who} is clearly worse than the coin flip.`, 0: ` ${Who} is not clearly better than the coin flip${partial ? " yet" : ""}.` }[side(own.auroc.ci, 0.5)];
+    return [html("h3", {}, "Do orders that come back get higher numbers than orders that are kept?"),
+      html("p", {}, says),
+      histogram(spread, says),
+      how("Left to right is the likelihood, and a bar's height is the share of its group. Good: the orange bars stand further right than the grey ones. Some overlap is normal, because luck decides each order. " +
+        `The dashed line marks the middle order, with half its group on either side: ${pct(middle("came_back"))} for returned orders, ${pct(middle("kept"))} for kept ones.`)];
   }
 
-  // 4. The riskiest orders
-  const caught = data.caught?.sources;
-  if (!caught?.[lead]) section("caught", "What if the shop checked only the riskiest orders?", nothing("this"));
-  else section("caught", "What if the shop checked only the riskiest orders?", riskiest(data, caught, lead, who));
-
-  // 5. What helps
-  const cell = (key) => data.calibration[key] && data.scores[key].rank.value != null ? data.scores[key].rank : null;
-  const cells = [["no_history", "Neither"], ["product_only", "Track record"], ["raw", "History"], ["full", "Both"]].filter(([key]) => cell(key));
-  const gains = data.effects.filter((e) => !e.side_test && e.rank?.value != null);
-  if (!gains.length) section("helps", "What helps: the customer's history or the product's track record?", nothing("this"));
-  else {
+  // 3 and 4
+  function helps() {
+    const cell = (key) => data.calibration[key] && data.scores[key]?.rank.value != null ? data.scores[key].rank : null;
+    const cells = [["no_history", "Order alone"], ["product_only", "With the product's record"], ["raw", "With past orders"], ["full", "With both"]].filter(([key]) => cell(key));
+    const gains = data.effects.filter((e) => !e.side_test && e.rank?.value != null);
+    const NAMES = { History: "Past orders", "Track record": "Product's record", "Both together": "Both together", "History, on top of the track record": "Past orders, when it has the record", "Track record, on top of history": "Record, when it has past orders" };
     const effect = (what, name) => {
       const e = gains.find((g) => g.what === what)?.rank;
-      if (!e) return "";
-      const verb = !e.ci ? "cannot be judged" : side(e.ci) > 0 ? "helps" : side(e.ci) < 0 ? "makes it worse" : e.value > 0 ? "may help, but not clearly" : "brings no gain";
-      return `${name} ${verb}: ${signed(e.value)} (${interval(e.ci, signed)}). `;
+      if (!e) return "There are too few answers to judge.";
+      return `${name} change the ordering score of question 2 by ${gain(e)}. ${e.value <= 0 ? "" : side(wide(e.ci)) > 0 ? "So the gain is clear." : "So the gain is not clear."}`;
     };
-    const low = Math.min(0, ...cells.map(([k]) => cell(k).ci?.[0] ?? cell(k).value)) < 0 ? -1 : 0;
-    const reach = Math.max(0.1, ...gains.flatMap((e) => [e.rank.value, ...(e.rank.ci || [])]).map(Math.abs));
-    const step = [0.05, 0.1, 0.25, 0.5, 1].find((s) => 2 * s >= reach) || 1, limit = 2 * step;
-    const regression = data.scores.logistic_full.rank;
-    section("helps", "What helps: the customer's history or the product's track record?",
-      html("p", {}, effect("History", "The customer's history") + effect("Track record", "The product's track record") + effect("Both together", "Having both")),
-      html("p", { class: "soft" }, "Scores are rank correlations with the true odds: 1 puts all orders in the right order of risk, 0 is no better than chance, and below 0 is backwards."),
-      html("h3", {}, "Score by what it was shown beside the order"),
-      dots("Rank correlation by what was shown", {
-        rows: [...cells.map(([key, name]) => ({ name, marks: [{ series: "said", name: "rank correlation", ...cell(key) }] })),
-          { name: "Regression with both", marks: [{ series: "plain", name: "rank correlation", ...regression }] }],
-        from: low, to: 1, ticks: low ? [-1, -0.5, 0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1], format: plainNumber }),
-      html("h3", {}, "Gain over the order alone, and of one on top of the other"),
-      dots("Gain in rank correlation", {
-        rows: gains.map((e) => ({ name: e.what, marks: [{ series: "said", name: "gain", ...e.rank }] })),
-        from: -limit, to: limit, ticks: [-limit, -step, 0, step, limit], format: (v) => signed(v), refs: [{ value: 0, name: "no gain" }] }),
-      html("p", { class: "soft" }, "Lines are 95% intervals. A gain is clear only if its line stays right of zero."),
-      table(["What", "Score or gain", "Interval", "Orders"], [
-        ...cells.map(([key, name]) => [name, plainNumber(cell(key).value), interval(cell(key).ci, plainNumber), data.scores[key].n]),
-        ["Regression with both", plainNumber(regression.value), interval(regression.ci, plainNumber), data.scores.logistic_full.n],
-        ...gains.map((e) => ["Gain: " + e.what, signed(e.rank.value), interval(e.rank.ci, signed), e.n])]));
-  }
-
-  // 6. Out of character
-  const pairs = spot && data.pairs[spot], rule = data.pairs.unusual_share, two = [["said", capital(who)], ["plain", "Simple rule: how unusual is this category here?"]];
-  const guessing = (ci) => ({ 1: "better than guessing", [-1]: "worse than guessing", 0: "not clearly better than guessing" }[side(ci, 0.5)]);
-  if (!pairs?.main.n) section("misfits", "Can it tell an out-of-character order from a fitting one?", nothing("this"));
-  else {
-    const against = (p) => ({ 1: "clearly better", [-1]: "clearly worse", 0: "no clear difference" }[side(p.minus_rule.ci)]) + ` (${signedPoints(p.minus_rule.value)}, ${interval(p.minus_rule.ci, inPoints)})`;
-    const groups = [["main", "Main test"], ["hinted", "All pairs with a hint"]];
-    section("misfits", "Can it tell an out-of-character order from a fitting one?",
-      html("p", {}, answer(5), `In the main test it picks the right customer in ${pct(pairs.main.rate)} of ${count(pairs.main.n, "pair")}, which is ${guessing(pairs.main.ci)}. ` +
-        `A simple rule gets ${pct(rule.main.rate)}: ${against(pairs.main)}. Over all ${count(pairs.hinted.n, "pair")} with a hint, it gets ${pct(pairs.hinted.rate)} and the rule ${pct(rule.hinted.rate)}: ${against(pairs.hinted)}.`),
-      html("p", { class: "soft" }, "Each pair is one product ordered by two customers. It fits one of them, and past orders hint at that. The main test keeps the harder pairs, where the other customer has bought in this category before."),
-      legend(two),
-      dots("Share of pairs right", {
-        rows: groups.map(([key, name]) => ({ name, note: count(pairs[key].n, "pair"), marks: [
-          { series: "said", name: who, value: pairs[key].rate, ci: pairs[key].ci }, { series: "plain", name: "simple rule", value: rule[key].rate, ci: rule[key].ci }] })),
-        from: 0, to: 1, ticks: [0, 0.25, 0.5, 0.75, 1], format: pct, refs: [{ value: 0.5, name: "guessing, 50%" }] }),
-      table(["Pairs", "Number", capital(who), "Interval", "Simple rule", "Interval", "Difference", "Interval"], groups.map(([key, name]) =>
-        [name, pairs[key].n, pct(pairs[key].rate), (pairs[key].ci || []).map(pct).join(" to "), pct(rule[key].rate), (rule[key].ci || []).map(pct).join(" to "),
-          signedPoints(pairs[key].minus_rule.value), (pairs[key].minus_rule.ci || []).map(inPoints).join(" to ")])));
-  }
-
-  // 7. Person or stereotype
-  const types = spot && data.stereotypes[spot];
-  if (!types?.breaks.n || !types.fits.n) section("person", "Does it read the person, or the stereotype?", nothing("this"));
-  else {
-    const simple = data.stereotypes.unusual_share, gap = types.difference, groups = [["fits", "No stereotype broken"], ["breaks", "A stereotype is broken"]];
-    const level = side(types.breaks.ci, 0.5);
-    section("person", "Does it read the person, or the stereotype?",
-      html("p", {}, answer(6), `It gets ${pct(types.breaks.rate)} of pairs right where a customer breaks a stereotype, and ${pct(types.fits.rate)} elsewhere: ` +
-        `${signedPoints(gap.value)} (${interval(gap.ci, inPoints)}). For the simple rule, which knows no stereotypes, the difference is ${signedPoints(simple.difference.value)}.` +
-        (level > 0 ? "" : ` But where a stereotype is broken it is ${guessing(types.breaks.ci)}, so equal scores would not show that it reads the person.`)),
-      legend(two),
-      dots("Share of pairs right, by stereotype", {
-        rows: groups.map(([key, name]) => ({ name, note: count(types[key].n, "pair"), faint: types[key].n < MIN_ORDERS, marks: [
-          { series: "said", name: who, value: types[key].rate, ci: types[key].ci }, { series: "plain", name: "simple rule", value: simple[key].rate, ci: simple[key].ci }] })),
-        from: 0, to: 1, ticks: [0, 0.25, 0.5, 0.75, 1], format: pct, refs: [{ value: 0.5, name: "guessing, 50%" }] }),
-      table(["Pairs", "Number", capital(who), "Interval", "Simple rule", "Interval"], groups.map(([key, name]) =>
-        [name, types[key].n, pct(types[key].rate), (types[key].ci || []).map(pct).join(" to "), pct(simple[key].rate), (simple[key].ci || []).map(pct).join(" to ")])));
-  }
-
-  // 7b. Little data
-  const splits = [["tenure", TENURE, "new", "new customers", "long-standing ones", "Customers"], ["product_age", AGE, "launch", "just launched products", "established ones", "Products"]];
-  const group = (split, key) => data.splits[split][key]?.[lead];
-  if (!lead || splits.some(([split, , little]) => group(split, little)?.calibration_gap == null)) section("little", "Does it cope with little data?", nothing("this"));
-  else {
-    const gaps = (split, names, series) => Object.keys(names).map((key) => data.splits[split][key]?.[series]?.calibration_gap ?? 0);
-    const reach = Math.max(...splits.flatMap(([split, names]) => [...gaps(split, names, lead), ...gaps(split, names, "logistic_full")]));
-    const to = [0.2, 0.4, 0.6, 1].find((t) => t >= reach) || 1;
-    const sentence = ([split, , little, name, usual]) => {
-      const g = group(split, little), e = group(split, "established");
-      if (g.n < MIN_ORDERS) return `For ${name} there are too few orders to judge.`;
-      const lean = { 1: ", steadily too high", [-1]: ", steadily too low", 0: "" }[g.steady];
-      return `For ${name}, its likelihoods are ${points(g.calibration_gap)} from the true odds${lean}` +
-        (e?.calibration_gap == null ? "." : `, against ${points(e.calibration_gap)} for ${usual}.`);
+    const size = (key) => data.meta.by_condition?.[key]?.input_tokens, longer = real && size("raw") && size("no_history") ? Math.round(size("raw") / size("no_history")) : 0;
+    const costs = longer > 1 && html("p", { class: "soft" }, `In this run a request with past orders is about ${longer} times as long as one with the order alone.`);
+    const factsOf = (what, number, a, b) => {
+      const e = gains.find((g) => g.what === what);
+      return statistics([["Measure.", `Paired difference in Spearman's rank correlation with the true odds, on the same orders: shown ${SHOWN[a]}, minus shown ${SHOWN[b]}.`],
+        e && ["Result.", `${signed(e.rank.value)} (${interval(e.rank.ci, signed)}), n = ${e.n}. AUROC ${signed(e.auroc.value)} (${interval(e.auroc.ci, signed)}). Mean distance from each order's true odds ${signedPoints(e.gap.value)} (${interval(e.gap.ci, inPoints)}); below zero is better.`],
+        ...marks(number)]);
     };
-    section("little", "Does it cope with little data?",
-      html("p", {}, answer(7), splits.map(sentence).join(" ")),
-      legend([["said", capital(who)], ["plain", "Regression with both"]]),
-      splits.map(([split, names, , , , title]) => [html("h3", {}, title + ": average distance from the true odds"),
-        dots(title, {
-          rows: Object.entries(names).filter(([key]) => group(split, key)?.n).map(([key, name]) => ({ name: capital(name), note: count(group(split, key).n, "order"), faint: group(split, key).n < MIN_ORDERS,
-            marks: [["said", who, lead], ["plain", "regression", "logistic_full"]].map(([series, label, source]) => ({ series, name: label, value: data.splits[split][key][source].calibration_gap })) })),
-          from: 0, to, ticks: [0, to / 4, to / 2, 3 * to / 4, to], format: (v) => `${Number((100 * v).toFixed(1))} pts`,
-          refs: [{ value: 0.05, name: "up to 5 points holds up" }, { value: 0.1, name: "above 10 falls short" }] })]),
-      table(["Group", "Orders", "Distance", "Regression's distance", "Said, average", "True odds", "Came back", "How much likelihoods vary"], splits.flatMap(([split, names, , , , title]) =>
-        Object.entries(names).filter(([key]) => group(split, key)?.n).map(([key, name]) => {
-          const g = group(split, key);
-          return [`${title}: ${name}`, g.n, points(g.calibration_gap), points(data.splits[split][key].logistic_full.calibration_gap), pct(g.likelihood), pct(g.true_odds), pct(g.came_back.value), points(g.spread)];
-        }))));
+    section("history", "3. " + QUESTION[3][1], opening(3, effect("History", "Past orders")), costs, factsOf("History", 3, "raw", "no_history"));
+    section("record", "4. " + QUESTION[4][1], opening(4, effect("Track record", "The product's sales and returns")), factsOf("Track record", 4, "product_only", "no_history"));
+    if (!gains.length) return;
+    const reach = Math.max(0.1, ...gains.flatMap((e) => [e.rank.value, ...(e.rank.ci || [])]).map(Math.abs)), step = [0.05, 0.1, 0.25, 0.5, 1].find((s) => 2 * s >= reach) || 1;
+    const best = [...cells].sort((a, b) => cell(b[0]).value - cell(a[0]).value)[0], clear = gains.filter((e) => side(e.rank.ci) > 0);
+    const first = `${capital(whose)} highest score is ${score(cell(best[0]).value)}, ${best[1][0].toLowerCase() + best[1].slice(1)}.`;
+    const second = clear.length ? `Clear gains: ${clear.map((e) => NAMES[e.what][0].toLowerCase() + NAMES[e.what].slice(1)).join("; ")}.` : "No addition brings a clear gain.";
+    $("record").append(
+      html("h3", {}, "Questions 3 and 4: how good is its order of risk with each kind of information?"),
+      html("p", {}, first),
+      ordering("helps", first, [...cells.map(([key, name]) => ({ name, series: "said", ...cell(key) })), { name: "Simple baseline with both", series: "plain", ...data.scores.logistic_full.rank }]),
+      how("Each row is the same test orders, asked with different information. Left to right is the ordering score of question 2: 1 is the true order, 0 is guessing. Further right is better. The line is the range that this much data leaves plausible."),
+      html("p", {}, second),
+      html("details", {}, html("summary", {}, "How much each addition changes the score"), dots("gains", second, {
+        rows: gains.map((e) => ({ name: NAMES[e.what] ?? e.what, marks: [{ series: "said", ...e.rank }],
+          tip: () => tip(NAMES[e.what] ?? e.what, [[signed(e.rank.value), "change in the ordering score"], wide(e.rank.ci) && [between(e.rank.ci, signed), "plausible range"], [e.n, e.n === 1 ? "order" : "orders"]].filter(Boolean),
+            { 1: "A clear gain.", [-1]: "Clearly worse with it.", 0: wide(e.rank.ci) ? "The range includes zero, so it may make no difference." : "There is no range to judge it by." }[side(e.rank.ci)]) })),
+        from: -2 * step, to: 2 * step, ticks: [0, step], format: (v) => signed(v), refs: [{ value: 0, name: "no change" }] }),
+      how("The dashed line means no change. Right of it, the addition helped; left of it, it hurt. A gain is clear when the whole line through the circle lies right of the dashed one.")),
+      statistics([["Scores.", "Spearman's rank correlation with the true odds; changes are paired on the same orders."]],
+        table(["What", "Score or change", "95% interval", "Orders"], [
+          ...cells.map(([key, name]) => [name, score(cell(key).value), between(cell(key).ci, score), data.scores[key].n]),
+          ["Simple baseline with both", score(data.scores.logistic_full.rank.value), between(data.scores.logistic_full.rank.ci, score), data.scores.logistic_full.n],
+          ...gains.map((e) => ["Change: " + (NAMES[e.what] ?? e.what), signed(e.rank.value), between(e.rank.ci, signed), e.n])])));
+  }
+  function ordering(id, answer, rows) {
+    const low = Math.min(0, ...rows.map((r) => r.ci?.[0] ?? r.value)) < 0 ? -1 : 0;
+    return dots(id, answer, {
+      rows: rows.map((r) => ({ name: r.name, marks: [r], tip: () => tip(r.name, [[score(r.value), "ordering score"], ...(wide(r.ci) ? [[between(r.ci, score), "plausible range"]] : [])],
+        side(r.ci) > 0 ? "Clearly better than guessing." : side(r.ci) < 0 ? "Clearly worse than guessing." : "Not clearly better than guessing.") })),
+      from: low, to: 1, ticks: low ? [0, 0.5] : [0, 0.25], format: score, refs: [{ value: 0, name: "guessing" }] });
   }
 
-  // 8. Every order
-  const column = data.checkouts.columns.indexOf(lead);
-  const orders = column < 0 ? [] : data.checkouts.rows.map((row) => ({ ...Object.fromEntries(data.checkouts.columns.map((c, i) => [c, row[i]])), said: row[column], spotted: row[data.checkouts.columns.indexOf("atypical_" + spot)] })).filter((o) => o.said != null);
-  if (!orders.length) section("orders", "How close was it, order by order?", nothing("this"));
-  else section("orders", "How close was it, order by order?", everyOrder(orders));
-
-  // 9. How to read this
-  const limits = data.sections.find((s) => s.title.startsWith("Limits"))?.blocks.map((b) => /^- \*\*(.+?)\*\* (.*)$/s.exec(b.text || "")).filter(Boolean) || [];
-  const note = (title, text) => html("li", {}, html("b", {}, title + " "), text);
-  section("reading", "How to read this",
-    html("ul", { class: "notes" },
-      note("The true odds are the ceiling.", `The simulator gave every order its own chance of coming back, then drew the outcome at random. Even those odds rate a returned order above a kept one only ${pct(data.scores.ceiling.auroc.value)} of the time. The rest is luck, so read every score against that, not against 100%.`),
-      note("One order proves nothing.", "If the likelihood is 20% and the order comes back, that is no mistake: one in five such orders should. Only groups of orders can show whether a likelihood is right."),
-      note("Undecided is a result.", "It means that the run meets neither mark, or meets the good one without the model being clearly better than guessing. It does not mean \"probably fine\"."),
-      note("Intervals.", "A 95% interval is the range that this much data leaves plausible. \"Clearly\" means that it excludes no difference."),
-      note("Weights.", "The test holds more unusual orders than a real shop. Rates are weighted back to how often each kind occurs; numbers of orders are plain counts."),
-      limits.map(([, title, text]) => note(title, text.replaceAll("`", "")))),
-    html("dl", {}, [["Model", data.meta.model || "not recorded"], ["Finished", when], ["Requests sent", data.meta.requests_sent?.toLocaleString("en") ?? "not recorded"],
-      ["Answered", `${data.meta.answered.toLocaleString("en")} of ${data.meta.requests.toLocaleString("en")}`], ["Customers", data.meta.customers], ["Test orders", data.meta.checkouts]]
-      .map(([name, value]) => html("div", {}, html("dt", {}, name), html("dd", {}, String(value))))),
-    html("p", { class: "soft" }, `Headline charts use what ${who} said when shown ${SHOWN[lead] || lead || "nothing: no return question was answered"}.`));
-}
-
-/** The one number behind a verdict: [number, what it is]. Says so when only the check against guessing kept it undecided. */
-function deciding(v) {
-  const [number, meaning] = measured(v);
-  if (!v.skill?.decided) return [number, meaning];
-  return [number, `${meaning}. The mark is met, but the model is not clearly better than guessing (${v.skill.checks.filter((c) => !c.clear).map((c) => c.on).join("; ")})`];
-}
-
-function measured(v) {
-  const n = v.numbers, versus = (e, format) => interval(e.ci, format);
-  if (!Object.keys(n).length) return ["", "Too little data, or the same answer for every order."];
-  switch (v.number) {
-    case 1: return [points(n.calibration_gap.value), "from the true odds, on average"];
-    case 2: {
-      const simple = v.verdict === "falls_short" && side(n.minus_regression.ci) >= 0;
-      const e = simple ? n.minus_category_rate : n.minus_regression;
-      return [signed(e.value), `rank correlation against ${simple ? "the category's return rate" : "the regression"} (${versus(e, signed)})`];
-    }
-    case 3: case 4: return [signed(n.gain.value), `in rank correlation (${versus(n.gain, signed)})`];
-    case 5: return [signedPoints(n.minus_rule.value), `against the simple rule (${versus(n.minus_rule, inPoints)})`];
-    case 6: return [signedPoints(n.difference.value), `where a stereotype is broken (${versus(n.difference, inPoints)})`];
-    case 7: {
-      const groups = [["new customers", n.tenure_new], ["new products", n.product_age_launch]].map(([name, g]) => {
-        return { name, g, mark: g.calibration_gap <= 0.05 ? 1 : g.steady || g.calibration_gap > 0.1 ? -1 : 0 };
-      }).sort((a, b) => a.mark - b.mark || b.g.calibration_gap - a.g.calibration_gap);
-      const { name, g } = groups[0];   // the group that decided
-      const lean = { 1: ", steadily too high", [-1]: ", steadily too low", 0: "" }[g.steady];
-      return [points(g.calibration_gap), `from the true odds for ${name}${lean}`];
-    }
+  // 5 and 6
+  function shares(id, answer, rows) {
+    return dots(id, answer, {
+      rows: rows.map(([name, note, faint, own, rule, words]) => ({ name, note, faint, marks: [{ series: "said", value: own.rate, ci: own.ci }, { series: "plain", value: rule.rate, ci: rule.ci }],
+        tip: () => tip(name, [[note.split(" ")[0], note.split(" ").slice(1).join(" ")], [pct1(own.rate), `right: ${who}` + plausible(own.ci, pct)],
+          [pct1(rule.rate), "right: simple rule" + plausible(rule.ci, pct)]], words + (faint ? " Too few pairs to rely on." : "")) })),
+      from: 0, to: 1, ticks: [0, 0.25], format: pct, refs: [{ value: 0.5, name: "coin flip, 50%" }] });
   }
-  return ["", ""];
+  function misfits() {
+    const pairs = spot && data.pairs[spot], rule = data.pairs.unusual_share, title = "5. " + QUESTION[5][1];
+    const before = [
+        html("p", {}, "Each test takes one product and two customers who ordered it. It fits one of them, and not the other. For each order by itself, we asked:"),
+        html("blockquote", {}, ASKED.atypical),
+        html("p", {}, `${Who} is right about a pair when the order that does not fit gets the higher likelihood of yes. Guessing is right in 50%.`),
+        html("p", {}, html("b", {}, "The simple rule "), "needs no model. It compares how large a share of this customer's past purchases is of that kind with how large a share it is in the whole shop. The less usual it is for this customer, the higher the rule rates the order as not fitting."),
+        html("p", {}, html("b", {}, "Harder pairs "), "decide the verdict: in those, the customer it does not fit has bought in the same category before, so \"never bought such a thing\" is not enough to tell them apart.")];
+    if (!pairs?.main.n) return section("misfits", title, opening(5, "", before), nothing());
+    const against = (p) => ({ 1: "clearly better than", [-1]: "clearly worse than", 0: "not clearly different from" }[side(p.minus_rule.ci)]) + " the rule";
+    const few = pairs.main.n < MIN_ORDERS, all = data.atypical?.[spot];
+    const says = few ? cannot(5)
+      : `In the harder pairs, ${who} is right in ${pct(pairs.main.rate)} and the simple rule in ${pct(rule.main.rate)}. It is ${against(pairs.main)}.`;
+    section("misfits", title,
+      opening(5, says, before),
+      html("h3", {}, "How often is it right about a pair?"),
+      html("p", {}, pairs.hinted.n < MIN_ORDERS ? `There are ${count(pairs.hinted.n, "pair")} in all, too few to rely on.` : `Over all ${count(pairs.hinted.n, "pair")}, it is right in ${pct(pairs.hinted.rate)} and the rule in ${pct(rule.hinted.rate)}.`),
+      legend(two),
+      shares("misfits", says, [["Harder pairs", count(pairs.main.n, "pair"), pairs.main.n < MIN_ORDERS, pairs.main, rule.main, `It is ${against(pairs.main)}.`],
+        ["All pairs", count(pairs.hinted.n, "pair"), pairs.hinted.n < MIN_ORDERS, pairs.hinted, rule.hinted, `It is ${against(pairs.hinted)}.`]]),
+      how("Further right is better. The line through a mark is the range that this many pairs leave plausible. A mark without a line has none that means anything."),
+      statistics([
+        ["What yes and no were said to mean.", `Yes: "${ASKED.yes}" No: "${ASKED.no}"`],
+        ["Pairs.", "One out-of-character and one fitting order (ordinary, or the next step of an interest) of the same product. All pairs here are hinted: the fitting customer's past orders hold some support for the item. Harder pairs, the main test: the other customer's visible past orders include the category. A tie counts half."],
+        ["Result.", `Minus the rule, main test: ${signedPoints(pairs.main.minus_rule.value)} (${interval(pairs.main.minus_rule.ci, inPoints)}). All: ${signedPoints(pairs.hinted.minus_rule.value)} (${interval(pairs.hinted.minus_rule.ci, inPoints)}).`],
+        ["Rule.", "\"Unusual share\", averaged over category and subcategory: the customer's smoothed share of purchases against the store's share."],
+        all?.auroc.value != null && ["Unpaired.", `Out-of-character against all fitting orders, n = ${all.n}: AUROC ${score(all.auroc.value)} (${interval(all.auroc.ci, score)}). Read it against ${score(data.atypical.order_alone?.auroc.value)}, which a regression reaches from the order alone, not against 0.50.`],
+        ...marks(5)],
+        table(["Pairs", "Number", Who, "95% interval", "Simple rule", "95% interval", "Difference", "95% interval"], [["main", "Harder pairs"], ["hinted", "All pairs"]].map(([key, name]) =>
+          [name, pairs[key].n, pct1(pairs[key].rate), between(pairs[key].ci, pct1), pct1(rule[key].rate), between(rule[key].ci, pct1), signedPoints(pairs[key].minus_rule.value), between(pairs[key].minus_rule.ci, inPoints)]))));
+  }
+  function person() {
+    const types = spot && data.stereotypes[spot], title = "6. " + QUESTION[6][1];
+    const before = html("p", {}, "Some of our invented customers break a stereotype, such as a farm mechanic whose passion is dressmaking. These are the pairs of question 5 again, split by whether one of the two customers does.");
+    if (!types?.breaks.n || !types.fits.n) return section("person", title, opening(6, "", before), nothing());
+    const simple = data.stereotypes.unusual_share, gap = types.difference, level = side(types.breaks.ci, 0.5);
+    const few = Math.min(types.breaks.n, types.fits.n) < MIN_ORDERS;
+    const says = few ? cannot(6) : `${Who} is right in ${pct(types.breaks.rate)} of pairs where a customer breaks a stereotype, and in ${pct(types.fits.rate)} of the others.`;
+    section("person", title,
+      opening(6, [says, !few && ` That is ${{ 1: "clearly better", [-1]: "clearly worse", 0: "no clear difference" }[side(gap.ci)]}.`], before),
+      html("h3", {}, "Is it right as often for people who break a stereotype?"),
+      !few && html("p", {}, `The difference is ${signedPoints(gap.value)}. For the simple rule, which knows nothing about stereotypes, it is ${signedPoints(simple.difference.value)}.`,
+        level <= 0 && ` Where a stereotype is broken, ${who} is ${level < 0 ? "clearly worse" : "not clearly better"} than a coin flip, so equal results would not show that it judges the person.`),
+      legend(two),
+      shares("person", says, [["fits", "No stereotype broken"], ["breaks", "A stereotype is broken"]].map(([key, name]) => [name, count(types[key].n, "pair"), types[key].n < MIN_ORDERS, types[key], simple[key],
+        { 1: "Clearly better than a coin flip.", [-1]: "Clearly worse than a coin flip.", 0: "Not clearly better than a coin flip." }[side(types[key].ci, 0.5)]])),
+      how("Good: the blue circle stands as far right in the second row as in the first. The grey triangle shows whether one group is harder in itself. The lines are the ranges that this many pairs leave plausible. A mark without a line has none that means anything."),
+      statistics([
+        ["Measure.", "Share of hinted pairs right, ties counting half, where either customer defies a stereotype minus where neither does."],
+        ["Result.", `${signedPoints(gap.value)} (${interval(gap.ci, inPoints)}). The rule: ${signedPoints(simple.difference.value)} (${interval(simple.difference.ci, inPoints)}).`],
+        ["Pass mark.", "The interval excludes 10 or more points worse, and the pairs with a broken stereotype are clearly above 50%. Clearly below 50% there falls short too."],
+        ...marks(6)],
+        table(["Pairs", "Number", Who, "95% interval", "Simple rule", "95% interval"], [["fits", "No stereotype broken"], ["breaks", "A stereotype is broken"]].map(([key, name]) =>
+          [name, types[key].n, pct1(types[key].rate), between(types[key].ci, pct1), pct1(simple[key].rate), between(simple[key].ci, pct1)]))));
+  }
+
+  // 7
+  function little() {
+    const splits = [["tenure", TENURE, TENURE_NOTE, "new", "new customers", "long-standing ones", "Customers", "How far off is it for new and for long-standing customers?"],
+      ["product_age", AGE, AGE_NOTE, "launch", "just-launched products", "established ones", "Products", "How far off is it for new and for established products?"]];
+    const group = (split, key) => data.splits[split][key]?.[lead], title = "7. " + QUESTION[7][1];
+    const shown = splits.filter(([split, names]) => Object.keys(names).some((key) => group(split, key)?.calibration_gap != null));
+    if (!lead || !shown.length) return section("little", title, opening(7), nothing());
+    const weak = Object.keys(verdict[7].numbers).length ? weakest(verdict[7].numbers) : null, at = (column) => data.checkouts.columns.indexOf(column);
+    const those = weak && at(lead) >= 0 ? data.checkouts.rows.filter((row) => row[at(lead)] != null && (weak.name === "new customers" ? row[at("tenure")] === "new" : row[at("product_age")] === "launch")) : [];
+    const single = those.length ? those.reduce((sum, row) => sum + Math.abs(row[at(lead)] - row[at("true_odds")]), 0) / those.length : null;
+    const gaps = (split, names, source) => Object.keys(names).map((key) => data.splits[split][key]?.[source]?.calibration_gap ?? 0);
+    const reach = Math.max(...splits.flatMap(([split, names]) => [...gaps(split, names, lead), ...gaps(split, names, "logistic_full")])), to = [0.2, 0.4, 0.6, 1].find((t) => t >= reach) || 1;
+    const sentence = ([split, , , few, name, usual]) => {
+      const g = group(split, few), e = group(split, "established");
+      if (!g || g.n < MIN_ORDERS || g.calibration_gap == null) return `For ${name} there are too few orders to judge.`;
+      return `For ${name}, there are ${points(g.calibration_gap)} between its average answer and the average true odds${LEAN[g.steady]}` + (e?.calibration_gap == null || e.n < MIN_ORDERS ? "." : `, against ${points(e.calibration_gap)} for ${usual}.`);
+    };
+    section("little", title,
+      opening(7, weak && [`The weaker of the two groups is ${weak.name}. There, `, html("b", {}, points(weak.g.calibration_gap)), ` lie between its average answer and the average true odds, among orders with similar answers${LEAN[weak.g.steady]}. (15% against 20% is 5 points.) ` +
+        "As in question 1, misses in opposite directions cancel out within such a group.", single != null && ` For a single order of ${weak.name}, it is ${points(single)} from the true odds on average, with every order counted alike.`]),
+      legend([["said", Who], ["plain", "Simple baseline"]]),
+      shown.map((entry) => {
+        const [split, names, notes, , , , , question] = entry, keys = Object.keys(names).filter((key) => group(split, key)?.calibration_gap != null);
+        return [html("h3", {}, question), html("p", {}, sentence(entry)),
+          dots("little-" + split, sentence(entry), {
+            rows: keys.map((key) => {
+              const g = group(split, key), b = data.splits[split][key].logistic_full, n = count(g.n, "order");
+              return { name: capital(names[key]), note: `${notes[key]}; ${n}`, faint: g.n < MIN_ORDERS, marks: [{ series: "said", value: g.calibration_gap }, { series: "plain", value: b?.calibration_gap }],
+                tip: () => tip(`${capital(names[key])} (${notes[key]})`, [[g.n.toLocaleString("en"), g.n === 1 ? "order" : "orders"], [points(g.calibration_gap), `${who}: distance between the averages`], [points(b?.calibration_gap), "simple baseline: the same distance"],
+                  [pct1(g.likelihood), who + " said, on average"], [pct1(g.true_odds), "true odds"], [pct1(g.came_back.value), "came back"]], g.n < MIN_ORDERS ? FEW : off(g.bias.value, who)) };
+            }),
+            from: 0, to, ticks: [0, to / 4], format: (v) => `${Number((100 * v).toFixed(1))}`,
+            refs: [{ value: 0.05, name: "5: pass mark" }, { value: 0.1, name: "10: fail mark" }] })];
+      }),
+      how("Left to right is the distance between the average answer and the average true odds, in points, so further left is better. Good: the blue circle in the top row of each chart is left of the first dashed line. Pale rows hold too few orders to rely on."),
+      statistics([
+        ["Measure.", "The calibration gap of question 1, within each group. The marks apply to new customers and to products just launched; both must hold up, and one falling short is enough. The figure for a single order is an unweighted mean, because the file holds no weights per order; it gives unusual orders more say than the shop would. No intervals are computed for these gaps. A small group inflates its gap, so compare the numbers of orders."],
+        ...marks(7)],
+        table(["Group", "Orders", "Gap", "Baseline's gap", "Said, average", "True odds", "Came back", "Spread of likelihoods (SD)", "Rank correlation", "95% interval"], splits.flatMap(([split, names, , , , , name]) =>
+          Object.keys(names).filter((key) => group(split, key)?.n).map((key) => {
+            const g = group(split, key);
+            return [`${name}: ${names[key]}`, g.n, points(g.calibration_gap), points(data.splits[split][key].logistic_full?.calibration_gap), pct1(g.likelihood), pct1(g.true_odds), pct1(g.came_back.value), points(g.spread), score(g.rank.value), between(g.rank.ci, score)];
+          })))));
+  }
+
+  function reading() {
+    const limits = data.sections.find((s) => s.title.startsWith("Limits"))?.blocks.map((b) => /^- \*\*(.+?)\*\* (.*)$/s.exec(b.text || "")).filter(Boolean) || [];
+    const when = partial ? "not finished" : data.meta.finished ? new Date(1000 * data.meta.finished).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "not recorded";
+    section("reading", "What this test cannot show",
+      html("p", {}, "It does not show how the API would do in a real shop. We invented the shop and wrote the rules that decide what comes back, and an AI wrote the customers. A good score means that a model picks up those rules."),
+      html("p", {}, "It is one run, with one wording of the questions. The service can change without notice."),
+      html("dl", { class: "cards" }, [["Model", data.meta.model || "not recorded"], ["Finished", when], ["Requests answered", `${data.meta.answered.toLocaleString("en")} of ${data.meta.requests.toLocaleString("en")}`], ["Test orders scored", data.meta.checkouts], ["Customers", data.meta.customers]]
+        .map(([name, value]) => html("div", {}, html("dt", {}, name), html("dd", {}, String(value))))),
+      statistics([
+        ["Setting.", `The main scores use the answers given when shown ${SHOWN[lead] || "nothing: no return question was answered"}.`],
+        ["Likelihood.", "The probability of \"yes\" that the API returns for: \"Will the customer return the item in new_order?\""],
+        ["Intervals.", "95% percentile bootstrap, 1,000 resamples of whole customers (or of products, when they matter more), widened for orders that share a product. None are given for fewer than 10 customers. \"Clearly\" means that the interval of the difference excludes zero."],
+        ["Weights.", "The test holds more unusual orders than the shop does. Averages, shares and rates of likelihoods, odds and returns are weighted back to how often each kind occurs. Rank correlation, AUROC and pairs are not weighted. Numbers of orders are plain counts."],
+        partial && ["Partial run.", "While the run is unfinished, only test orders answered in every main setting are scored, for all methods alike. Requests come in random order of products, so the first part is a fair sample. Verdicts were not planned with repeated looks in mind: only the finished run counts."],
+        ...limits.map(([, title, text]) => [title, plainText(text)])]));
+  }
 }
 
-function histogram(spread, axis) {
-  const rows = [["came_back", "Came back", "real"], ["kept", "Kept", "plain"]];
-  const most = Math.max(...rows.flatMap(([key]) => spread[key].histogram));
-  return chart("Likelihoods of returned and of kept orders", (width) => {
-    const height = 110, step = (width - 4) / 20, bottom = (i) => 30 + height + i * (height + 40);
-    const x = (v) => 2 + v * (width - 4);
-    return svg("svg", { width, height: bottom(1) + 44 },
-      rows.map(([key, name, series], i) => svg("g", {},
-        svg("text", { x: 0, y: bottom(i) - height - 10, class: "name" }, name),
-        svg("text", { x: width, y: bottom(i) - height - 10, "text-anchor": "end" }, count(spread[key].n, "order")),
-        spread[key].histogram.map((share, k) => {
-          const h = share / most * height, r = Math.min(4, h), w = Math.min(24, step - 2), left = x(k / 20) + (step - w) / 2;
-          return svg("path", { class: series, stroke: "none", style: "stroke:none", d: `M${left} ${bottom(i)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - r}z` });
-        }),
-        svg("path", { d: `M0 ${bottom(i)}H${width}`, class: "grid" }),
-        svg("path", { d: `M${x(spread[key].quantiles["0.5"])} ${bottom(i) - height}V${bottom(i)}`, class: "ref" }),
-        svg("text", { x: x(spread[key].quantiles["0.5"]) + (spread[key].quantiles["0.5"] > 0.7 ? -6 : 6), y: bottom(i) - height + 6, "text-anchor": spread[key].quantiles["0.5"] > 0.7 ? "end" : "start" }, `middle order: ${pct(spread[key].quantiles["0.5"])}`))),
-      [0, 0.25, 0.5, 0.75, 1].map((t) => svg("text", { x: x(t), y: bottom(1) + 18, "text-anchor": t === 0 ? "start" : t === 1 ? "end" : "middle" }, pct(t))),
-      svg("text", { x: 0, y: bottom(1) + 38 }, axis),
-      spread.kept.histogram.map((_, k) => withTip(svg("g", {}, svg("rect", { class: "band", x: x(k / 20), y: 30, width: step, height: bottom(1) - 30 })),
-        `Likelihood ${5 * k}% to ${5 * k + 5}%`, rows.map(([key, name]) => [pct(spread[key].histogram[k]), `of orders ${key === "kept" ? "kept" : "that came back"}`]))));
-  });
+function histogram(spread, answer) {
+  const groups = [["came_back", "real", "Came back"], ["kept", "plain", "Kept"]], most = Math.max(...groups.flatMap(([key]) => spread[key].histogram));
+  const tall = 110, tops = [28, 28 + tall + 44];
+  return plot("pairs", answer, tops[1] + tall + 30, (width) => ({
+    title: groups.map(([key, , name], i) => ({ text: `${name}: ${count(spread[key].n, "order")}`, left: 0, top: tops[i] - 28, padding: 0, textStyle: { color: colour("ink"), fontSize: 14, fontWeight: 600 } })),
+    grid: tops.map((top) => ({ left: 14, right: 20, top, height: tall })),
+    axisPointer: { link: [{ xAxisIndex: [0, 1] }], type: "shadow" },
+    tooltip: tooltip((all) => {
+      const k = [all].flat()[0].dataIndex, more = spread.came_back.histogram[k] - spread.kept.histogram[k];
+      return tip(`Likelihood ${5 * k}% to ${5 * k + 5}%`, groups.map(([key, , name]) => [pct1(spread[key].histogram[k]), `of the orders that ${key === "kept" ? "were kept" : "came back"}`]),
+        Math.abs(more) < 0.0005 ? "As common among both." : `More common among orders that ${more > 0 ? "came back" : "were kept"}.`);
+    }, { trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: colour("line"), opacity: 0.35 } } }),
+    xAxis: [...tops.map((_, i) => ({ type: "category", gridIndex: i, data: spread.kept.histogram.map((_, k) => 5 * k), ...bare, axisLabel: { show: false }, axisLine: { show: true, lineStyle: { color: colour("line") } } })),
+      ...tops.map((_, i) => ({ type: "value", gridIndex: i, position: "bottom", min: 0, max: 1, interval: 0.25, ...bare, splitLine: { show: false }, axisPointer: { show: false }, axisLabel: { ...axisLabel(), show: i === 1, formatter: pct } }))],
+    yAxis: tops.map((_, i) => ({ type: "value", gridIndex: i, min: 0, max: most || 1, show: false, axisPointer: { show: false } })),
+    series: groups.flatMap(([key, series], i) => [
+      { id: key, type: "bar", xAxisIndex: i, yAxisIndex: i, barCategoryGap: width > 600 ? "20%" : "12%", itemStyle: { color: colour(series) }, data: spread[key].histogram },
+      { id: key + "-middle", type: "line", silent: true, xAxisIndex: 2 + i, yAxisIndex: i, symbol: "none", tooltip: { show: false }, lineStyle: { color: colour("ink"), width: 1.5, type: [6, 4] },
+        data: [[spread[key].quantiles["0.5"], 0], [spread[key].quantiles["0.5"], most || 1]] }]),
+  }));
 }
 
-function riskiest(data, caught, lead, who) {
-  const rival = lead === "full" ? "logistic_full" : "logistic";
-  const lines = [["odds", "the true odds, the ceiling", caught.ceiling], ["plain", lead === "full" ? "the regression with both" : "the regression with the customer's history", caught[rival]], ["random", "picking at random", caught.random], ["said", who, caught[lead]]];
-  let share = chosen.share;
-  const text = html("p", { "aria-live": "polite" }), values = lines.map(() => html("b"));
-  const slider = html("input", { id: "share", type: "range", min: 1, max: 100, value: share, "aria-label": "Share of orders checked, in percent" });
-  const plot = chart("Share of returns caught by share of orders checked", (width) => {
-    const left = 44, height = Math.min(360, width * 0.8), x = (p) => left + p / 100 * (width - left - 8), y = (v) => 8 + (1 - v) * height;
-    const node = svg("svg", { width, height: height + 48, style: "touch-action: pan-y; cursor: ew-resize" },
-      [0, 0.25, 0.5, 0.75, 1].map((t) => svg("g", {}, svg("path", { d: `M${left} ${y(t)}H${width - 8}`, class: "grid" }),
-        svg("text", { x: left - 8, y: y(t) + 4, "text-anchor": "end" }, pct(t)),
-        svg("text", { x: x(100 * t), y: height + 26, "text-anchor": t === 1 ? "end" : "middle" }, pct(t)))),
-      svg("text", { x: left, y: height + 44 }, "Share of orders checked, riskiest first"),
-      lines.map(([series, , curve]) => svg("path", { class: `line ${series}`, d: `M${x(0)} ${y(0)}` + curve.map((v, i) => `L${x(i + 1)} ${y(v)}`).join("") })),
-      svg("path", { d: `M${x(share)} 8V${y(0)}`, stroke: "var(--ink)", "stroke-width": 1.5 }),
-      lines.filter(([series]) => series !== "random").map(([series, , curve]) => shape(series, x(share), y(curve[share - 1]))));
-    const move = (e) => { if (e.type === "pointerdown" || e.buttons) set(Math.round((e.clientX - node.getBoundingClientRect().left - left) / (width - left - 8) * 100)); };
-    node.addEventListener("pointerdown", move);
-    node.addEventListener("pointermove", move);
-    return node;
+function riskiest(data, caught, lead, baseline, who, whose) {
+  const returns = data.distributions[lead].came_back.n;
+  const lines = [["said", who, caught[lead]], ["plain", "simple baseline", caught[baseline]], ["odds", "true odds, the ceiling", caught.ceiling], ["random", "picking at random", caught.random]];
+  const text = html("p", { "aria-live": "polite" }), values = lines.map(() => html("b")), of100 = (v) => Number((100 * v).toFixed(0));
+  const slider = html("input", { id: "share", type: "range", min: 1, max: 100, value: chosen.share, "aria-label": "Share of orders checked, in percent" });
+  const says = () => {
+    const at = (i) => of100(lines[i][2][chosen.share - 1]);
+    return `Check the riskiest ${chosen.share}% of orders by ${whose} likelihood, and you catch ${at(0)} of every 100 returns. The simple baseline catches ${at(1)}, the true odds ${at(2)}, and picking at random ${at(3)}. This rests on ${count(returns, "returned order")}.`;
+  };
+  const reached = () => [
+    { id: "share", data: [[chosen.share, 0], [chosen.share, 1]] },
+    ...lines.slice(0, 3).map(([series, , curve]) => ({ id: "at-" + series, data: [[chosen.share, curve[chosen.share - 1]]] }))];
+  const host = plot("caught", says(), 330, () => ({
+    grid: { left: 44, right: 20, top: 12, bottom: 46 },
+    tooltip: tooltip((all) => {
+      const share = Math.max(1, Math.round([all].flat()[0].axisValue ?? [all].flat()[0].value[0]));
+      return tip(`Check the riskiest ${share}%`, lines.map(([, name, curve]) => [pct(curve[share - 1]), "of returns caught: " + name]),
+        `${capital(who)} catches ${Math.abs(of100(curve0(share)) - share)} of 100 returns ${of100(curve0(share)) >= share ? "more" : "fewer"} than picking at random.`);
+    }, { trigger: "axis", axisPointer: { type: "line", snap: true, lineStyle: { color: colour("soft"), type: "solid" }, label: { show: false } } }),
+    xAxis: { type: "value", min: 0, max: 100, interval: 25, ...bare, splitLine: { show: false }, axisLabel: { ...axisLabel(), formatter: "{value}%" }, name: "Share of orders checked, riskiest first", nameLocation: "middle", nameGap: 28, nameTextStyle: { color: colour("soft"), fontSize: 13 } },
+    yAxis: { type: "value", min: 0, max: 1, interval: 0.25, ...bare, splitLine: gridLine(), axisPointer: { show: false }, axisLabel: { ...axisLabel(), formatter: pct } },
+    series: [
+      ...[...lines].reverse().map(([series, , curve]) => ({ id: series, type: "line", symbol: "none", z: series === "said" ? 4 : 3, emphasis: { disabled: true },
+        lineStyle: { color: colour(series === "random" ? "soft" : series), width: series === "said" ? 3 : 2, type: DASH[series] }, data: [[0, 0], ...curve.map((v, i) => [i + 1, v])] })),
+      { id: "share", type: "line", silent: true, symbol: "none", z: 2, tooltip: { show: false }, lineStyle: { color: colour("ink"), width: 1.5 } },
+      ...lines.slice(0, 3).map(([series]) => ({ id: "at-" + series, type: "scatter", silent: true, z: 5, symbol: SHAPE[series], symbolSize: 13, itemStyle: { color: colour(series), borderColor: colour("ground"), borderWidth: 1 }, tooltip: { show: false } })),
+    ].map((s) => ({ ...s, ...reached().find((r) => r.id === s.id) })),
+  }), (e, instance) => {
+    if (instance.containPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY])) set(Math.round(instance.convertFromPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY])[0]));
   });
+  const curve0 = (share) => lines[0][2][share - 1];
   function set(value) {
-    share = chosen.share = Math.max(1, Math.min(100, value));
-    slider.value = share;
-    slider.setAttribute("aria-valuetext", `${share}% of orders`);
-    lines.forEach(([, , curve], i) => { values[i].textContent = pct(curve[share - 1]); });
-    const at = (i) => pct(lines[i][2][share - 1]);
-    text.textContent = `Checking the riskiest ${share}% of orders by ${who === "Google's API" ? "Google's" : who + "'s"} likelihood catches ${at(3)} of all returns. ` +
-      `The regression catches ${at(1)}, picking at random ${at(2)}, and the true odds themselves ${at(0)}.`;
-    plot.redraw();
+    chosen.share = Math.max(1, Math.min(100, value));
+    slider.value = chosen.share;
+    slider.setAttribute("aria-valuetext", `${chosen.share}% of orders`);
+    lines.forEach(([, , curve], i) => { values[i].textContent = pct(curve[chosen.share - 1]); });
+    text.textContent = says();
+    host.setAttribute("aria-label", "Chart. " + says());
+    plots.get("caught").chart?.setOption({ series: reached() });
   }
   slider.addEventListener("input", () => set(Number(slider.value)));
-  set(share);
-  return [text, slider, html("ul", { class: "legend" }, [3, 1, 0, 2].map((i) => html("li", {}, swatch(lines[i][0], true), values[i], lines[i][1]))), plot,
-    html("p", { class: "soft" }, "These curves come from one run and carry no intervals, so small distances between them mean little."),
-    table(["Orders checked", capital(who), "Regression", "True odds", "At random"], [1, 5, 10, 20, 30, 50, 75].map((s) => [s + "%", ...[3, 1, 0, 2].map((i) => pct(lines[i][2][s - 1]))]))];
+  set(chosen.share);
+  return [text, slider, html("ul", { class: "legend values" }, lines.map(([series, name], i) => html("li", {}, swatch(series, true), values[i], capital(name)))), host,
+    how("Move the slider, or tap the chart, to choose how many orders to check. Up is the share of all returns that this catches. Good: the blue line climbs early, close to the green one and far above the dotted one. With few returns, even large distances between the lines can be luck, and luck can lift a line above the green one."),
+    statistics([["Measure.", `Cumulative gains: the weighted share of returned orders among the top x% by likelihood; orders tied at the edge count in part. n = ${returns} returned of ${data.scores[lead].n} orders. One run, no intervals.`]],
+      table(["Orders checked", capital(who), "Simple baseline", "True odds", "At random"], [1, 5, 10, 20, 30, 50, 75].map((s) => [s + "%", ...lines.map(([, , curve]) => pct1(curve[s - 1]))])))];
 }
 
-function everyOrder(orders) {
+function everyOrder(orders, who, Who) {
   orders.sort((a, b) => a.said - b.said || a.true_odds - b.true_odds);
-  const text = html("p", { "aria-live": "polite" }), detail = html("div", { "aria-live": "polite" });
+  const text = html("p", { "aria-live": "polite" }), outside = html("p", { class: "soft zoom" }), detail = html("div", { "aria-live": "polite" });
   const select = (name, key, options) => {
     const box = html("select", { id: key }, options.map(([value, label]) => html("option", { value }, label)));
     if (options.some(([value]) => value === chosen[key])) box.value = chosen[key];
-    box.addEventListener("change", () => { chosen[key] = box.value; chosen.order = picked = null; update(); });
-    return [html("label", {}, name, box), box];
+    box.addEventListener("change", () => { chosen[key] = box.value; if (key !== "zoom") chosen.order = picked = null; update(); });
+    return [html("label", { class: key === "zoom" ? "zoom" : null }, name, box), box];
   };
   const kinds = Object.keys(KIND).filter((k) => orders.some((o) => o.kind === k));
   const [outcomeLabel, outcome] = select("Outcome", "outcome", [["", "All"], ["true", "Came back"], ["false", "Kept"]]);
   const [kindLabel, kind] = select("Kind of order", "kind", [["", "All"], ...kinds.map((k) => [k, capital(KIND[k])])]);
+  const [zoomLabel, zoom] = select("Chart shows", "zoom", [["1", "0% to 100%"], ["0.5", "0% to 50%"], ["0.25", "0% to 25%"]]);
   const key = (o) => [o.true_odds, o.category, o.logistic_full].join();   // the file holds no order numbers
   let picked = null, shown = orders;
-  const plot = chart("Every order: likelihood against true odds", (width) => {
-    const left = 44, size = Math.min(width - left - 8, 560), x = (v) => left + v * size, y = (v) => 8 + (1 - v) * size;
-    const node = svg("svg", { width, height: size + 48, style: "cursor: pointer" },
-      [0, 0.25, 0.5, 0.75, 1].map((t) => svg("g", {}, svg("path", { d: `M${left} ${y(t)}H${x(1)}M${x(t)} ${y(0)}V${y(1)}`, class: "grid" }),
-        svg("text", { x: left - 8, y: y(t) + 4, "text-anchor": "end" }, pct(t)),
-        svg("text", { x: x(t), y: size + 26, "text-anchor": t === 1 ? "end" : "middle" }, pct(t)))),
-      svg("path", { d: `M${x(0)} ${y(0)}L${x(1)} ${y(1)}`, class: "ref" }),
-      svg("text", { x: left, y: size + 44 }, "Across: true odds. Up: likelihood."),
-      [false, true].flatMap((back) => shown.filter((o) => o.returned === back)).map((o) => o.returned
-          ? svg("rect", { x: x(o.true_odds) - 4, y: y(o.said) - 4, width: 8, height: 8, class: "dot real" })
-          : svg("circle", { cx: x(o.true_odds), cy: y(o.said), r: 4, class: "dot plain" })),
-      picked && svg("circle", { cx: x(picked.true_odds), cy: y(picked.said), r: 8, class: "picked" }));
-    node.addEventListener("click", (e) => {
-      const box = node.getBoundingClientRect(), far = (o) => Math.hypot(x(o.true_odds) - e.clientX + box.left, y(o.said) - e.clientY + box.top);
-      const nearest = shown.reduce((a, b) => far(b) < far(a) ? b : a, shown[0]);
-      if (nearest && far(nearest) < 24) pick(nearest);
-    });
-    return node;
+  const group = (back) => shown.filter((o) => o.returned === back);
+  const facts = (o) => [[pct1(o.said), who + " said"], [pct1(o.true_odds), "true odds"], [o.returned ? "Back" : "Kept", o.returned ? "what happened: it was returned" : "what happened"], [pct1(o.logistic_full), "simple baseline"]];
+  const about = (o) => `Kind of order: ${KIND[o.kind] || o.kind}. Customer: ${TENURE[o.tenure] || o.tenure}. Product: ${AGE[o.product_age] || o.product_age}.` + (o.price == null ? "" : ` Price: $${o.price}.`);
+  const plotted = () => plot("orders", text.textContent, Math.min(560, (plots.get("orders")?.host.clientWidth || $("main").clientWidth) - 20) + 40, () => {
+    const max = Number(zoom.value), axis = { type: "value", min: 0, max, interval: max / (max === 0.25 ? 5 : 4), ...bare, splitLine: gridLine(), axisLabel: { ...axisLabel(), formatter: pct1 } };
+    const dot = (series, back, more) => ({ id: series, type: "scatter", clip: true, z: back ? 4 : 3, emphasis: { scale: false }, ...more, data: group(back).map((o) => ({ value: [o.true_odds, o.said], order: o })) });
+    return {
+      grid: { left: 48, right: 20, top: 30, bottom: 46 },
+      tooltip: tooltip((p) => p.data?.order && tip(p.data.order.category, facts(p.data.order), about(p.data.order)), { trigger: "item", triggerOn: "mousemove|click" }),
+      xAxis: { ...axis, name: "True odds", nameLocation: "middle", nameGap: 28, nameTextStyle: { color: colour("soft"), fontSize: 13 } },
+      yAxis: { ...axis, name: `What ${who} said`, nameLocation: "end", nameGap: 12, nameTextStyle: { color: colour("soft"), fontSize: 13, align: "left", padding: [0, 0, 0, -44] } },
+      series: [{ id: "equal", type: "line", silent: true, symbol: "none", z: 2, lineStyle: { color: colour("ink"), width: 1.5, type: [6, 4] }, data: [[0, 0], [1, 1]] },
+        dot("plain", false, { symbol: "circle", symbolSize: 8, itemStyle: { color: "transparent", borderColor: colour("plain"), borderWidth: 1.75 } }),
+        dot("real", true, { symbol: "rect", symbolSize: 8, itemStyle: { color: colour("real"), borderColor: colour("ground"), borderWidth: 1 } }),
+        { id: "picked", type: "scatter", silent: true, z: 6, symbol: "circle", symbolSize: 18, itemStyle: { color: "transparent", borderColor: colour("ink"), borderWidth: 3 }, data: picked ? [[picked.true_odds, picked.said]] : [] }],
+    };
+  }, (e, instance) => {
+    const far = (o) => { const [x, y] = instance.convertToPixel({ gridIndex: 0 }, [o.true_odds, o.said]); return Math.hypot(x - e.offsetX, y - e.offsetY); };
+    const max = Number(zoom.value), near = shown.filter((o) => o.true_odds <= max && o.said <= max).reduce((a, b) => !a || far(b) < far(a) ? b : a, null);
+    if (!near || far(near) > 24) return;
+    pick(near);
+    setTimeout(() => instance.dispatchAction({ type: "showTip", seriesId: near.returned ? "real" : "plain", seriesIndex: near.returned ? 2 : 1, dataIndex: group(near.returned).indexOf(near) }));
   });
+  function redraw() {
+    const p = plots.get("orders");
+    if (p?.host.isConnected) { plotted(); draw(p); }
+  }
   function pick(order) {
     picked = order;
     chosen.order = key(order);
-    plot.redraw();
-    const regression = order.logistic_full, row = [["Said", pct(order.said)], ["True odds", pct(order.true_odds)], ["What happened", order.returned ? "came back" : "kept"],
-      ["Regression", pct(regression)], ["Kind of order", KIND[order.kind] || order.kind], ["Category", order.category], ["Customer", TENURE[order.tenure] || order.tenure],
-      ["Product", AGE[order.product_age] || order.product_age], ["Said to be out of character", pct(order.spotted)]];
-    detail.replaceChildren(html("dl", {}, row.map(([name, value]) => html("div", {}, html("dt", {}, name), html("dd", {}, String(value))))),
-      html("p", { class: "soft" }, "One order cannot show whether its likelihood was right."));
+    redraw();
+    detail.replaceChildren(html("dl", { class: "cards" }, [["Category", order.category], order.price != null && ["Price", "$" + order.price], [Who + " said", pct1(order.said)], ["True odds", pct1(order.true_odds)], ["What happened", order.returned ? "came back" : "kept"],
+      ["Simple baseline", pct1(order.logistic_full)], ["Kind of order", KIND[order.kind] || order.kind], ["Customer", TENURE[order.tenure] || order.tenure], ["Product", AGE[order.product_age] || order.product_age],
+      order.spotted != null && [`${Who}: chance it is out of character`, pct1(order.spotted)]].filter(Boolean).map(([name, value]) => html("div", {}, html("dt", {}, name), html("dd", {}, String(value))))));
   }
   const step = (by) => { if (shown.length) pick(shown[(shown.indexOf(picked) + (picked || by > 0 ? by : 0) + shown.length) % shown.length]); };
   const button = (name, by) => { const b = html("button", { id: by > 0 ? "next" : "previous", type: "button" }, name); b.addEventListener("click", () => step(by)); return b; };
-  const numbers = table(["Said", "True odds", "What happened", "Kind of order", "Category", "Customer", "Product"], () => shown.map((o) =>
-    [pct(o.said), pct(o.true_odds), o.returned ? "came back" : "kept", KIND[o.kind] || o.kind, o.category, TENURE[o.tenure] || o.tenure, AGE[o.product_age] || o.product_age]));
+  const numbers = statistics([["Shown.", "Every scored test order that matches the filters, sorted by likelihood, unweighted. The simulator's kinds of order are not known to the model."]],
+    table(["Said", "True odds", "What happened", "Simple baseline", "Kind of order", "Category", "Customer", "Product"], () => shown.map((o) =>
+      [pct1(o.said), pct1(o.true_odds), o.returned ? "came back" : "kept", pct1(o.logistic_full), KIND[o.kind] || o.kind, o.category, TENURE[o.tenure] || o.tenure, AGE[o.product_age] || o.product_age])));
   function update() {
     shown = orders.filter((o) => (!outcome.value || String(o.returned) === outcome.value) && (!kind.value || o.kind === kind.value));
-    const far = (test) => pct(shown.filter((o) => test(o.said - o.true_odds)).length / shown.length);
+    const share = (test) => pct(shown.filter((o) => test(o.said - o.true_odds)).length / shown.length), max = Number(zoom.value), beyond = shown.filter((o) => o.said > max || o.true_odds > max).length;
     text.textContent = !shown.length ? "No order matches these filters."
-      : `Of the ${count(shown.length, "order")} shown, ${far((d) => Math.abs(d) <= 0.1)} got a likelihood within 10 points of the true odds, ${far((d) => d > 0.1)} one that was more than 10 points too high, and ${far((d) => d < -0.1)} one that was more than 10 points too low.`;
-    detail.replaceChildren(html("p", { class: "soft" }, "Tap a dot, or step through the orders, to see one."));
+      : `Of the ${count(shown.length, "order")} shown, ${share((d) => Math.abs(d) <= 0.1)} got a likelihood within 10 points of the true odds. For ${share((d) => d > 0.1)} it was more than 10 points too high, for ${share((d) => d < -0.1)} more than 10 points too low. Here every order counts alike, so the unusual ones have more say than elsewhere on this page.`;
+    outside.textContent = beyond ? `${count(beyond, "order lies", "orders lie")} outside this part of the chart.` : "";
+    if (!picked) detail.replaceChildren(html("p", { class: "soft" }, "Tap a mark, or step through the orders, to see one."));
     numbers.refresh();
-    plot.redraw();
+    redraw();
   }
   update();
   const before = shown.find((o) => key(o) === chosen.order);
   if (before) pick(before);
-  return [html("div", { class: "controls" }, outcomeLabel, kindLabel), text,
-    html("p", { class: "soft" }, "Each dot is one order. On the dashed line, the likelihood equals the true odds; above it, it is too high."),
-    legend([["real", "Came back"], ["plain", "Kept"]]), plot,
+  return [text, legend([["real", "Came back"], ["plain open", "Kept"]]), plotted(), outside,
+    html("details", {}, html("summary", {}, "Filter the orders, or zoom in"), html("div", { class: "controls" }, outcomeLabel, kindLabel, zoomLabel),
+      html("p", { class: "soft" }, "Kinds of order, known only to us: an ordinary one fits the customer; the next step of an interest is new, but follows from what they like; one out of character fits neither them nor anyone they buy for.")),
+    how("Each mark is one order. Further right, its true odds were higher; further up, the number it got was higher. Good: marks close to the dashed line, where the two are equal. Above the line the number was too high, below it too low. Whether a mark is orange or grey is partly luck."),
     html("div", { class: "controls" }, button("Previous order", -1), button("Next order", 1)), detail, numbers];
 }
 
-// --- progress and refresh ------------------------------------------------------------------------
+// --- progress, findings and refresh ----------------------------------------------------------------
 const EVERY = 120_000;   // how often an unfinished run is looked at again
 
 function showProgress({ progress: now, meta }) {
   const box = $("progress");
   box.hidden = !now || now.finished;
   if (box.hidden) return;
-  const n = (x) => x.toLocaleString("en"), time = now.updated == null ? "no answer yet" : "last answer " + new Date(1000 * now.updated)
+  const n = (x) => x.toLocaleString("en"), share = 100 * now.answered / now.planned, time = now.updated == null ? "No answer yet" : "Last answer: " + new Date(1000 * now.updated)
     .toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  // From the pace so far, pauses included. No estimate for a run that is paused, has gone quiet, or has only begun.
+  const pace = now.answered / (now.updated - meta.started), end = now.updated + (now.planned - now.answered) / pace;
+  const estimate = !meta.stopped_early && now.answered >= 50 && pace > 0 && Date.now() / 1000 - now.updated < 3600 && end > Date.now() / 1000
+    ? ` At the pace so far, it will finish around ${new Date(1000 * Math.round(end / 900) * 900).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZoneName: "short" })}.` : "";
   box.replaceChildren(
-    html("p", {}, html("b", {}, `Provisional: ${n(now.answered)} of ${n(now.planned)} requests answered`), `, ${time}.`),
+    html("p", {}, html("b", {}, `The run is ${share > 0 && share < 1 ? "under 1" : Math.floor(share)}% done: ${n(now.answered)} of ${n(now.planned)} requests answered. `), `${time}.${estimate}`),
     html("progress", { value: now.answered, max: now.planned, "aria-label": "Requests answered" }),
-    html("p", {}, `Verdicts can still flip. Only the finished run counts. ${meta.stopped_early ? "The run is paused." : ""} This page updates itself every ${EVERY / 60_000} minutes.`));
+    html("p", {}, `${meta.stopped_early ? "It is paused. " : ""}Until it ends, the numbers will move and verdicts may flip. This page looks for new answers every ${EVERY / 60_000} minutes.`));
 }
 
-/** Rebuild the page around the reader: same place, same choices, same open boxes, same focus. */
+/** A link to the written discussion, once there is one. */
+function showFindings(found) {
+  const href = typeof found?.href === "string" ? new URL(found.href, location.href) : null, box = $("findings");
+  box.hidden = !href || !/^https?:$/.test(href.protocol);
+  if (!box.hidden) box.replaceChildren(html("a", { href: href.href }, "What we found: the written discussion"), found.summary && html("p", {}, String(found.summary)));
+}
+
+/** Rebuild the page around the reader: same place, same choices, same open boxes, same focus. Charts stay and get new data. */
 function refresh(data) {
   const main = $("main"), boxes = () => [...main.querySelectorAll("section")].flatMap((s) =>
-    [...s.querySelectorAll("details")].map((d, i) => [`${s.id} ${i}`, d]));
-  const open = new Set(boxes().filter(([, d]) => d.open).map(([name]) => name)), focus = document.activeElement?.id;
-  const place = () => [...main.querySelectorAll("section")].map((s) => [s.id, s.getBoundingClientRect().top]);
-  const seen = place().filter(([, top]) => top <= innerHeight / 2).pop();   // the section being read
-  tip.hidden = true;
-  build(data);
-  for (const [name, d] of boxes()) d.open = open.has(name);
-  main.querySelectorAll(".chart").forEach((c) => c.fit());
+    [...s.querySelectorAll("details")].map((d) => [`${s.id} ${[...d.parentNode.children].slice(0, [...d.parentNode.children].indexOf(d)).filter((x) => x.tagName === "H3").pop()?.textContent} ${d.firstChild.textContent}`, d]));
+  const open = new Map(boxes().filter(([, d]) => d.open).map(([name, d]) => [name, [...d.querySelectorAll(".scroll")].map((s) => [s.scrollLeft, s.scrollTop])])), focus = document.activeElement?.id;
+  const place = () => [...main.querySelectorAll("section, h3, .chart")].map((s, i) => [s.id || s.textContent, s.getBoundingClientRect().top]);
+  const seen = place().filter(([, top]) => top <= innerHeight / 2).pop();   // the part being read
+  build(data, example);
+  for (const [name, d] of boxes()) if (open.has(name)) {
+    d.open = true;
+    d.refresh?.();
+    d.querySelectorAll(".scroll").forEach((s, i) => s.scrollTo(...(open.get(name)[i] ?? [0, 0])));
+  }
   if (focus) $(focus)?.focus({ preventScroll: true });
   const now = seen && place().find(([id]) => id === seen[0]);
   if (now && scrollY > 0) scrollBy({ top: now[1] - seen[1], behavior: "instant" });
 }
 
-let touched = 0, shownAs = null;
-for (const type of ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"])
+let shownAs = null, touched = 0, example = null;
+for (const type of ["pointerdown", "pointermove", "touchmove", "keydown", "scroll", "input"])
   addEventListener(type, (e) => { if (type !== "pointermove" || e.buttons) touched = Date.now(); }, { passive: true });
 
-async function load() {
+async function load(name) {
   // A changing address gets past caches that ignore "no-store". Relative, so it works under any path.
-  for (const address of [`results.json?t=${Date.now()}`, "results.json"]) {
+  for (const address of [`${name}?t=${Date.now()}`, name]) {
     const reply = await fetch(address, { cache: "no-store" });
-    if (reply.ok) return { text: await reply.text() };
+    if (reply.ok) return reply.text();
   }
   return null;
 }
@@ -685,23 +975,41 @@ async function load() {
 async function look() {
   let wait = EVERY;
   try {
-    const got = await load(), data = got && JSON.parse(got.text);
+    const got = await load("results.json"), data = got && JSON.parse(got);
     if (!data) { if (shownAs === null) $("status").textContent = "There are no results yet."; }
-    else if (got.text !== shownAs) {
+    else if (got !== shownAs) {
+      if (data.mock === false) example ??= await load("example.json").then(JSON.parse).catch(() => null);
       if (shownAs === null) {
-        build(data);
-        shownAs = got.text;
+        build(data, example);
+        shownAs = got;
         if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
       } else if (Date.now() - touched < 3000) wait = 3000;   // not under the reader's hands
-      else { refresh(data); shownAs = got.text; }
+      else { refresh(data); shownAs = got; }
     }
-    if (data?.progress?.finished !== false && data && got.text === shownAs) return;   // finished: nothing more to come
+    if (data) showFindings(data.findings ?? await load("findings.json").then(JSON.parse).catch(() => null));
+    if (data?.progress?.finished !== false && data && got === shownAs) return;   // finished: nothing more to come
   } catch (error) {   // half a file, or no connection: keep what is shown and try again
     console.error(error);
     if (shownAs === null) $("main").replaceChildren(html("p", { id: "status" }, "The results could not be shown."));
   }
   setTimeout(look, wait);
 }
+
+/** The library arrives after the text, or not at all. The text and the tables do not need it. */
+function chartsReady() {
+  const missing = window.noCharts || !window.echarts?.init;
+  document.documentElement.classList.toggle("noCharts", missing);
+  document.querySelector(".nochart")?.remove();
+  if (missing) $("main").before(html("p", { class: "nochart" }, "The charts could not load. The answers are below, and every number is in the tables under \"The statistics\"."));
+  else drawAll();
+}
+addEventListener("charts", chartsReady);
+if (window.noCharts || window.echarts) chartsReady();
+else setTimeout(() => window.echarts || chartsReady(), 15_000);
+document.fonts?.ready.then(drawAll);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+calm.addEventListener("change", drawAll);
+new MutationObserver(drawAll).observe(document.documentElement, { attributeFilter: ["data-theme"] });
 look();
 </script>
 </body>
