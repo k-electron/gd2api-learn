@@ -18,6 +18,21 @@ rely on memory for API details; the API launched in November 2026.
    describes it: `docs/shop-spec.md` (contract), `docs/architecture.md` and its diagram sources,
    `README.md` (commands), docstrings and `--help`. Docs describe the code as it is; plans are marked as plans.
 
+## Use subagents aggressively
+
+Context rot is the main risk in long sessions, so the main session coordinates and subagents do the work.
+
+- **Delegate by default**: writing code, data or docs, reading several files, reviews, research, long test
+  or log output. The main session keeps decisions, short checks, commits and talking to the user.
+- **Run independent work in parallel**, one owner per file. Two agents never edit the same file at once.
+- **Brief fully**: goal, files owned, files to read, what not to touch, how to verify, report length. A
+  subagent knows only its brief and this file.
+- **Ask for short reports**: findings, numbers, deviations, open problems. No file dumps.
+- **Continue the agent that knows the part** instead of starting a new one. Use a fresh agent for
+  independent review, and give it the work, not our conclusions.
+- **Check before relying on a report**: rerun the tests, spot-check numbers, read the diff. Then commit.
+- Subagents do not commit, and make live API calls only when their brief says so.
+
 ## Layout and ownership (one subagent per row keeps contexts small)
 
 | Path | Role |
