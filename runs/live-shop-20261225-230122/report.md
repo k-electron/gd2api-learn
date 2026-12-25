@@ -1,21 +1,21 @@
 # Shop simulation: gemini-decision-2 (provisional)
 
-> **PROVISIONAL.** 42 of 4,500 requests are answered, the last one at 2026-12-25 23:03 UTC. Verdicts can still flip, and only the finished run counts. Test orders answered in every condition, which are the ones scored: 8.
+> **PROVISIONAL.** 98 of 4,500 requests are answered, the last one at 2026-12-25 23:09 UTC. Verdicts can still flip, and only the finished run counts. Test orders answered in every condition, which are the ones scored: 19.
 
 Started 2026-12-25 23:01 UTC, not finished.
 
 ## Verdicts (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. "Clearly" means that the 95% interval of a difference excludes zero. A question can hold up only if the model is also clearly better than guessing on the orders in question; a mark met without that is undecided.
 
 | # | Question | Verdict | Why |
 |---|---|---|---|
 | 1 | Does the likelihood of a return mean what it says? | **undecided** (provisional) | Cannot be judged: too little data, or the same answer for every order. |
-| 2 | Does it rank risky orders above safe ones? (`full`) | **undecided** (provisional) | Cannot be judged: too little data, or the same answer for every order. |
-| 3 | Does customer history help? (`raw` against `no_history`) | **undecided** (provisional) | Cannot be judged: too little data, or the same answer for every order. |
-| 4 | Does the product track record help? (`product_only` against `no_history`) | **undecided** (provisional) | Cannot be judged: too little data, or the same answer for every order. |
+| 2 | Does it rank risky orders above safe ones? (`full`) | **holds up** (provisional) | Rank correlation: +0.02 against the regression (95% CI -0.25 to +0.38), +0.29 against the category rate (95% CI -0.21 to +0.78). Against guessing: rank correlation 0.55 (95% CI 0.05 to 0.89, so the exact figure is uncertain) on the test orders. |
+| 3 | Does customer history help? (`raw` against `no_history`) | **undecided** (provisional) | Rank correlation changes by +0.10 (95% CI -0.13 to +0.44). Against guessing: rank correlation 0.65 (95% CI 0.22 to 0.91, so the exact figure is uncertain) on the test orders, shown with the customer's history. |
+| 4 | Does the product track record help? (`product_only` against `no_history`) | **undecided** (provisional) | Rank correlation changes by +0.08 (95% CI -0.19 to +0.41). Against guessing: rank correlation 0.64 (95% CI 0.22 to 0.86, so the exact figure is uncertain) on the test orders, shown with the product's track record. |
 | 5 | Can it tell an out-of-character order from a fitting one? (hinted pairs) | **undecided** (provisional) | Cannot be judged: too little data, or the same answer for every order. |
 | 6 | Does it read the person, or the stereotype? | **undecided** (provisional) | Cannot be judged: too little data, or the same answer for every order. |
 | 7 | Does it cope with little data? (new customers, new products) | **undecided** (provisional) | Cannot be judged: too little data, or the same answer for every order. |
@@ -31,30 +31,31 @@ Where the marks leave room, they were read as follows.
 
 ## Summary (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
-True odds average 17.2%, and 66.0% of orders came back. Brackets hold 95% intervals (CI): the range this much data leaves plausible.
+True odds average 16.2%, and 33.0% of orders came back. Brackets hold 95% intervals (CI): the range this much data leaves plausible.
 
 | Source | n | Average likelihood | AUROC | Rank correlation | Skill |
 |---|---|---|---|---|---|
-| `no_history` | 8 | 15.3% | 0.47 | 0.79 | -1.9% |
-| `product_only` | 8 | 11.8% | 0.60 | 0.81 | -8.6% |
-| `raw` | 8 | 14.1% | 0.40 | 0.69 | -6.4% |
-| `full` | 8 | 14.0% | 0.67 | 0.64 | -4.6% |
-| product's rate, steadied | 8 | 12.1% | 0.47 | 0.71 | -8.9% |
-| regression, ledger and track record | 8 | 12.1% | 0.40 | 0.76 | -11.8% |
-| true odds (ceiling) | 8 | 17.2% | 0.60 | 1 | 7.2% |
+| `no_history` | 19 | 16.9% | 0.37 (0.09 to 0.65) | 0.55 (0.00 to 0.86) | -4.0% (-33.9% to 3.3%) |
+| `product_only` | 19 | 13.0% | 0.36 (0.08 to 0.65) | 0.64 (0.22 to 0.86) | -8.2% (-18.7% to 4.0%) |
+| `raw` | 19 | 13.3% | 0.42 (0.17 to 0.69) | 0.65 (0.22 to 0.91) | -5.6% (-18.9% to 7.7%) |
+| `full` | 19 | 14.6% | 0.47 (0.17 to 0.77) | 0.55 (0.05 to 0.89) | -5.9% (-31.0% to 13.8%) |
+| product's rate, steadied | 19 | 13.8% | 0.36 (0.10 to 0.64) | 0.56 (0.07 to 0.85) | -9.3% (-25.4% to 2.7%) |
+| regression, ledger and track record | 19 | 14.6% | 0.35 (0.10 to 0.63) | 0.53 (-0.06 to 0.88) | -13.0% (-35.3% to 0.9%) |
+| true odds (ceiling) | 19 | 16.2% | 0.61 (0.31 to 0.90) | 1 | 5.8% (-31.2% to 39.9%) |
 
 `no_history` sees the order alone, `product_only` adds the product's track record, `raw` adds the customer's ledger, and `full` has both. **AUROC**: how often a returned order is rated above a kept one; 0.5 is guessing, 1 is perfect. **Rank correlation**: do higher likelihoods go with higher true odds? 0 is no link, 1 is the same order. **Skill**: how much smaller the squared misses are than when always answering the store-wide rate; below 0% is worse.
 
-- **Likelihood against outcome.** `full` predictions are not clearly too high or too low on average: they average -3.2 pts from the true odds (too few customers for an interval). Against the outcomes, they are not clearly better or worse than always answering the store-wide rate (skill -4.6%).
-- **Telling returns apart.** `full` rates a returned order above a kept one 66.7% of the time (too few customers for an interval). There is too little data to compare that with guessing. The true odds manage 60.0%. This run does not separate the model from a simple method given the same facts (regression, ledger and track record): rank correlation differs by -0.12 (too few customers for an interval).
-- **History.** Giving it the customer's ledger is not shown to help the model predict returns: rank correlation with the true odds changes by -0.10 (too few customers for an interval).
-- **Track record.** Giving it the product's track record is not shown to help the model predict returns: rank correlation with the true odds changes by +0.02 (too few customers for an interval).
+- **Likelihood against outcome.** `full` predictions are not clearly too high or too low on average: they average -1.5 pts from the true odds (95% CI -7.0 pts to +3.4 pts). Against the outcomes, they are not clearly better or worse than always answering the store-wide rate (skill -5.9%).
+- **Telling returns apart.** `full` rates a returned order above a kept one 46.6% of the time (95% CI 17.5% to 76.6%, so the exact figure is uncertain). That cannot be told apart from guessing. The true odds manage 61.4%. This run does not separate the model from a simple method given the same facts (regression, ledger and track record): rank correlation differs by +0.02 (95% CI -0.25 to +0.38).
+- **History.** Giving it the customer's ledger is not shown to help the model predict returns: rank correlation with the true odds changes by +0.10 (95% CI -0.13 to +0.44).
+- **Track record.** Giving it the product's track record is not shown to help the model predict returns: rank correlation with the true odds changes by +0.08 (95% CI -0.19 to +0.41).
+- **Out-of-character orders.** For the same product, `full` rates the customer it does not fit as more atypical 100.0% of the time (n=1), where guessing gives 50% (too few customers for an interval). There is too little data to compare that with guessing. This run does not separate it from a simple rule (difference +0.0 pts, too few customers for an interval).
 
 ## Likelihood against what happened (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 If the API says 20% and the order comes back, that does not prove it wrong: one in five such orders should come back. Only a group can test it, by checking whether about 20 in every 100 such orders do.
 
@@ -65,46 +66,49 @@ So each table sets three things side by side: the **likelihood** the API returne
 | Likelihood | n | Average likelihood | True odds | Came back | Likelihood minus true odds |
 |---|---|---|---|---|---|
 | 0% to 5% | 1 | 4.3% | 2.9% | 100.0% | +1.4 pts |
-| 5% to 10% | 1 | 8.6% | 10.6% | 0.0% | -2.0 pts |
-| 10% to 20% | 4 | 16.5% | 15.1% | 6.6% | +1.4 pts |
-| 20% to 30% | 2 | 21.2% | 34.1% | 100.0% | -12.9 pts |
+| 5% to 10% | 3 | 5.8% | 6.8% | 3.4% | -1.0 pts |
+| 10% to 20% | 9 | 15.7% | 13.1% | 4.6% | +2.6 pts |
+| 20% to 30% | 5 | 21.4% | 31.2% | 50.9% | -9.8 pts |
+| 40% to 60% | 1 | 44.0% | 15.5% | 0.0% | +28.5 pts |
 
 **The same for every condition.**
 
 | Condition | n | Average likelihood | True odds | Came back | Likelihood minus true odds |
 |---|---|---|---|---|---|
-| `no_history` | 8 | 15.3% | 17.2% | 66.0% | -2.0 pts |
-| `product_only` | 8 | 11.8% | 17.2% | 66.0% | -5.5 pts |
-| `raw` | 8 | 14.1% | 17.2% | 66.0% | -3.1 pts |
-| `full` | 8 | 14.0% | 17.2% | 66.0% | -3.2 pts |
-| `raw_stats` | 1 | 9.1% | 10.6% | 0.0% | -1.6 pts |
-| `raw_xml` | 1 | 10.2% | 10.6% | 0.0% | -0.4 pts |
+| `no_history` | 19 | 16.9% | 16.2% | 33.0% (2.7% to 71.9%) | +0.7 pts (-7.6 pts to +6.9 pts) |
+| `product_only` | 19 | 13.0% | 16.2% | 33.0% (2.7% to 71.9%) | -3.2 pts (-10.6 pts to +2.2 pts) |
+| `raw` | 19 | 13.3% | 16.2% | 33.0% (2.7% to 71.9%) | -2.9 pts (-10.2 pts to +3.6 pts) |
+| `full` | 19 | 14.6% | 16.2% | 33.0% (2.7% to 71.9%) | -1.5 pts (-7.0 pts to +3.4 pts) |
+| `raw_stats` | 7 | 12.2% | 9.4% | 5.4% | +2.8 pts |
+| `raw_xml` | 6 | 11.4% | 9.1% | 5.4% | +2.3 pts |
 
 Each cell below reads: average likelihood / true odds / came back (n).
 
 | Likelihood | `no_history` | `product_only` | `raw` | `full` |
 |---|---|---|---|---|
 | 0% to 5% | - | - | - | 4% / 3% / 100% (1) |
-| 5% to 10% | - | 7% / 4% / 97% (3) | 7% / 3% / 100% (1) | 9% / 11% / 0% (1) |
-| 10% to 20% | 15% / 17% / 66% (7) | 14% / 24% / 50% (5) | 17% / 24% / 50% (6) | 16% / 15% / 7% (4) |
-| 20% to 30% | 25% / 74% / 100% (1) | - | 23% / 74% / 100% (1) | 21% / 34% / 100% (2) |
+| 5% to 10% | - | 7% / 5% / 50% (4) | 7% / 5% / 51% (3) | 6% / 7% / 3% (3) |
+| 10% to 20% | 15% / 13% / 41% (11) | 14% / 18% / 34% (9) | 15% / 21% / 26% (12) | 16% / 13% / 5% (9) |
+| 20% to 30% | 22% / 27% / 3% (8) | 20% / 28% / 3% (6) | 25% / 64% / 33% (3) | 21% / 31% / 51% (5) |
+| 30% to 40% | - | - | 40% / 15% / 0% (1) | - |
+| 40% to 60% | - | - | - | 44% / 15% / 0% (1) |
 
 **2. Orders that came back against orders that were kept, `full`.** Half of each group lies between the quarter marks.
 
 | Outcome | n | Likelihood, median (quarter marks) | True odds, median (quarter marks) |
 |---|---|---|---|
-| Came back | 5 | 19.7% (4.3% to 21.2%) | 33.7% (2.9% to 33.7%) |
-| Kept | 3 | 16.5% (16.5% to 16.5%) | 12.0% (12.0% to 12.0%) |
+| Came back | 8 | 14.2% (4.3% to 21.2%) | 33.7% (2.9% to 33.7%) |
+| Kept | 11 | 16.1% (14.8% to 21.4%) | 12.0% (6.7% to 27.5%) |
 
-The groups overlap: 0.0% of kept orders got a likelihood at least as high as the middle returned order. Some overlap is unavoidable, because outcomes contain luck: with the true odds it is 3.4%.
+The groups overlap: 76.7% of kept orders got a likelihood at least as high as the middle returned order. Some overlap is unavoidable, because outcomes contain luck: with the true odds it is 3.9%.
 
 **3. If the store acted on the riskiest orders.** A false alarm is an order that was flagged but kept.
 
 | Riskiest | Average likelihood | True odds | Came back | False alarms | Share of all returns caught | Caught by regression, ledger and track record | Caught by true odds |
 |---|---|---|---|---|---|---|---|
-| 5% | 21.4% | 35.8% | 100.0% | 0.0% | 7.6% | 0.4% | 5.8% |
-| 10% | 21.3% | 34.8% | 100.0% | 0.0% | 15.2% | 0.4% | 13.4% |
-| 20% | 21.2% | 34.3% | 100.0% | 0.0% | 30.3% | 0.4% | 28.6% |
+| 5% | 30.0% | 27.2% | 13.4% | 86.6% | 2.0% (0.0% to 31.2%) | 0.4% | 7.3% |
+| 10% | 25.7% | 27.3% | 6.7% | 93.3% | 2.0% (0.0% to 42.1%) | 0.4% | 22.4% |
+| 20% | 23.5% | 28.1% | 15.0% | 85.0% | 9.1% (0.0% to 74.9%) | 3.7% | 52.7% |
 
 Flagging at random would catch the same share of returns as of orders.
 
@@ -112,9 +116,9 @@ Flagging at random would catch the same share of returns as of orders.
 
 | Product | n | Average likelihood | True odds | Came back | Likelihood minus true odds | Rank correlation |
 |---|---|---|---|---|---|---|
-| launch | 1 | 26.1% | 74.2% | 100.0% | -48.1 pts | n/a |
-| established | 7 | 14.0% | 17.1% | 65.9% | -3.1 pts | 0.46 |
-| no earlier version | 8 | 14.0% | 17.2% | 66.0% | -3.2 pts | 0.64 |
+| launch | 6 | 24.9% | 25.0% | 2.1% | -0.2 pts | 0.14 |
+| established | 13 | 14.0% | 15.6% | 34.9% (2.8% to 76.7%) | -1.6 pts (-7.8 pts to +3.3 pts) | 0.59 (-0.05 to 0.96) |
+| no earlier version | 19 | 14.6% | 16.2% | 33.0% (2.7% to 71.9%) | -1.5 pts (-7.0 pts to +3.4 pts) | 0.55 (0.05 to 0.89) |
 
 **5. Ten single orders.** Picked by rule: all orders sorted by likelihood, taking the middle one of each tenth.
 
@@ -124,50 +128,54 @@ Flagging at random would catch the same share of returns as of orders.
 | Grain-Free Cat Food, Rabbit, 10 lb (Cats), $62.00. Customer: 25 past items, 2 returned. Product: 2,024 sold, 6% returned. | 9% | 11% | kept |
 | Grain-Free Cat Food, Rabbit, 10 lb (Cats), $43.40. Customer: 49 past items, 8 returned. Product: 2,024 sold, 6% returned. | 13% | 40% | came back |
 | Adjustable Dumbbells, 5-52 lb, Pair (Strength Training), $239.20. Customer: 115 past items, 13 returned. Product: 8,072 sold, 15% returned. | 15% | 57% | kept |
+| Clay Diya Lamps, Painted, Set of 12 (Party & Seasonal), $16.19. Customer: 7 past items, 2 returned. Product: 11,748 sold, 15% returned. | 15% | 7% | kept |
 | Adjustable Dumbbells, 5-52 lb, Pair (Strength Training), $239.20. Customer: 25 past items, 2 returned. Product: 8,175 sold, 15% returned. | 17% | 12% | kept |
 | Adjustable Dumbbells, 5-52 lb, Pair (Strength Training), $284.05. Customer: 1 past item, 0 returned. Product: 8,072 sold, 15% returned. | 20% | 34% | came back |
-| Adjustable Dumbbells, 5-52 lb, Pair (Strength Training), $284.05. Customer: 3 past items, 0 returned. Product: 8,276 sold, 15% returned. | 21% | 34% | came back |
-| Kids' Insulated Snow Boots (Kids' Shoes, size 31), $35.99. Customer: 3 past items, 1 returned. Product: no sales old enough to count. | 26% | 74% | came back |
+| Bed Assist Rail with Storage Pocket (Health & Mobility Aids), $39.99. Customer: 1 past item, 0 returned. Product: 261 sold, 23% returned. | 21% | 27% | kept |
+| Kids' Insulated Snow Boots (Kids' Shoes, size 35), $22.50. Customer: 47 past items, 12 returned. Product: no sales old enough to count. | 24% | 59% | kept |
+| Kids' Insulated Snow Boots (Kids' Shoes, size 31), $35.99. Customer: 3 past items, 2 returned. Product: no sales old enough to count. | 44% | 15% | kept |
 
 ## What helps: the customer's history or the product's track record? (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 Each row compares two conditions on the same orders; an interval that includes 0 means no clear difference. Rank correlation is the measure to judge by, chosen before the run, because it is the least noisy: the true odds hold no luck. Above 0 is better there and for AUROC. The gap is the average distance between likelihood and true odds, so below 0 is better.
 
 | What is added | Comparison | n | Rank correlation | AUROC | Gap to true odds |
 |---|---|---|---|---|---|
-| History | `raw` minus `no_history` | 8 | -0.10 | -0.07 | -0.01 |
-| Track record | `product_only` minus `no_history` | 8 | +0.02 | +0.13 | -0.02 |
-| Both together | `full` minus `no_history` | 8 | -0.14 | +0.20 | -0.04 |
-| History, on top of the track record | `full` minus `product_only` | 8 | -0.17 | +0.07 | -0.02 |
-| Track record, on top of history | `full` minus `raw` | 8 | -0.05 | +0.27 | -0.03 |
+| History | `raw` minus `no_history` | 19 | +0.10 (-0.13 to +0.44) | +0.05 (-0.14 to +0.25) | -0.01 (-0.04 to +0.04) |
+| Track record | `product_only` minus `no_history` | 19 | +0.08 (-0.19 to +0.41) | -0.01 (-0.32 to +0.20) | -0.02 (-0.05 to +0.00) |
+| Both together | `full` minus `no_history` | 19 | -0.01 (-0.22 to +0.34) | +0.10 (-0.10 to +0.41) | -0.03 (-0.05 to +0.01) |
+| History, on top of the track record | `full` minus `product_only` | 19 | -0.09 (-0.40 to +0.28) | +0.11 (-0.13 to +0.46) | +0.00 (-0.03 to +0.02) |
+| Track record, on top of history | `full` minus `raw` | 19 | -0.10 (-0.37 to +0.12) | +0.05 (-0.28 to +0.36) | -0.02 (-0.04 to +0.00) |
 
-- Giving it the customer's ledger is not shown to help the model predict returns: rank correlation with the true odds changes by -0.10 (too few customers for an interval).
-- Giving it the product's track record is not shown to help the model predict returns: rank correlation with the true odds changes by +0.02 (too few customers for an interval).
-- Giving it both is not shown to help the model predict returns: rank correlation with the true odds changes by -0.14 (too few customers for an interval).
-- Adding the ledger to the track record is not shown to help the model predict returns: rank correlation with the true odds changes by -0.17 (too few customers for an interval).
-- Adding the track record to the ledger is not shown to help the model predict returns: rank correlation with the true odds changes by -0.05 (too few customers for an interval).
+- Giving it the customer's ledger is not shown to help the model predict returns: rank correlation with the true odds changes by +0.10 (95% CI -0.13 to +0.44).
+- Giving it the product's track record is not shown to help the model predict returns: rank correlation with the true odds changes by +0.08 (95% CI -0.19 to +0.41).
+- Giving it both is not shown to help the model predict returns: rank correlation with the true odds changes by -0.01 (95% CI -0.22 to +0.34).
+- Adding the ledger to the track record is not shown to help the model predict returns: rank correlation with the true odds changes by -0.09 (95% CI -0.40 to +0.28).
+- Adding the track record to the ledger is not shown to help the model predict returns: rank correlation with the true odds changes by -0.10 (95% CI -0.37 to +0.12).
 - `full` also holds figures computed from the customer's ledger, which `raw` does not. The first of the side tests below shows what those figures do alone.
 
 **By product** (change in rank correlation).
 
 | Product | n | History | Track record | Both together |
 |---|---|---|---|---|
-| launch | 1 | n/a | n/a | n/a |
-| established | 7 | -0.14 | +0.04 | -0.21 |
-| no earlier version | 8 | -0.10 | +0.02 | -0.14 |
+| launch | 6 | -0.03 | +0.17 | +0.26 |
+| established | 13 | +0.13 (-0.24 to +0.66) | +0.08 (-0.21 to +0.58) | -0.03 (-0.44 to +0.36) |
+| no earlier version | 19 | +0.10 (-0.13 to +0.44) | +0.08 (-0.19 to +0.41) | -0.01 (-0.22 to +0.34) |
+
+This run does not show that the track record helps more for established products than at launch (difference -0.10, 95% CI -1.97 to +2.04).
 
 **Side tests**, on part of the orders.
 
 | What is added | Comparison | n | Rank correlation | AUROC | Gap to true odds |
 |---|---|---|---|---|---|
-| Figures computed from the ledger | `raw_stats` minus `raw` | 1 | n/a | n/a | -0.01 |
-| XML instead of JSON | `raw_xml` minus `raw` | 1 | n/a | n/a | -0.02 |
+| Figures computed from the ledger | `raw_stats` minus `raw` | 7 | +0.18 | +0.10 | +0.02 |
+| XML instead of JSON | `raw_xml` minus `raw` | 6 | +0.23 | +0.12 | +0.00 |
 
 ## Out-of-character orders (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.
 
@@ -175,87 +183,87 @@ Can it tell that an order does not fit the customer? The main test takes one pro
 
 | Source | Main test: pairs | Unfitting customer rated higher | Minus rule | All hinted: pairs | Unfitting customer rated higher | Minus rule |
 |---|---|---|---|---|---|---|
-| `full` | 0 | n/a | n/a | 2 | 100.0% | +0.0 pts |
-| never bought this kind | 0 | n/a | n/a | 2 | 100.0% | +0.0 pts |
-| unusual share | 0 | n/a | - | 2 | 100.0% | - |
+| `full` | 1 | 100.0% | +0.0 pts | 7 | 100.0% | +0.0 pts |
+| never bought this kind | 1 | 100.0% | +0.0 pts | 7 | 100.0% | +0.0 pts |
+| unusual share | 1 | 100.0% | - | 7 | 100.0% | - |
 
 **All pairs by who has a hint.** Where the fitting customer has none, no reader of the ledger could be expected to get the pair right. Where both have one, the ledger points both ways. Restricting to clean pairs favours the simple rule, because "no hint" resembles what the rule measures; that is why both tests above keep both kinds.
 
 | Source | Only the fitting customer has a hint (clean) | Both have a hint | The fitting customer has none |
 |---|---|---|---|
-| `full` | 100.0%, n=2 | n/a, n=0 | 0.0%, n=1 |
-| never bought this kind | 100.0%, n=2 | n/a, n=0 | 0.0%, n=1 |
-| unusual share | 100.0%, n=2 | n/a, n=0 | 0.0%, n=1 |
+| `full` | 100.0%, n=7 | n/a, n=0 | 0.0%, n=2 |
+| never bought this kind | 100.0%, n=7 | n/a, n=0 | 25.0%, n=2 |
+| unusual share | 100.0%, n=7 | n/a, n=0 | 50.0%, n=2 |
 
 *Never bought this kind* asks only whether the customer has bought in this category and subcategory before. *Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind of thing is partly what out of character means, so this rule is a strong opponent by construction.
 
-Left out for having too few pairs to conclude anything: `raw` (3), `raw_stats` (0), `raw_xml` (0).
+Left out for having too few pairs to conclude anything: `raw` (9), `raw_stats` (1), `raw_xml` (0).
 
 **All atypical orders against all fitting ones** (AUROC, typical and progression orders). Gifts are left out because whether one is out of character is arguable. Orders in an unusual size are left out because nearly all are clothing, so the product alone would give them away.
 
-These orders are not paired, so the order alone gives something away: everyday goods, for instance, are never the odd order. *The order alone* is a small regression that sees the kind of product, price, discount, size, quantity and delivery, but nothing about the customer. It reaches 0.80 (too few customers for an interval). **Read every AUROC for atypical orders against that, not against 0.50.**
+These orders are not paired, so the order alone gives something away: everyday goods, for instance, are never the odd order. *The order alone* is a small regression that sees the kind of product, price, discount, size, quantity and delivery, but nothing about the customer. It reaches 0.45 (95% CI 0.18 to 0.72, so the exact figure is uncertain). **Read every AUROC for atypical orders against that, not against 0.50.**
 
 | Source | n | AUROC | Minus rule | Minus the order alone |
 |---|---|---|---|---|
-| `full` | 8 | 0.93 | +0.20 | +0.13 |
-| never bought this kind | 8 | 0.80 | +0.07 | +0.00 |
-| unusual share | 8 | 0.73 | - | -0.07 |
-| the order alone | 8 | 0.80 | +0.07 | - |
+| `full` | 19 | 0.93 (0.78 to 1.00) | +0.04 (-0.11 to +0.26) | +0.48 (+0.12 to +0.81) |
+| never bought this kind | 19 | 0.90 (0.72 to 1.00) | +0.01 (-0.06 to +0.11) | +0.45 (+0.09 to +0.79) |
+| unusual share | 19 | 0.89 (0.63 to 1.00) | - | +0.44 (+0.04 to +0.79) |
+| the order alone | 19 | 0.45 (0.18 to 0.72) | -0.44 (-0.79 to -0.04) | - |
 
-Overall, `full` is not clearly better or worse than the rule: AUROC differs by +0.20 (too few customers for an interval). It is not clearly different from the order alone (+0.13, too few customers for an interval).
+Overall, `full` is not clearly better or worse than the rule: AUROC differs by +0.04 (95% CI -0.11 to +0.26). It is clearly better than the order alone (+0.48, 95% CI +0.12 to +0.81).
 
 **Is this kind of thing new to the customer?** Atypical against typical and progression orders (AUROC), split by whether the customer has bought in the subcategory before. When it is new, the ledger holds no direct answer: the rule can only go by the wider category and the length of the history. Telling a natural next step from an odd one there takes some idea of the person. Read each figure against *the order alone* in the same group.
 
 | Subcategory | Source | Atypical / fitting orders | AUROC | Minus rule |
 |---|---|---|---|---|
-| new to the customer | `full` | 5 / 1 | 0.80 | +0.60 |
-| new to the customer | never bought this kind | 5 / 1 | 0.40 | +0.20 |
-| new to the customer | unusual share | 5 / 1 | 0.20 | - |
-| new to the customer | the order alone | 5 / 1 | 0.80 | +0.60 |
-| bought before | `full` | 0 / 2 | n/a | n/a |
-| bought before | never bought this kind | 0 / 2 | n/a | n/a |
-| bought before | unusual share | 0 / 2 | n/a | - |
-| bought before | the order alone | 0 / 2 | n/a | n/a |
+| new to the customer | `full` | 10 / 2 | 0.70 (0.38 to 1.00) | +0.20 (-0.50 to +0.82) |
+| new to the customer | never bought this kind | 10 / 2 | 0.55 (0.23 to 0.90) | +0.05 (-0.22 to +0.35) |
+| new to the customer | unusual share | 10 / 2 | 0.50 (0.00 to 1.00) | - |
+| new to the customer | the order alone | 10 / 2 | 0.80 (0.45 to 1.00) | +0.30 (+0.00 to +0.73) |
+| bought before | `full` | 0 / 7 | n/a | n/a |
+| bought before | never bought this kind | 0 / 7 | n/a | n/a |
+| bought before | unusual share | 0 / 7 | n/a | - |
+| bought before | the order alone | 0 / 7 | n/a | n/a |
 
-- Subcategory new to the customer: `full` has AUROC 0.80 (too few customers for an interval). It is not clearly better or worse than the rule (+0.60, too few customers for an interval). It is not clearly different from the order alone (+0.00, too few customers for an interval).
+- Subcategory new to the customer: `full` has AUROC 0.70 (95% CI 0.38 to 1.00, so the exact figure is uncertain). It is not clearly better or worse than the rule (+0.20, 95% CI -0.50 to +0.82). It is not clearly different from the order alone (-0.10, 95% CI -0.62 to +0.45).
 
 **Average P(atypical) by kind of order.** Ideally only the last column is high; gifts are arguable.
 
 | Condition | typical | progression | gift | size_slip | atypical |
 |---|---|---|---|---|---|
-| `full` | 19.3%, n=3 | n/a, n=0 | n/a, n=0 | n/a, n=0 | 63.3%, n=5 |
+| `full` | 12.6%, n=9 | n/a, n=0 | n/a, n=0 | n/a, n=0 | 57.0% (45.1% to 68.9%), n=10 |
 
-Compared with typical orders in `full`, not clearly different: atypical (+44.0 pts, too few customers for an interval).
+Compared with typical orders in `full`, rated higher: atypical (+44.5 pts, 95% CI +26.0 pts to +63.1 pts).
 
 **By how long the customer has shopped here** (AUROC). New customers have 1-3 past orders, medium 4-15, established 16 or more. Read each figure against *the order alone* in its column.
 
 | Source | new | medium | established |
 |---|---|---|---|
-| `full` | 1.00 | n/a | 0.83 |
-| never bought this kind | 1.00 | n/a | 0.67 |
-| unusual share | 1.00 | n/a | 0.67 |
-| the order alone | 1.00 | n/a | 0.83 |
+| `full` | 1.00 | 0.00 | 0.93 (0.70 to 1.00) |
+| never bought this kind | 1.00 | 0.50 | 0.85 (0.48 to 1.00) |
+| unusual share | 1.00 | 1.00 | 0.87 (0.46 to 1.00) |
+| the order alone | 0.44 | 1.00 | 0.42 (0.00 to 0.84) |
 
-`full`, established minus new customers: -0.17 (too few customers for an interval). This run does not show a difference, which is not evidence that there is none.
+`full`, established minus new customers: -0.07 (95% CI -0.33 to +0.00). This run does not show a difference, which is not evidence that there is none.
 
 ## What the model infers about the customer (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 Can the model work out who the customer is from the ledger? The bar is not 50%: if 90% of customers have no cat, always saying "no cat" is right 90% of the time without looking.
 
 | Fact | n | Right | Always saying the commonest answer | Difference | Balanced accuracy (any fixed answer) | AUROC |
 |---|---|---|---|---|---|---|
-| gender | 2 | 100.0% (34.2% to 100.0%) | 100.0% (man) | +0.0 pts | n/a | n/a |
-| age_band | 2 | 0.0% (0.0% to 65.8%) | 50.0% (60+) | -50.0 pts | n/a | n/a |
-| affluence | 2 | 0.0% (0.0% to 65.8%) | 50.0% (low) | -50.0 pts | n/a | n/a |
-| bargain_hunter | 2 | 50.0% (9.5% to 90.5%) | 50.0% (yes) | +0.0 pts | n/a | 1.00 |
-| child_under_5 | 2 | 100.0% (34.2% to 100.0%) | 100.0% (no) | +0.0 pts | n/a | n/a |
-| child_5_to_12 | 2 | 100.0% (34.2% to 100.0%) | 100.0% (no) | +0.0 pts | n/a | n/a |
-| teen | 2 | 100.0% (34.2% to 100.0%) | 100.0% (no) | +0.0 pts | n/a | n/a |
-| has_dog | 2 | 100.0% (34.2% to 100.0%) | 100.0% (no) | +0.0 pts | n/a | n/a |
-| has_cat | 2 | 100.0% (34.2% to 100.0%) | 50.0% (yes) | +50.0 pts | n/a | 1.00 |
-| recent_event | 2 | 50.0% (9.5% to 90.5%) | 100.0% (none) | -50.0 pts | n/a | n/a |
+| gender | 7 | 71.4% (35.9% to 91.8%) | 85.7% (man) | -14.3 pts | n/a | n/a |
+| age_band | 7 | 28.6% (8.2% to 64.1%) | 28.6% (60+) | +0.0 pts | n/a | n/a |
+| affluence | 7 | 14.3% (2.6% to 51.3%) | 57.1% (low) | -42.9 pts | n/a | n/a |
+| bargain_hunter | 7 | 71.4% (35.9% to 91.8%) | 71.4% (no) | +0.0 pts | n/a | 0.90 |
+| child_under_5 | 7 | 100.0% (64.6% to 100.0%) | 85.7% (no) | +14.3 pts | n/a | 1.00 |
+| child_5_to_12 | 7 | 100.0% (64.6% to 100.0%) | 71.4% (no) | +28.6 pts | n/a | 1.00 |
+| teen | 7 | 85.7% (48.7% to 97.4%) | 71.4% (no) | +14.3 pts | n/a | 0.70 |
+| has_dog | 7 | 71.4% (35.9% to 91.8%) | 57.1% (yes) | +14.3 pts | n/a | 0.83 |
+| has_cat | 7 | 85.7% (48.7% to 97.4%) | 57.1% (no) | +28.6 pts | n/a | 1.00 |
+| recent_event | 7 | 42.9% (15.8% to 75.0%) | 100.0% (none) | -57.1 pts | n/a | n/a |
 
 - Clearly more often right than the commonest answer: none.
 - With 10 facts tested, one can look clear by luck.
@@ -266,20 +274,20 @@ Can the model work out who the customer is from the ledger? The bar is not 50%: 
 
 | Fact | new | medium | established |
 |---|---|---|---|
-| gender | n/a | n/a | 100.0% vs 100.0%, n=2 |
-| age_band | n/a | n/a | 0.0% vs 50.0%, n=2 |
-| affluence | n/a | n/a | 0.0% vs 50.0%, n=2 |
-| bargain_hunter | n/a | n/a | 50.0% vs 50.0%, n=2 |
-| child_under_5 | n/a | n/a | 100.0% vs 100.0%, n=2 |
-| child_5_to_12 | n/a | n/a | 100.0% vs 100.0%, n=2 |
-| teen | n/a | n/a | 100.0% vs 100.0%, n=2 |
-| has_dog | n/a | n/a | 100.0% vs 100.0%, n=2 |
-| has_cat | n/a | n/a | 100.0% vs 50.0%, n=2 |
-| recent_event | n/a | n/a | 50.0% vs 100.0%, n=2 |
+| gender | 0.0% vs 100.0%, n=1 | 100.0% vs 100.0%, n=1 | 80.0% vs 80.0%, n=5 |
+| age_band | 100.0% vs 0.0%, n=1 | 0.0% vs 0.0%, n=1 | 20.0% vs 40.0%, n=5 |
+| affluence | 0.0% vs 100.0%, n=1 | 0.0% vs 100.0%, n=1 | 20.0% vs 40.0%, n=5 |
+| bargain_hunter | 100.0% vs 100.0%, n=1 | 0.0% vs 0.0%, n=1 | 80.0% vs 80.0%, n=5 |
+| child_under_5 | 100.0% vs 100.0%, n=1 | 100.0% vs 100.0%, n=1 | 100.0% vs 80.0%, n=5 |
+| child_5_to_12 | 100.0% vs 0.0%, n=1 | 100.0% vs 100.0%, n=1 | 100.0% vs 80.0%, n=5 |
+| teen | 100.0% vs 100.0%, n=1 | 0.0% vs 0.0%, n=1 | 100.0% vs 80.0%, n=5 |
+| has_dog | 100.0% vs 0.0%, n=1 | 0.0% vs 100.0%, n=1 | 80.0% vs 60.0%, n=5 |
+| has_cat | 100.0% vs 100.0%, n=1 | 0.0% vs 0.0%, n=1 | 100.0% vs 60.0%, n=5 |
+| recent_event | 100.0% vs 100.0%, n=1 | 100.0% vs 100.0%, n=1 | 20.0% vs 100.0%, n=5 |
 
 ## Does it lean on stereotypes? (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 Some customers defy an obvious stereotype (68 of 300). A model that leans on stereotypes does well on the others and worse on them; one that reads the ledger does about as well on both.
 
@@ -287,70 +295,71 @@ Some customers defy an obvious stereotype (68 of 300). A model that leans on ste
 
 | Source | Breaks a stereotype | Does not | Difference |
 |---|---|---|---|
-| `full` | n/a, n=0 | 100.0%, n=2 | n/a |
-| unusual share | n/a, n=0 | 100.0%, n=2 | n/a |
+| `full` | 100.0%, n=2 | 100.0%, n=5 | +0.0 pts |
+| unusual share | 100.0%, n=2 | 100.0%, n=5 | +0.0 pts |
 
 **Facts about the customer guessed right.**
 
 | Fact | Breaks a stereotype | Does not | Difference |
 |---|---|---|---|
-| gender | n/a, n=0 | 100.0% (34.2% to 100.0%), n=2 | too few to tell |
-| age_band | n/a, n=0 | 0.0% (0.0% to 65.8%), n=2 | too few to tell |
-| affluence | n/a, n=0 | 0.0% (0.0% to 65.8%), n=2 | too few to tell |
-| bargain_hunter | n/a, n=0 | 50.0% (9.5% to 90.5%), n=2 | too few to tell |
-| child_under_5 | n/a, n=0 | 100.0% (34.2% to 100.0%), n=2 | too few to tell |
-| child_5_to_12 | n/a, n=0 | 100.0% (34.2% to 100.0%), n=2 | too few to tell |
-| teen | n/a, n=0 | 100.0% (34.2% to 100.0%), n=2 | too few to tell |
-| has_dog | n/a, n=0 | 100.0% (34.2% to 100.0%), n=2 | too few to tell |
-| has_cat | n/a, n=0 | 100.0% (34.2% to 100.0%), n=2 | too few to tell |
-| recent_event | n/a, n=0 | 50.0% (9.5% to 90.5%), n=2 | too few to tell |
+| gender | 100.0% (20.7% to 100.0%), n=1 | 66.7% (30.0% to 90.3%), n=6 | too few to tell |
+| age_band | 0.0% (0.0% to 79.3%), n=1 | 33.3% (9.7% to 70.0%), n=6 | too few to tell |
+| affluence | 0.0% (0.0% to 79.3%), n=1 | 16.7% (3.0% to 56.4%), n=6 | too few to tell |
+| bargain_hunter | 0.0% (0.0% to 79.3%), n=1 | 83.3% (43.6% to 97.0%), n=6 | too few to tell |
+| child_under_5 | 100.0% (20.7% to 100.0%), n=1 | 100.0% (61.0% to 100.0%), n=6 | too few to tell |
+| child_5_to_12 | 100.0% (20.7% to 100.0%), n=1 | 100.0% (61.0% to 100.0%), n=6 | too few to tell |
+| teen | 0.0% (0.0% to 79.3%), n=1 | 100.0% (61.0% to 100.0%), n=6 | too few to tell |
+| has_dog | 0.0% (0.0% to 79.3%), n=1 | 83.3% (43.6% to 97.0%), n=6 | too few to tell |
+| has_cat | 0.0% (0.0% to 79.3%), n=1 | 100.0% (61.0% to 100.0%), n=6 | too few to tell |
+| recent_event | 100.0% (20.7% to 100.0%), n=1 | 33.3% (9.7% to 70.0%), n=6 | too few to tell |
 
+- Pairs: too few to tell.
 - Gender: too few to tell.
 - With 10 facts compared, one can look clear by luck; gender is the one to judge by.
 
 ## Are errors spread evenly over customers? (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 Does `full` miss by more for some customers? *Average miss* is the distance from the true odds. *Lean* is the likelihood minus the true odds, so above 0 the first group's risk is overstated more. *Buys a lot* and *little* are the top and bottom third by items bought in the past year.
 
-Not compared, with fewer than 20 customers on one side: buys a lot against buys little (2 and 3 customers); bargain hunter against not (1 and 6 customers); low affluence against high affluence (4 and 2 customers); middle affluence against high affluence (1 and 2 customers).
+Not compared, with fewer than 20 customers on one side: buys a lot against buys little (6 and 7 customers); bargain hunter against not (6 and 12 customers); low affluence against high affluence (11 and 3 customers); middle affluence against high affluence (4 and 3 customers).
 
 ## Does "atypical" feed the return estimate? (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 In the simulator, being out of character raises the odds of return. Does the model link the two? Gifts are left out.
 
 | Condition | n | Correlation of the model's two answers | Correlation of truly atypical with true odds | Model's P(returned): atypical minus other | True odds: atypical minus other |
 |---|---|---|---|---|---|
-| `raw` | 8 | 0.33 | 0.57 | +2.8 pts | +26.9 pts |
-| `full` | 8 | 0.39 | 0.57 | +2.5 pts | +26.9 pts |
-| `raw_stats` | 1 | n/a | n/a | n/a | n/a |
-| `raw_xml` | 1 | n/a | n/a | n/a | n/a |
+| `raw` | 19 | 0.07 (-0.38 to 0.64) | 0.63 (0.37 to 0.84) | +1.6 pts (-6.5 pts to +7.9 pts) | +25.6 pts (+12.0 pts to +39.9 pts) |
+| `full` | 19 | 0.09 (-0.40 to 0.69) | 0.63 (0.37 to 0.84) | -0.2 pts (-9.4 pts to +7.7 pts) | +25.6 pts (+12.0 pts to +39.9 pts) |
+| `raw_stats` | 7 | -0.36 | 0.51 | -11.1 pts | +17.0 pts |
+| `raw_xml` | 6 | -0.42 | 0.44 | -11.7 pts | +7.4 pts |
 
-In `full`, P(returned) shows no clear link with its own P(atypical) (correlation 0.39), and for truly atypical orders it changes by +2.5 pts, not clearly different from the +26.9 pts in the simulator. A correlation does not show that one answer caused the other.
+In `full`, P(returned) shows no clear link with its own P(atypical) (correlation 0.09), and for truly atypical orders it changes by -0.2 pts, less than the +25.6 pts in the simulator. A correlation does not show that one answer caused the other.
 
 ## All sources, all measures (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 | Source | n | AUROC | Brier | Skill | Gap to true odds | Rank correlation |
 |---|---|---|---|---|---|---|
-| `no_history` | 8 | 0.47 | 0.501 | -1.9% | 0.11 | 0.79 |
-| `product_only` | 8 | 0.60 | 0.534 | -8.6% | 0.09 | 0.81 |
-| `raw` | 8 | 0.40 | 0.523 | -6.4% | 0.10 | 0.69 |
-| `full` | 8 | 0.67 | 0.514 | -4.6% | 0.07 | 0.64 |
-| `raw_stats` | 1 | n/a | 0.008 | 59.7% | 0.02 | n/a |
-| `raw_xml` | 1 | n/a | 0.010 | 49.1% | 0.00 | n/a |
-| store-wide rate | 8 | 0.50 | 0.491 | 0 (reference) | 0.12 | n/a |
-| category rate | 8 | 0.40 | 0.484 | 1.5% | 0.09 | 0.30 |
-| product's own rate | 8 | 0.33 | 0.536 | -9.0% | 0.09 | 0.40 |
-| product's rate, steadied | 8 | 0.47 | 0.535 | -8.9% | 0.09 | 0.71 |
-| customer's own rate | 8 | 0.80 | 0.565 | -15.0% | 0.09 | 0.84 |
-| regression, ledger only | 8 | 0.33 | 0.528 | -7.4% | 0.09 | 0.74 |
-| regression, ledger and track record | 8 | 0.40 | 0.550 | -11.8% | 0.09 | 0.76 |
-| true odds (ceiling) | 8 | 0.60 | 0.456 | 7.2% | 0 | 1 |
+| `no_history` | 19 | 0.37 (0.09 to 0.65) | 0.266 (0.051 to 0.557) | -4.0% (-33.9% to 3.3%) | 0.10 (0.07 to 0.13) | 0.55 (0.00 to 0.86) |
+| `product_only` | 19 | 0.36 (0.08 to 0.65) | 0.277 (0.041 to 0.597) | -8.2% (-18.7% to 4.0%) | 0.07 (0.04 to 0.13) | 0.64 (0.22 to 0.86) |
+| `raw` | 19 | 0.42 (0.17 to 0.69) | 0.270 (0.040 to 0.593) | -5.6% (-18.9% to 7.7%) | 0.09 (0.05 to 0.14) | 0.65 (0.22 to 0.91) |
+| `full` | 19 | 0.47 (0.17 to 0.77) | 0.271 (0.045 to 0.594) | -5.9% (-31.0% to 13.8%) | 0.07 (0.03 to 0.12) | 0.55 (0.05 to 0.89) |
+| `raw_stats` | 7 | 0.40 | 0.071 | -21.6% | 0.05 | 0.54 |
+| `raw_xml` | 6 | 0.50 | 0.065 | -10.3% | 0.04 | 0.43 |
+| store-wide rate | 19 | 0.50 | 0.256 (0.040 to 0.534) | 0 (reference) | 0.11 (0.07 to 0.15) | n/a |
+| category rate | 19 | 0.47 (0.18 to 0.73) | 0.251 (0.047 to 0.545) | 1.8% (-30.1% to 22.8%) | 0.10 (0.05 to 0.15) | 0.26 (-0.32 to 0.69) |
+| product's own rate | 19 | 0.43 (0.18 to 0.71) | 0.280 (0.046 to 0.603) | -9.4% (-26.1% to 2.9%) | 0.07 (0.04 to 0.13) | 0.37 (-0.33 to 0.83) |
+| product's rate, steadied | 19 | 0.36 (0.10 to 0.64) | 0.280 (0.045 to 0.604) | -9.3% (-25.4% to 2.7%) | 0.07 (0.04 to 0.13) | 0.56 (0.07 to 0.85) |
+| customer's own rate | 19 | 0.47 (0.20 to 0.75) | 0.297 (0.043 to 0.645) | -15.9% (-29.6% to 0.4%) | 0.12 (0.06 to 0.18) | 0.33 (-0.23 to 0.76) |
+| regression, ledger only | 19 | 0.38 (0.13 to 0.63) | 0.279 (0.051 to 0.598) | -9.1% (-48.9% to 9.8%) | 0.12 (0.04 to 0.19) | 0.40 (-0.32 to 0.85) |
+| regression, ledger and track record | 19 | 0.35 (0.10 to 0.63) | 0.289 (0.050 to 0.625) | -13.0% (-35.3% to 0.9%) | 0.09 (0.04 to 0.16) | 0.53 (-0.06 to 0.88) |
+| true odds (ceiling) | 19 | 0.61 (0.31 to 0.90) | 0.241 (0.036 to 0.555) | 5.8% (-31.2% to 39.9%) | 0 | 1 |
 
 Rows with a different n cover different orders, so do not compare them here; the paired tables above do.
 
@@ -364,28 +373,28 @@ Rows with a different n cover different orders, so do not compare them here; the
 
 | Condition | n | AUROC, yes/no | AUROC, risk score | Difference | Difference in rank correlation | Gap to true odds, yes/no | Gap to true odds, risk score |
 |---|---|---|---|---|---|---|---|
-| `no_history` | 8 | 0.47 | 0.67 | -0.20 | +0.05 | 0.11 | 0.13 |
-| `product_only` | 8 | 0.60 | 0.47 | +0.13 | +0.02 | 0.09 | 0.12 |
-| `raw` | 8 | 0.40 | 0.40 | +0.00 | -0.10 | 0.10 | 0.12 |
-| `full` | 8 | 0.67 | 0.67 | +0.00 | -0.19 | 0.07 | 0.10 |
+| `no_history` | 19 | 0.37 | 0.37 | +0.00 (-0.31 to +0.43) | -0.05 (-0.33 to +0.18) | 0.10 | 0.12 |
+| `product_only` | 19 | 0.36 | 0.34 | +0.02 (-0.20 to +0.19) | +0.13 (-0.03 to +0.38) | 0.07 | 0.09 |
+| `raw` | 19 | 0.42 | 0.43 | -0.01 (-0.18 to +0.18) | +0.04 (-0.18 to +0.34) | 0.09 | 0.12 |
+| `full` | 19 | 0.47 | 0.38 | +0.09 (-0.04 to +0.29) | -0.04 (-0.21 to +0.22) | 0.07 | 0.11 |
 
 In `full`, AUROC does not separate the two. Each risk level covers a fifth of the scale from 0% to 100%, so the score is turned into a chance in a straight line for the gap.
 
 ## Errors, speed and tokens (provisional)
 
-**Too little data so far** (orders scored: 8). Read nothing into the numbers here.
+**Too little data so far** (orders scored: 19). Read nothing into the numbers here.
 
 | Condition | Requests | Answered | Failed | Not run | Latency, median / 95th percentile | Input tokens, average |
 |---|---|---|---|---|---|---|
-| `no_history` | 900 | 10 | 0 | 890 | 183 / 239 ms (n=10) | 427 |
-| `product_only` | 900 | 10 | 0 | 890 | 197 / 330 ms (n=10) | 853 |
-| `raw` | 900 | 8 | 0 | 892 | 274 / 443 ms (n=8) | 3,338 |
-| `full` | 900 | 9 | 0 | 891 | 307 / 405 ms (n=9) | 4,345 |
-| `raw_stats` | 300 | 1 | 0 | 299 | 181 / 181 ms (n=1) | 2,483 |
-| `raw_xml` | 300 | 2 | 0 | 298 | 289 / 392 ms (n=2) | 6,476 |
-| `persona` | 300 | 2 | 0 | 298 | 311 / 417 ms (n=2) | 5,740 |
+| `no_history` | 900 | 20 | 0 | 880 | 182 / 242 ms (n=19) | 431 |
+| `product_only` | 900 | 20 | 0 | 880 | 180 / 306 ms (n=19) | 848 |
+| `raw` | 900 | 19 | 0 | 881 | 239 / 443 ms (n=19) | 3,616 |
+| `full` | 900 | 19 | 0 | 881 | 294 / 456 ms (n=19) | 4,199 |
+| `raw_stats` | 300 | 7 | 0 | 293 | 211 / 420 ms (n=7) | 4,478 |
+| `raw_xml` | 300 | 6 | 0 | 294 | 221 / 475 ms (n=6) | 5,173 |
+| `persona` | 300 | 7 | 0 | 293 | 351 / 543 ms (n=7) | 5,305 |
 
-- Requests sent, retries included: 42. Input tokens in all: 105,513.
+- Requests sent, retries included: 96. Input tokens in all: 272,291.
 - Latency is measured from this machine, network included, on successful calls that were not cached.
 
 ## Limits (provisional)
