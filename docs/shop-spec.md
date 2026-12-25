@@ -199,6 +199,23 @@ Within the month's pace, `burst` sets how uneven the gaps between orders are, an
 **Tastes drift too**: the emphasis among a person's interests shifts over half-years, more with `novelty`. It moves
 what they buy, never what suits them: affinity and `atypical` depend on the backstory and timeline only.
 
+## Seasons and sale events
+
+*Planned; being built.* Each category has its own year. Reference points, by our judgement and not from data:
+
+| | When | What happens |
+|---|---|---|
+| Black Friday to Cyber Monday | Thanksgiving week to the Monday after | the year's peak: electronics about 5-8x a normal week, home, toys and beauty 3-4x, clothing 2-3x, groceries and pet food almost flat; deeper and more frequent discounts |
+| December | until about the 20th | gifts, toys, festive goods; falls off sharply after |
+| January | | few orders, many returns (gifts, regretted deals); fitness and storage up |
+| Mid-July sale | one week | a smaller version of Black Friday |
+| Back to school | August to early September | school, dorm, children's clothes, laptops |
+| Spring and summer | | garden, outdoor, cooling; heating and coats in autumn |
+
+People respond differently: thrifty buyers wait for the sales, impulsive ones pick up things they had not
+planned, others ignore them. Background sales follow the same calendar. A deal bought in sale week is
+ordinary behaviour: it is atypical only if it does not fit the person.
+
 ## Store records (JSONL in `store/`, exactly these fields)
 
 - **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}, predecessor_sku,
