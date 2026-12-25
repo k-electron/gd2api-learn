@@ -31,11 +31,14 @@ def plan(items: list[Item], model: str) -> dict[str, int]:
     }
 
 
-def run(client, items: list[Item], *, fresh: bool = False, repeat: int = 0, workers: int = 4) -> Path:
+def run(
+    client, items: list[Item], *, fresh: bool = False, repeat: int = 0, workers: int = 4,
+    name: str = "", report=write_report,
+) -> Path:
     mock = bool(getattr(client, "mock", False))
     started = time.time()
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(started))
-    out = RUNS_DIR / f"{'mock' if mock else 'live'}-{stamp}"
+    out = RUNS_DIR / f"{'mock' if mock else 'live'}-{name}{stamp}"
     out.mkdir(parents=True, exist_ok=True)
 
     sent_before = client.sent
@@ -78,7 +81,7 @@ def run(client, items: list[Item], *, fresh: bool = False, repeat: int = 0, work
     write_jsonl(out / "items.jsonl", items)
     write_jsonl(out / "results.jsonl", results)
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    write_report(out)
+    report(out)
     if stopped:
         print(f"\nSTOPPED EARLY after {len(results)}/{len(items)} items. {stopped}")
         print(f"Saved to {out}. Run the same command again to resume; answers so far are cached.")

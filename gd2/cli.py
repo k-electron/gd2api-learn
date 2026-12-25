@@ -1,4 +1,4 @@
-"""gd2 learn | data | plan | eval | repeat | report | quota"""
+"""gd2 learn | data | plan | eval | shop | repeat | report | quota"""
 
 from __future__ import annotations
 
@@ -39,10 +39,15 @@ def cmd_data(args):
 
 
 def cmd_plan(args):
-    from .run import load, plan
+    from .run import load
 
-    items = load(args.suite, args.limit)
-    p = plan(items, args.model)
+    show_plan(load(args.suite, args.limit), args.model)
+
+
+def show_plan(items, model):
+    from .run import plan
+
+    p = plan(items, model)
     limits = Quota().limits
     minutes = max(p["requests"] / limits.rpm, p["est_tokens"] / limits.tpm)
     print(f"requests    {p['requests']:>9,}  ({p['requests'] / limits.rpd:.0%} of our daily cap {limits.rpd:,})")
@@ -55,6 +60,32 @@ def cmd_eval(args):
 
     items = load(args.suite, args.limit)
     out = run(make_client(args), items, fresh=args.fresh)
+    print(f"\nreport: {out / 'report.md'}")
+
+
+def cmd_shop(args):
+    """The simulated shop. See docs/shop-spec.md."""
+    if args.action == "build":
+        from .shop.simulate import main as build
+
+        return build()
+
+    from .run import run
+    from .shop.score import write_shop_report
+
+    if args.action == "report":
+        if args.run_dir is None:
+            raise SystemExit("gd2 shop report needs --run-dir")
+        write_shop_report(args.run_dir)
+        return print(args.run_dir / "report.md")
+
+    from .shop.view import CONDITIONS, STORE_DIR, build as requests, load_store
+
+    store = load_store(STORE_DIR)
+    items = [i for c in args.condition or CONDITIONS for i in requests(store, c)[: args.limit]]
+    if args.action == "plan":
+        return show_plan(items, MODEL)
+    out = run(make_client(args), items, name="shop-", report=write_shop_report)
     print(f"\nreport: {out / 'report.md'}")
 
 
@@ -107,6 +138,11 @@ def main(argv=None):
     add("plan", cmd_plan, "what an eval would cost; sends nothing", suites=True)
     s = add("eval", cmd_eval, "run suites and write a report", suites=True, mock=True)
     s.add_argument("--fresh", action="store_true", help="ignore cached answers")
+    s = add("shop", cmd_shop, "simulated shop: will this order come back?", mock=True)
+    s.add_argument("action", choices=["build", "plan", "eval", "report"])
+    s.add_argument("--condition", action="append", help="no_history, raw, raw_stats, raw_xml or persona; repeatable")
+    s.add_argument("--limit", type=int, help="first N requests of each condition")
+    s.add_argument("--run-dir", type=Path)
     add("repeat", cmd_repeat, "are identical requests answered identically?", suites=True, mock=True)
     s = add("report", cmd_report, "rebuild a report from saved results; sends nothing")
     s.add_argument("run_dir", type=Path)
