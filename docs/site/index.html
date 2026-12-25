@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>gd2api-learn architecture</title>
+<meta name="claude:search" content="Interactive architecture guide to gd2api-learn, a repo that tests Google's Gemini Decisions API on the free tier. Eight diagrams show the parts, the life of one request, the quota guard, a run, the data contracts, and the simulated shop with its wall, tables and return model. Pick a diagram, then zoom it, search it or trace its connections.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&display=swap">
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: light-dark(#fff, #1a1a19);
+    --ink: light-dark(#000, #fff);
+    --soft: light-dark(#4a4a47, #d8d8d4);
+    --line: light-dark(#d8d8d4, #4a4a47);
+    --accent: #ffe600;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 1200px; padding: 20px 16px 48px;
+    background: var(--ground); color: var(--ink);
+    font: 16px/1.5 "Hanken Grotesk", system-ui, sans-serif;
+  }
+  h1 { font-size: 1.25rem; line-height: 1.3; margin: 0; }
+  h2 { font-size: 1.5rem; line-height: 1.25; margin: 24px 0 6px; text-wrap: balance; }
+  p { margin: 0; max-width: 68ch; }
+  header p, footer { color: var(--soft); }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  nav a {
+    display: flex; align-items: center; justify-content: center; min-height: 44px;
+    font-weight: 600; text-decoration: none;
+  }
+  #names { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 16px;
+           background: var(--line); border: 1px solid var(--line); }
+  #names a { background: var(--ground); }
+  #names a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  #names a[aria-current] { background: var(--accent); color: #000; }
+
+  #frame { height: clamp(560px, 88vh, 1000px); margin: 16px -16px 0; border: solid var(--line); border-width: 1px 0; }
+  #frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #step { display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; }
+  #step a { padding: 0 12px; white-space: nowrap; border: 1px solid var(--line); }
+  footer { margin-top: 32px; }
+  footer p + p { margin-top: 12px; }
+
+  @media (min-width: 640px) {
+    #names { grid-template-columns: repeat(8, 1fr); }
+    #frame { margin-inline: 0; border-width: 1px; }
+  }
+  /* Diagrams are tall: with the text beside them, more of each one fits on the screen. */
+  @media (min-width: 900px) {
+    body { display: grid; grid-template: repeat(4, auto) 1fr / 280px minmax(0, 1fr); column-gap: 32px; }
+    main { display: contents; }
+    header, #names, #words, footer, #step { grid-column: 1; }
+    #names { grid-template-columns: repeat(2, 1fr); }
+    #frame { grid-area: 1 / 2 / span 5; height: clamp(560px, calc(100vh - 40px), 1100px); margin: 0; }
+    #step { margin-top: 24px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>gd2api-learn architecture</h1>
+  <p>How a repo that tests Google's Gemini Decisions API is put together, in eight diagrams.</p>
+</header>
+<nav id="names" aria-label="Diagrams"></nav>
+<main>
+  <div id="words" aria-live="polite">
+    <h2 id="point"></h2>
+    <p id="text"></p>
+  </div>
+  <div id="frame"></div>
+  <nav id="step" aria-label="Previous and next diagram"></nav>
+</main>
+<footer>
+  <p>Colours: green is code that does work, purple is stored data, red is a guard, orange is a wait, stop or error,
+    blue is where you start or what you read, grey is outside the repo.</p>
+  <p>The full guide, with the reasons and the tests behind each part, is docs/architecture.md in the repo.
+    Diagrams drawn with <a href="https://github.com/tt-a1i/archify">Archify</a>.</p>
+</footer>
+<script>
+  const diagrams = [
+    ["overview", "Parts", "Everything goes out through one client",
+      "Lessons and test runs never contact Google themselves. They ask the client, which checks the answer cache and the quota guard first."],
+    ["request", "Request", "Only a new question costs quota",
+      "The client looks for a saved answer first. Every attempt it does send is counted, including retries and failures."],
+    ["quota", "Quota", "Four checks stand before every send",
+      "A failed check waits or stops, and never sends anyway. Our limits are set at 80% of the free limits Google publishes."],
+    ["run", "Run", "A run can stop at any time and pick up again",
+      "Four workers send the items. If a run is stopped, its answers are saved, and the same command continues from the cache."],
+    ["contracts", "Data", "An item goes in, a result comes out",
+      "The report joins them by item_id. The expected answers stay on this machine and are never sent."],
+    ["shop", "Shop", "The model sees only what a real store would know",
+      "We invent shoppers and keep the true odds and outcomes behind a wall. They meet the model's answers only when we score."],
+    ["tables", "Tables", "Six store tables, and one hidden table of truth",
+      "Each test order, or checkout, has one row in truth: the real chance of a return and what happened."],
+    ["life", "Life", "A return is drawn by chance, not by a rule",
+      "Each person shops by their own tastes and habits. What they buy sets the chance of a return, and a random draw decides it."],
+  ];
+  const root = document.documentElement;
+  const $ = (id) => document.getElementById(id);
+  const darkMode = matchMedia("(prefers-color-scheme: dark)");
+  const theme = () => root.dataset.theme || (darkMode.matches ? "dark" : "light");
+
+  function link(d, text) {
+    const a = document.createElement("a");
+    a.href = "#" + d[0];
+    a.textContent = text;
+    return a;
+  }
+
+  let shown = "";
+  function show() {
+    const i = Math.max(0, diagrams.findIndex((d) => "#" + d[0] === location.hash));
+    const [name, label, point, text] = diagrams[i];
+    const src = name + ".html?theme=" + theme();
+    if (src === shown) return;
+    shown = src;
+    $("point").textContent = point;
+    $("text").textContent = text;
+    [...$("names").children].forEach((a, k) => k === i ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+    const before = diagrams[i - 1], after = diagrams[i + 1];
+    $("step").replaceChildren(
+      before ? link(before, "Previous: " + before[1]) : document.createElement("span"),
+      after ? link(after, "Next: " + after[1]) : "");
+    // A new frame each time: changing src would add an extra step to the Back button.
+    const frame = document.createElement("iframe");
+    frame.title = "Interactive diagram: " + label;
+    frame.src = src;
+    $("frame").replaceChildren(frame);
+  }
+
+  $("names").append(...diagrams.map((d) => link(d, d[1])));
+  addEventListener("hashchange", show);
+  darkMode.addEventListener("change", show);
+  new MutationObserver(show).observe(root, { attributeFilter: ["data-theme"] });
+  show();
+</script>
+</body>
+</html>

@@ -38,6 +38,8 @@ Writing the code showed that three pass marks were open to interpretation:
 - **Question 6.** "Similar" means that the 95% interval rules out being 10 or more points worse for
   people who break type. There are few of them, so undecided is a likely outcome. A clear disadvantage falls short even if it is
   smaller than 10 points.
+  It can hold up only if the model is also clearly better than guessing for people who break type; otherwise a
+  model that guesses for everyone would pass. Not clearly better is undecided, clearly worse falls short.
 - **Question 7.** "Less certain" means that likelihoods vary less where there is little data. "Still
   calibrated" uses the marks of question 1. New customers and new products must both hold up; one of them
   being confident and wrong is enough to fall short.
