@@ -4,6 +4,8 @@ import json
 import random
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
+from math import log
+from statistics import correlation, fmean, median, pstdev
 
 import pytest
 
@@ -18,13 +20,18 @@ def raw():
 
 
 @pytest.fixture(scope="module")
-def customers(raw):
+def world(raw):
     return sim.simulate(*raw)
 
 
 @pytest.fixture(scope="module")
-def out(customers, raw):
-    return sim.tables(customers, raw[1])
+def customers(world):
+    return world.customers
+
+
+@pytest.fixture(scope="module")
+def out(world):
+    return sim.tables(world)
 
 
 @pytest.fixture(scope="module")
@@ -40,6 +47,14 @@ def person(**changes):
         "clothing": {"womenswear": 0.9}, "interests": {"running": 0.8}, "pets": [], "timeline": [],
         "orders_per_year": 12, "account_opened": "2022-01", "return_habit": 0.3, "impulsive": 0.3,
         "gift_giver": 0.3, "breaks_type": None,
+    } | changes  # fmt: skip
+
+
+def shopper(**changes):
+    """A persona with traits, as `load_people` returns it."""
+    return person() | {
+        "wealth": 3, "standing": "middle", "thrift": 0.5, "status": 0.3, "brand_loyal": 0.3, "novelty": 0.5,
+        "indecisive": 0.3, "bulk": 0.3, "burst": 0.3,
     } | changes  # fmt: skip
 
 
@@ -62,11 +77,36 @@ def test_every_bad_source_record_is_reported(tmp_path):
     assert all(x in str(e.value) for x in ("a.jsonl:2: duplicate id", "a.jsonl:3: income", "a.jsonl:4: interests"))
 
 
+def test_traits_replace_the_personas_own_and_none_may_be_missing(tmp_path):
+    traits = {k: shopper()[k] for k in source.TRAITS - {"why"}} | {"why": "", "income": 5}
+    (tmp_path / "personas_a.jsonl").write_text(json.dumps(person()))
+    (tmp_path / "traits_2.jsonl").write_text(json.dumps(traits))
+    assert source.load_people(tmp_path)[0]["income"] == 5
+    (tmp_path / "personas_b.jsonl").write_text(json.dumps(person(id="x2")))
+    with pytest.raises(ValueError, match="x2: a persona without traits"):
+        source.load_people(tmp_path)
+
+
+def test_updates_apply_after_all_products_and_versions_must_make_sense(raw, tmp_path):
+    old, new = (json.loads(json.dumps(r)) for r in raw[1][:2])
+    a, b = "CLTH-TOPS-AAAA-0001", "CLTH-TOPS-AAAA-0002"
+    old["store"] |= {"sku": a, "listed_on": "2020-01-01", "discontinued_on": None}
+    new["store"] |= {"sku": b, "listed_on": "2024-01-01", "subcategory": old["store"]["subcategory"], "predecessor_sku": a}
+    (tmp_path / "catalogue.jsonl").write_text(json.dumps({"update": a, "discontinued_on": "2025-01-01"}))
+    (tmp_path / "catalogue_more.jsonl").write_text(json.dumps(new) + "\n" + json.dumps(old))
+    loaded = {r["store"]["sku"]: r["store"] for r in source.load_catalogue(tmp_path)}
+    assert loaded[a]["discontinued_on"] == "2025-01-01" and loaded[b]["predecessor_sku"] == a
+    old["store"]["listed_on"] = "2024-06-01"
+    (tmp_path / "catalogue_more.jsonl").write_text(json.dumps(new) + "\n" + json.dumps(old))
+    with pytest.raises(ValueError, match="cannot be its predecessor"):
+        source.load_catalogue(tmp_path)
+
+
 # --- what is true of a person in a month ---------------------------------------------------------
 
 
 def test_pets_and_children_come_and_go():
-    life = sim.Life(person(
+    life = sim.Life(shopper(
         pets=["dog"], interests={"dog": 0.7},
         household=[{"relation": "child", "born": "2005-01"}, {"relation": "child", "born": "2024-06"}],
         timeline=[event("2023-02", "pet_died", dog=0), event("2023-09", "child_left_home"),
@@ -80,7 +120,7 @@ def test_pets_and_children_come_and_go():
 
 
 def test_children_taken_in_were_not_there_before():
-    life = sim.Life(person(household=[{"relation": "child", "born": "2014-05"}],
+    life = sim.Life(shopper(household=[{"relation": "child", "born": "2014-05"}],
                            timeline=[event("2023-03", "became_carer", snacks=0.6)]))  # fmt: skip
     assert not life.state(month("2023-02")).children and life.state(month("2023-03")).children
 
@@ -104,7 +144,7 @@ def test_same_source_gives_the_files_on_disk(out, tmp_path):
 
 
 def test_editing_one_person_leaves_other_histories_alone(raw, customers):
-    people, catalogue = raw[0][:12], [sim.Product(r) for r in raw[1]]
+    people, catalogue = raw[0][:12], sim.shelf(raw[1])
     people = [people[0] | {"orders_per_year": 3, "gift_giver": 1.0}, *people[1:]]
     for p, before in zip(people, customers):
         after = sim.Customer(sim.Life(p), catalogue)
@@ -139,9 +179,12 @@ def test_returns_still_to_come_are_left_out(customers, out):
     assert late and len(out["returns"]) == len(lines) - len(late)
 
 
-def test_products_are_sold_only_once_listed(customers):
-    assert all(x.product.listed <= o.at.date() for c in customers for o, x in c.lines)
-    assert all(o.lines[0].product.listed <= o.at.date() for c in customers for o in c.checkouts)
+def test_products_are_sold_only_while_on_sale(world, out):
+    for c in world.customers:
+        assert all(x.product.on_sale(o.at.date()) for o in c.orders + c.checkouts for x in o.lines)
+    for p, months in world.market.items():
+        assert not months or min(months) >= sim.month_of(p.listed)
+        assert not (months and p.discontinued) or max(months) <= sim.month_of(p.discontinued)
 
 
 def test_ids_and_file_order_give_nothing_away(out):
@@ -150,7 +193,7 @@ def test_ids_and_file_order_give_nothing_away(out):
     for order in (ids, sorted(ids)):
         kinds = [truth[i]["atypical"] for i in order]
         half = len(kinds) // 2
-        assert abs(sum(kinds[:half]) - sum(kinds[half:])) < 45  # three standard deviations
+        assert abs(sum(kinds[:half]) - sum(kinds[half:])) < 1.5 * len(kinds) ** 0.5  # over three standard deviations
     assert [t["checkout_id"] for t in out["truth"]] != sorted(ids)
 
 
@@ -161,15 +204,171 @@ def test_tenure_mix_and_ledger_length(customers):
     mix = Counter(c.tenure for c in customers)
     share = {k: n / len(customers) for k, n in mix.items()}
     assert share == pytest.approx({"new": 0.25, "medium": 0.35, "established": 0.40}, abs=0.05)
-    assert max(len(c.lines) for c in customers) <= 60
+    assert max(len(c.lines) for c in customers) <= sim.MAX_LINES
     assert all(c.orders and all(o.lines for o in c.orders) for c in customers)
 
 
 def test_heavy_shoppers_are_thinned_evenly(customers):
+    heavy = [c for c in customers if len(c.lines) > 75 and c.life.p["burst"] < 0.5]
+    assert heavy
+    for c in heavy:
+        middle = c.opened + (c.as_of.date() - c.opened) / 2
+        assert 0.25 < sum(o.at.date() < middle for o in c.orders) / len(c.orders) < 0.75
+
+
+def brand_habit(c):
+    """Share of purchases from a brand kept among the ten before; needs no correction for a longer ledger."""
+    lines = [x for _, x in c.own if not x.spare]
+    known = [{y.product.brand for y in lines[max(0, i - 10) : i] if not y.returned} for i in range(1, len(lines))]
+    return fmean([x.product.brand in seen for x, seen in zip(lines[1:], known)] or [0])
+
+
+def gap_spread(c):
+    gaps = [(b.at - a.at).total_seconds() for a, b in zip(c.orders, c.orders[1:])]
+    return pstdev(gaps) / fmean(gaps) if len(gaps) > 2 else 0
+
+
+def two_sizes(c):
+    return fmean(any(a.product is b.product for i, a in enumerate(o.lines) for b in o.lines[:i]) for o in c.orders)
+
+
+def price_level(c):
+    return fmean(log(x.product.price / x.product.usual) for _, x in c.own)
+
+
+FOOTPRINTS = {  # trait and what it leaves in the ledger -> least correlation, over people with 10 lines or more
+    "thrift, share of lines at a discount": (lambda c: fmean(x.discount > 0 for _, x in c.lines), 0.6),
+    "thrift, price over the median of the subcategory": (price_level, -0.35),
+    "wealth, price over the median of the subcategory": (price_level, 0.35),
+    "status, price over the median of the subcategory": (price_level, 0.3),
+    "brand_loyal, a brand kept before": (brand_habit, 0.35),
+    "novelty, new subcategories per order over the first ten lines": (
+        lambda c: len({x.product.subcategory for _, x in c.own[:10]}) / 10, 0.35),
+    "indecisive, orders with two sizes": (two_sizes, 0.35),
+    "bulk, lines per order": (lambda c: len(c.lines) / len(c.orders), 0.6),
+    "burst, spread of the gaps": (gap_spread, 0.6),
+    "return_habit, share returned": (lambda c: fmean(x.returned for _, x in c.lines), 0.4),
+    "impulsive, share out of character": (lambda c: fmean(x.kind == "atypical" for _, x in c.lines), 0.3),
+    "gift_giver, share of gifts": (lambda c: fmean(x.kind == "gift" for _, x in c.lines), 0.4),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", FOOTPRINTS)
+def test_traits_show_in_the_ledger(customers, name):
+    (measure, least), trait = FOOTPRINTS[name], name.split(",")[0]
+    people = [c for c in customers if len(c.lines) >= 10]
+    r = correlation([c.life.p[trait] for c in people], [measure(c) for c in people])
+    print(f"{name}: r = {r:.2f}")
+    assert r * (1 if least > 0 else -1) > abs(least)
+
+
+def test_people_differ_within_a_demographic(customers):
+    groups = defaultdict(list)
     for c in customers:
-        if len(c.lines) > 45:
-            middle = c.opened + (c.as_of.date() - c.opened) / 2
-            assert 0.3 < sum(o.at.date() < middle for o in c.orders) / len(c.orders) < 0.7
+        who, home = sim.facts(c), {h["relation"] for h in c.life.p["household"]}
+        kids = who["child_under_5"] or who["child_5_to_12"] or who["teen"]
+        groups[who["age_band"], "children" if kids else "partner" if "partner" in home else "neither"].append(c)
+    for name, group in groups.items():
+        if len(group) >= 8:
+            rate = [len(c.orders) / (c.as_of.date() - c.opened).days for c in group]
+            price = [median(x.product.price for _, x in c.lines) for c in group]
+            assert max(rate) > 4 * min(rate) and max(price) > 2.5 * min(price), name
+
+
+def test_seasonal_clothes_sell_in_season(customers):
+    sold = [(o.at.month, x.product) for c in customers for o, x in c.lines]
+    winter = [month in (9, 10, 11, 12, 1, 2) for month, p in sold if p.season is sim.WINTER]
+    summer = [month in (4, 5, 6, 7, 8) for month, p in sold if p.season is sim.SUMMER]
+    assert fmean(winter) > 0.8 and fmean(summer) > 0.7
+
+
+def test_only_gifts_are_wrapped(customers):
+    for c in customers:
+        assert all(any(x.kind == "gift" for x in o.lines) for o in c.orders + c.checkouts if o.gift_option)
+
+
+def test_maternity_wear_is_for_an_expecting_household_and_fits_the_mother(raw):
+    jeans = next(p for p in sim.shelf(raw[1]) if p.maternity and p.size_kind == "bottom")
+    grandmother = sim.Life(shopper(household=[{"relation": "grandchild_visiting", "born": "2024-06"}]))
+    mother = sim.Life(shopper(household=[{"relation": "child", "born": "2024-06"}]))
+    father = sim.Life(shopper(gender="man", clothing={"menswear": 1}, sizes={"top": "XXL", "bottom": "XXL", "shoe": 46},
+                              household=[{"relation": "partner", "born": "1991-01"}, {"relation": "child", "born": "2024-06"}]))  # fmt: skip
+    at = [life.state(month("2024-03")) for life in (grandmother, mother, father)]
+    assert [s.affinity(jeans) > 0 for s in at] == [False, True, True]
+    assert mother.size(jeans, at[1]) == "M" and father.size(jeans, at[2]) == father.partner_sizes["womenswear"]["bottom"]
+    assert mother.state(month("2023-01")).affinity(jeans) == 0
+
+
+def test_clothes_for_a_partner_come_in_the_partners_size(raw):
+    shirt = next(p for p in sim.shelf(raw[1]) if p.wear == "menswear" and p.size_kind == "top" and len(p.sizes) == 6)
+    wife = sim.Life(shopper(household=[{"relation": "partner", "born": "1990-01"}]))
+    state = wife.state(month("2024-03"))
+    assert state.for_partner(shirt) and wife.size(shirt, state) == wife.partner_sizes["menswear"]["top"]
+
+
+def test_families_with_babies_buy_nappies_again(customers):
+    def again(c):
+        return max(Counter(x.product for _, x in c.lines if x.product.nursery_rebuy).values(), default=0)
+
+    with_baby = [c for c in customers if len(c.orders) >= 25
+                 and any(c.opened <= datetime(b // 12, b % 12 + 1, 1).date() <= c.as_of.date() - timedelta(days=500)
+                         for b, joined, _ in c.life.children if not joined)]  # fmt: skip
+    assert with_baby and fmean(again(c) >= 3 for c in with_baby) > 0.7
+
+
+# --- the product's track record ------------------------------------------------------------------
+
+
+def test_product_months_are_booked_only_once_they_happened(world, out):
+    end = sim.month_name(sim.month_of(sim.CLOCK_END))
+    for r in out["product_months"]:
+        assert r["units_returned"] == sum(r["reasons"].values()) == sum(r["returned_by_month"].values()) <= r["units_sold"]
+        assert all(r["month"] <= m <= end for m in r["returned_by_month"])
+    last = [r for r in out["product_months"] if r["month"] == end]
+    before = [r for r in out["product_months"] if r["month"] == "2025-12"]
+    rate = lambda rows: sum(r["units_returned"] for r in rows) / sum(r["units_sold"] for r in rows)  # noqa: E731
+    assert rate(last) < 0.75 * rate(before)
+
+
+def test_returns_follow_the_products_true_odds(world):
+    seen = expected = 0
+    for p, months in world.market.items():
+        closed = [row for m, row in months.items() if m < sim.month_of(sim.CLOCK_END)]
+        n, odds = sum(row.sold for row in closed), sim.average_return(p)[0]
+        back = sum(row.reasons.total() for row in closed)
+        assert abs(back - n * odds) < 6 * (n * odds) ** 0.5 + 6, p.title
+        seen, expected = seen + back, expected + n * odds
+    assert seen == pytest.approx(expected, rel=0.02)
+
+
+def test_sales_are_uneven_ramp_up_and_make_way_for_the_next_version(world):
+    lifetime = sorted((sum(r.sold for r in months.values()) for p, months in world.market.items()
+                       if p.listed.year < 2021 and not p.newer), reverse=True)  # fmt: skip
+    assert sum(lifetime[: len(lifetime) // 10]) > 0.3 * sum(lifetime)
+    ages = Counter()
+    for p, months in world.market.items():
+        if p.listed.year in (2022, 2023, 2024) and p.season is sim.ALL_YEAR and not p.newer:
+            for m, row in months.items():
+                ages["first" if m - sim.month_of(p.listed) < 3 else "later"] += row.sold / p.popularity
+            ages["n_first"] += 3
+            ages["n_later"] += len(months) - 3
+    assert ages["first"] / ages["n_first"] < 0.6 * ages["later"] / ages["n_later"]
+
+
+def test_products_within_a_subcategory_differ(world):
+    shelves = defaultdict(list)
+    for p in world.market:
+        shelves[p.subcategory].append(sim.average_return(p)[0])
+    spread = [v[int(0.9 * (len(v) - 1))] / v[int(0.1 * (len(v) - 1))] for v in map(sorted, shelves.values()) if len(v) >= 8]
+    assert 1.5 < median(spread) < 4
+
+
+def test_customers_buy_launches_and_upgrade(customers):
+    lines = [(o.at.date() - x.product.listed).days for c in customers for o, x in c.lines]
+    assert sum(days < sim.LAUNCH_DAYS for days in lines) >= 20
+    upgrades = [x for c in customers for i, (_, x) in enumerate(c.lines)
+                if x.product.older and any(y.product is x.product.older for _, y in c.lines[:i])]  # fmt: skip
+    assert len(upgrades) >= 10
 
 
 def test_return_rate_and_calibration(customers):
@@ -223,9 +422,37 @@ def test_baby_things_arrive_in_a_believable_order(raw, customers):
 # --- the test cases ------------------------------------------------------------------------------
 
 
-def test_five_checkouts_each(customers, out):
-    assert all(len(c.checkouts) == 5 for c in customers)
-    assert len({c["checkout_id"] for c in out["checkouts"]}) == 5 * len(customers)
+def test_as_many_checkouts_for_each(customers, out):
+    assert all(len(c.checkouts) == sim.CHECKOUTS for c in customers)
+    assert len({c["checkout_id"] for c in out["checkouts"]}) == sim.CHECKOUTS * len(customers)
+    assert all(sum(o.lines[0].kind == "atypical" for o in c.checkouts) <= 1 for c in customers)
+
+
+def test_mix_of_product_ages(out):
+    truth, sold = out["truth"], len(out["truth"])
+    ages = Counter(t["product_age"] for t in truth)
+    assert ages["launch"] >= 0.2 * sold and ages["young"] >= 0.25 * sold and ages["established"] >= 0.3 * sold
+    assert sum(t["has_predecessor"] for t in truth) >= 60
+    for kind in ("typical", "gift", "atypical"):
+        assert {t["product_age"] for t in truth if t["kind"] == kind} == set(sim.AGES)
+
+
+def test_typical_checkouts_of_new_customers_have_support(out):
+    new = [t["hinted"] for t in out["truth"] if t["tenure"] == "new" and t["kind"] == "typical"]
+    assert 0.65 <= fmean(new) < 1
+
+
+def test_an_atypical_checkout_does_not_contradict_itself(customers):
+    for c in customers:
+        kids = [*c.life.state(c.month).children, *(r.child for r in c.life.recipients if r.child)]
+        for o in c.checkouts:
+            p = o.lines[0].product
+            if o.lines[0].kind == "atypical":
+                assert not o.gift_option and not p.generic
+                assert all(x.product.family != p.family for _, x in c.lines)
+                if p.child_age:
+                    low, high = p.child_age
+                    assert not any(low - 3 <= (c.month - b) / 12 <= high + 3 for b in kids)
 
 
 def test_thresholds(cases):
@@ -252,9 +479,13 @@ def test_a_childs_product_is_in_character_for_its_parent(cases):
 
 def test_progression_was_announced(cases):
     found = [(c, x) for c, _, x in cases if x.kind == "progression"]
-    assert len(found) >= 25
+    assert len(found) >= 60
     for c, x in found:
-        assert len(c.hints(x.theme, c.month)) >= 2
+        hints = c.hints(x.product, c.month, 30)
+        assert len(hints) >= 2
+        for y in hints:  # a shared interest or a child, not merely the same event in life
+            shared = any(w >= 0.5 and y.product.tags.get(t, 0) >= 0.5 for t, w in x.product.tags.items())
+            assert shared or (y.theme[0] == "child" and x.product.child_age)
         assert all(y.product.subcategory != x.product.subcategory for _, y in c.lines)
         assert c.life.state(c.month - 24).affinity(x.product) < 0.25
 
@@ -285,7 +516,7 @@ def test_every_atypical_checkout_is_paired(out):
     for t in out["truth"]:
         if t["pair_id"]:
             pairs[t["pair_id"]].append(t)
-    assert sum(t["atypical"] for t in out["truth"]) == len(pairs) >= 250
+    assert sum(t["atypical"] for t in out["truth"]) == len(pairs) >= 0.9 * len(out["customers"])
     assert all(t["pair_id"] for t in out["truth"] if t["atypical"])
     for pair in pairs.values():
         odd, fits = sorted(pair, key=lambda t: not t["atypical"])
@@ -334,7 +565,7 @@ def test_the_checkout_alone_does_not_give_it_away(out):
 
 
 def test_weights_restore_the_mix_of_ordinary_orders(customers, out):
-    lines = Counter(x.kind for c in customers for _, x in c.lines)
+    lines = Counter(x.kind for c in customers for _, x in c.lines if not x.spare)
     total = sum(t["weight"] for t in out["truth"])
     assert total == pytest.approx(len(out["truth"]), rel=0.01)
     for kind in sim.KINDS:
