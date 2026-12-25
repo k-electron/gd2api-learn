@@ -18,7 +18,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any, Callable, Sequence
 
-from gd2.shop.view import STORE_DIR, Store, base_sku, load_store, when
+from gd2.shop.view import STORE_DIR, Store, base_sku, load_store, visible_orders, when
 
 SETTLED = timedelta(days=30)  # an order this old without a return is counted as kept
 SMOOTHING = 5  # a customer or product rate starts as this many orders at the store-wide rate
@@ -177,6 +177,12 @@ def features(x: Line, mine: Sequence[Line], same_product: Sequence[Line], base: 
     ]
 
 
+def order_features(x: Line, categories: Sequence[str]) -> list[float]:
+    """What the order itself shows, without the customer or the product's past."""
+    return [*(float(x.category == c) for c in categories[1:]), math.log(max(x.price, 0.01)), float(x.size is not None),
+            x.discount, float(x.qty > 1), float(x.gift), float(x.elsewhere)]
+
+
 def _sigmoid(z: float) -> float:
     return 1 / (1 + math.exp(-max(-35.0, min(35.0, z))))
 
@@ -259,7 +265,8 @@ def _summary(c: Line, mine: Sequence[Line], counted: tuple[int, int]) -> str:
 
 def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
     """{checkout_id: {baseline: probability of return, or 0-1 rating of how unusual the order is}},
-    plus `summary`, `category`, `product` and `items_past_year`, which describe the order and the customer.
+    plus facts about the order and the customer: `category`, `subcategory`, `product`, `order` (features of the
+    order alone), `category_seen` (among the past orders that a request lists), `summary`, `items_past_year`.
 
     Store-wide rates, category rates and the regression are fixed at the earliest checkout, so they
     cannot include anything later. Customer and product figures run up to each checkout.
@@ -288,6 +295,8 @@ def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
     known, outcomes = [describe(x) for x in settled], [x.returned_by(cutoff) for x in settled]
     model = Logistic(known, outcomes)
     full = Logistic([f + track.features(x) for f, x in zip(known, settled)], outcomes)
+    seen = {c["checkout_id"]: {store.products[base_sku(row["sku"])]["category"] for o in visible_orders(store, c) for row in o["lines"]}
+            for c in store.checkouts}
     out = {}
     for c in checkouts:
         mine = [y for y in by_customer[c.customer] if y.at < c.at]
@@ -306,7 +315,10 @@ def predict(store_dir: Path = STORE_DIR) -> dict[str, dict[str, Any]]:
             "never_bought": (first_kind + first_category) / 2,
             "unusual_share": sum(_unusual_share(c, mine, sold[k], k) for k in sold) / 2,
             "category": c.category,
+            "subcategory": c.subcategory,
             "product": sku,
+            "order": order_features(c, categories),
+            "category_seen": c.category in seen[c.key],
             "summary": _summary(c, mine, (back, units)),
             "items_past_year": sum(y.at > c.at - timedelta(days=365) for y in mine),
         }

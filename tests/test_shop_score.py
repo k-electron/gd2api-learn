@@ -76,7 +76,7 @@ def world(tmp_path_factory):
         as_of = datetime(2026, 9, 1) + timedelta(days=n % 60)
         tenure, length = (("new", 3), ("medium", 12), ("established", 30))[n % 3]
         for k in range(length):
-            p = rng.choice([p for p in products if p["category"] in likes])
+            p = rng.choice([p for p in products if (p["category"] in likes) is (length < 12 or k > 1)])  # two early strays
             at = as_of - timedelta(days=5 + rng.randrange(1500))
             oid = f"o{n}-{k}"
             orders.append({"order_id": oid, "customer_id": who, "ordered_at": at.isoformat(), "gift_option": False,
@@ -441,7 +441,8 @@ def test_near_perfect_model(world, tmp_path):
     assert main[2] == "100.0%"
     rates, sizes = zip(*(x.split(", n=") for x in split[1:]))
     assert rates == ("100.0%", "100.0%", "50.0%")  # clean, both hinted, and no hint: all ties
-    assert int(sizes[0]) + int(sizes[1]) == int(main[1]) and int(sizes[1]) > 0
+    assert main[5] == "100.0%" and 0 < int(main[1]) < int(main[4])  # the main test is part of all hinted pairs
+    assert int(sizes[0]) + int(sizes[1]) == int(main[4]) and int(sizes[1]) > 0
     assert "favours the simple rule" in odd
     assert "Left out for having too few pairs to conclude anything: `raw`" in odd
 
@@ -600,6 +601,74 @@ def test_little_data_verdict_reads_its_groups(monkeypatch):
     assert groups_run(monkeypatch, spread=0.2, calibration_gap=0.06, steady=-1) == -1
     assert groups_run(monkeypatch, calibration_gap=0.2) == 0  # wrong, but less certain
     assert groups_run(monkeypatch, n=score.MIN_ORDERS - 1) is None
+
+
+def test_question_five_uses_the_harder_pairs(monkeypatch):
+    """The model wins every hinted pair except those whose odd order is in a familiar category."""
+    cases = {}
+    for n in range(60):
+        familiar = n < 30
+        odd = case(f"a{n}", "atypical", pair=n)
+        fit = case(f"b{n}", "typical", pair=n)
+        odd.category_seen, fit.hinted = familiar, n % 10 > 0
+        for c, model, rule in ((odd, 0.2 if familiar else 0.9, 0.9), (fit, 0.5, 0.1)):
+            c.values["atypical"] = {"full": model, score.RULE: rule}
+            cases[c.id] = c
+    report = Report([], [], {"mock": False}, cases, {}, {})
+    got = report.pairs("full")
+    assert (got["main"]["n"], got["main"]["rate"]) == (27, 0) and (got["hinted"]["n"], got["hinted"]["rate"]) == (54, 0.5)
+    mark, why, numbers = report.spots_misfits()
+    assert mark == -1 and "0.0% of 27 pairs right" in why and "On all 54 hinted pairs: 50.0%" in why
+    assert numbers["pairs"] == 27 and numbers["all_hinted"]["n"] == 54
+
+
+def test_category_seen_reads_only_the_listed_orders(tmp_path, monkeypatch):
+    book, shoe = order_line(product("Books", 0)), order_line(product("Shoes", 0), "39")
+    orders = [("1", "a", "2026-01-01", book), ("2", "a", "2026-02-01", shoe), ("3", "a", "2026-03-01", shoe), ("4", "b", "2026-01-01", book)]
+    store = tiny_store(tmp_path, orders, [("4", "2026-01-09")], book)
+    assert baselines.predict(store)["k"]["category_seen"]
+    monkeypatch.setattr("gd2.shop.view.VISIBLE_LINES", 2)
+    got = baselines.predict(store)["k"]
+    assert not got["category_seen"] and got["never_bought"] == 0  # the rule still reads the whole ledger
+
+
+def odd_world(everyday):
+    """200 pairs in one half of the shop, plus orders of everyday goods, which are never the odd order."""
+    rng, out = random.Random(4), []
+    for n in range(200):
+        shelf, price = f"s{rng.randrange(8)}", rng.random()
+        for kind, who in (("atypical", n), ("typical", (n + 7) % 200)):
+            c = case(f"{kind}{n}", kind, pair=n, customer=f"c{who}")
+            c.subcategory, c.order = shelf, [price]
+            out.append(c)
+    for n in range(everyday):
+        c = case(f"e{n}", customer=f"c{n % 200}")
+        c.subcategory, c.order = f"e{n % 4}", [rng.random()]
+        out.append(c)
+    return out
+
+
+def test_the_order_alone():
+    def auroc(cases):
+        got = score.order_alone(cases)
+        assert set(got) == {c.id for c in cases}
+        return m.auroc([got[c.id] for c in cases], [c.atypical for c in cases])
+
+    assert auroc(odd_world(0)) == pytest.approx(0.5, abs=0.06)  # pairs give nothing away, and twins do not mislead it
+    assert auroc(odd_world(200)) == pytest.approx(0.75, abs=0.05)  # sure about 200 of 400 fitting orders: (1 + 0.5) / 2
+    gift = case("g", "gift")
+    assert "g" not in score.order_alone([*odd_world(10), gift])
+
+
+def test_unpaired_figures_come_with_their_reference(world, tmp_path):
+    text = section(shop_run(world, tmp_path, lambda t, c, rng: (t["p_return"], rng.random())), "Out-of-character orders")
+    data = json.loads((tmp_path / "live-1" / "report.json").read_text())["atypical"]
+    assert f"It reaches {data['order_alone']['auroc']['value']:.2f} (" in text
+    assert "Read every AUROC for atypical orders against that, not against 0.50." in text
+    unpaired = text.split("**All atypical orders against")[1]
+    assert unpaired.count("the order alone | ") >= 4  # overall, new to the customer, bought before, by tenure
+    assert "the order alone | " not in text.split("**All atypical orders against")[0]  # paired tables do not need it
+    assert data["full"]["minus_order"]["ci"] and "the order alone (" in unpaired
 
 
 def test_verdict_questions_match_the_goals():

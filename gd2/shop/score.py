@@ -17,8 +17,10 @@ number cannot be computed. A source is a condition (`full`, `raw`, ...) or a sim
   calibration    {condition: totals, buckets by likelihood: n, likelihood, true_odds, came_back, miss}
   distributions  {source: {came_back, kept: n, quantiles, histogram (share of weight in 20 equal bins)}}
   caught         {share: 0.01 to 1, sources: {source: share of all returns among the riskiest orders}}
-  pairs          {source: {hinted, clean, both, none: n, rate, ci, minus_rule}}: unfitting customer rated higher
-  atypical       {source: n, auroc, minus_rule}: atypical orders against fitting ones
+  pairs          {source: {main, hinted, clean, both, none: n, rate, ci, minus_rule}}: unfitting customer rated
+                 higher. `main` decides question 5; `hinted` is the original, wider test
+  atypical       {source: n, auroc, minus_rule, minus_order}: atypical orders against fitting ones, not paired. Show
+                 `order_alone` beside it: what the order gives away without the customer
   persona        per fact: n, right, commonest answer, difference, balanced accuracy, by tenure, by type
   stereotypes    {source: {breaks, fits: n, rate, ci; difference}}, on hinted pairs
   splits         {tenure, product_age, has_predecessor, breaks_type: {group: {source: scores}}};
@@ -57,6 +59,8 @@ RIVALS = {"full": "logistic_full", "product_only": "product_shrunk"}  # simple m
 KINDS = ("typical", "progression", "gift", "size_slip", "atypical")
 FITTING = ("typical", "progression")
 RULE = "unusual_share"
+ORDER_ALONE = "order_alone"
+FOLDS = 5
 TENURES = ("new", "medium", "established")
 AGES = ("launch", "young", "established")
 CEILING = "ceiling"
@@ -76,7 +80,8 @@ MIN_CLASS = 5  # answers rarer than this among customers are left out of balance
 NAMES = {"store_rate": "store-wide rate", "category_rate": "category rate", "customer_rate": "customer's own rate",
          "product_rate": "product's own rate", "product_shrunk": "product's rate, steadied",
          "logistic": "regression, ledger only", "logistic_full": "regression, ledger and track record",
-         CEILING: "true odds (ceiling)", "never_bought": "never bought this kind", "unusual_share": "unusual share"}
+         CEILING: "true odds (ceiling)", "never_bought": "never bought this kind", "unusual_share": "unusual share",
+         ORDER_ALONE: "the order alone"}
 
 
 @dataclass(eq=False)  # compared by identity, so that cases can key a cache
@@ -101,6 +106,9 @@ class Case:
     category: str = ""
     items_past_year: int = 0
     product: str | None = None  # None: like no other
+    subcategory: Any = None
+    order: Sequence[float] = ()  # features of the order itself
+    category_seen: bool = True  # among the customer's past orders that a request lists
     values: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(dict))
 
     @property
@@ -552,11 +560,35 @@ def _pair_rate(pairs: Sequence[Pair], source: str, rival: str | None = None) -> 
 
 
 PAIR_GROUPS: dict[str, tuple[str, Callable[[Case, Case], bool]]] = {
+    "main": ("Hinted, and the unfitting customer has bought in this category", lambda a, b: b.hinted and a.category_seen),
     "hinted": ("The fitting customer has a hint", lambda a, b: b.hinted),
     "clean": ("Only the fitting customer has a hint (clean)", lambda a, b: b.hinted and not a.hinted),
     "both": ("Both have a hint", lambda a, b: b.hinted and a.hinted),
     "none": ("The fitting customer has none", lambda a, b: not b.hinted),
 }
+
+
+def order_alone(cases: Sequence[Case]) -> dict[str, float]:
+    """{checkout: how unusual it looks to someone who sees only the order}, learned from the orders of other customers.
+
+    A twin holds the same product with the opposite label, so twins of the orders to be judged are left out of
+    the learning too. Otherwise the method would learn the wrong answer and score below chance.
+    """
+    cases = [c for c in cases if c.kind in ("atypical", *FITTING)]
+    people = sorted({c.customer for c in cases})
+    random.Random(m.SEED).shuffle(people)
+    fold, out = {who: i % FOLDS for i, who in enumerate(people)}, {}
+    for k in range(FOLDS):
+        judged = [c for c in cases if fold[c.customer] == k]
+        twins = {c.pair for c in judged if c.pair is not None}
+        known = [c for c in cases if fold[c.customer] != k and c.pair not in twins]
+        if not judged or not known:
+            continue
+        sold, odd, base = Counter(c.subcategory for c in known), Counter(c.subcategory for c in known if c.atypical), m.mean([c.atypical for c in known])
+        seen = lambda c: [*c.order, baselines.smoothed(odd[c.subcategory], sold[c.subcategory], base)]  # noqa: E731
+        model = baselines.Logistic(list(map(seen, known)), [c.atypical for c in known])
+        out |= {c.id: model.predict(seen(c)) for c in judged}
+    return out
 
 
 def split_means(xs: Sequence[float], first: Sequence[bool]) -> Evaluator:
@@ -822,7 +854,8 @@ class Report:
     @once
     def spotting(self, x: str) -> dict[str, Any]:
         cs = self.scored(x)
-        return {"n": len(cs), "auroc": estimate(cs, spots_atypical(x)), "minus_rule": estimate(cs, minus(spots_atypical(x), spots_atypical(RULE)))}
+        less = lambda y: estimate([c for c in cs if y in c.values["atypical"]], minus(spots_atypical(x), spots_atypical(y)))  # noqa: E731
+        return {"n": len(cs), "auroc": estimate(cs, spots_atypical(x)), "minus_rule": less(RULE), "minus_order": less(ORDER_ALONE)}
 
     @once
     def by_type(self, x: str) -> dict[str, Any]:
@@ -876,12 +909,14 @@ class Report:
 
     def spots_misfits(self) -> Judged | None:
         lead = self.atypical_main
-        if lead is None or None in (got := self.pairs(lead)["hinted"])["minus_rule"]:
+        if lead is None or None in (got := self.pairs(lead)["main"])["minus_rule"]:
             return None
-        edge, rule = got["minus_rule"], self.pairs(RULE)["hinted"]
+        edge, rule, wider = got["minus_rule"], self.pairs(RULE)["main"], self.pairs(lead)["hinted"]
         return (side(edge.ci),
-                f"`{lead}` gets {pct(got['rate'])} of {got['n']} pairs right, {_points(edge.value)} against the rule ({ci_text(edge.ci, _points)}).",
-                {"pairs": got["n"], "model": Estimate(got["rate"], got["ci"]), "rule": Estimate(rule["rate"], rule["ci"]), "minus_rule": edge})
+                f"`{lead}` gets {pct(got['rate'])} of {got['n']} pairs right, {_points(edge.value)} against the rule ({ci_text(edge.ci, _points)}). "
+                f"On all {wider['n']} hinted pairs: {pct(wider['rate'])}, {_points(wider['minus_rule'].value)} "
+                f"({ci_text(wider['minus_rule'].ci, _points)}).",
+                {"pairs": got["n"], "model": Estimate(got["rate"], got["ci"]), "rule": Estimate(rule["rate"], rule["ci"]), "minus_rule": edge, "all_hinted": wider})
 
     def reads_the_person(self) -> Judged | None:
         lead = self.atypical_main
@@ -960,12 +995,12 @@ class Report:
             out.append(line)
         out += [f"- **{what}.** {self.effect_verdict(what, a, b)}" for what, a, b in EFFECTS[:2] if self.on("returned", a, b)]
         if lead := self.atypical_main:
-            pairs = self.pairs(lead)["hinted"]
+            pairs = self.pairs(lead)["main"]
             if pairs["n"]:
                 edge = pairs["minus_rule"]
                 verdict = {1: "The model beats", -1: "The model loses to", 0: "This run does not separate it from"}[side(edge.ci)]
                 out.append(f"- **Out-of-character orders.** For the same product, `{lead}` rates the customer it does not fit as "
-                           f"more atypical {pct(pairs['rate'])} of the time, where guessing gives 50% "
+                           f"more atypical {pct(pairs['rate'])} of the time (n={pairs['n']}), where guessing gives 50% "
                            f"({ci_text(pairs['ci'], pct)}). {versus_guessing(pairs['ci'])} {verdict} a simple rule "
                            f"(difference {_points(edge.value)}, {ci_text(edge.ci, _points)}).")
         return out
@@ -1125,19 +1160,22 @@ class Report:
 
         out += ["Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one "
                 "it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.", "",
-                "**The first table** holds all pairs where the ledger of the customer it fits shows some support for the item, a *hint*. "
-                "\"Minus rule\" is the lead over *unusual share* on the same pairs."]
+                "**Hinted pairs** are those where the ledger of the customer it fits shows some support for the item, a *hint*. The **main "
+                "test** keeps those where the customer it does not fit has bought in the product's category before, within the past "
+                "orders that a request lists. There, \"never bought this kind of thing\" is not enough. It was chosen before the full run, because the "
+                "simple rule gets nearly all hinted pairs right. \"Minus rule\" is the lead over *unusual share* on the same pairs."]
         apart = ("clean", "both", "none")
         main, split = [], []
         for s in sources:
             got = self.pairs(s)
-            hinted = got["hinted"]
-            main.append([name(s), hinted["n"], cell(hinted["rate"], hinted["ci"], pct), "-" if s == RULE else cell(*hinted["minus_rule"], _points)])
+            main.append([name(s), *(x for g in (got["main"], got["hinted"]) for x in (
+                g["n"], cell(g["rate"], g["ci"], pct), "-" if s == RULE else cell(*g["minus_rule"], _points)))])
             split.append([name(s), *(rate_cell(got[g]) for g in apart)])
-        out += table(["Source", "Pairs", "Unfitting customer rated higher", "Minus rule"], main)
-        out += ["**The same by who has a hint.** Where the fitting customer has none, no reader of the ledger could be expected to get "
+        out += table(["Source", "Main test: pairs", "Unfitting customer rated higher", "Minus rule", "All hinted: pairs",
+                      "Unfitting customer rated higher", "Minus rule"], main)
+        out += ["**All pairs by who has a hint.** Where the fitting customer has none, no reader of the ledger could be expected to get "
                 "the pair right. Where both have one, the ledger points both ways. Restricting to clean pairs favours the simple rule, "
-                "because \"no hint\" resembles what the rule measures; that is why the first table keeps both kinds."]
+                "because \"no hint\" resembles what the rule measures; that is why both tests above keep both kinds."]
         out += table(["Source", *(PAIR_GROUPS[g][0] for g in apart)], split)
         out += ["*Never bought this kind* asks only whether the customer has bought in this category and subcategory before. "
                 "*Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind "
@@ -1147,14 +1185,18 @@ class Report:
 
         out += ["**All atypical orders against all fitting ones** (AUROC, typical and progression orders). Gifts are left out because "
                 "whether one is out of character is arguable. Orders in an unusual size are left out because nearly all are clothing, "
-                "so the product alone would give them away."]
-        out += table(["Source", "n", "AUROC", "Minus rule"], [
-            [name(s), (got := self.spotting(s))["n"], cell(*got["auroc"]), "-" if s == RULE else cell(*got["minus_rule"], signed)] for s in sources])
+                "so the product alone would give them away.", ""]
+        out += self.reference()
+        rows = [*sources, *([ORDER_ALONE] if self.scored(ORDER_ALONE) else [])]
+        out += table(["Source", "n", "AUROC", "Minus rule", "Minus the order alone"], [
+            [name(s), (got := self.spotting(s))["n"], cell(*got["auroc"]), "-" if s == RULE else cell(*got["minus_rule"], signed),
+             "-" if s == ORDER_ALONE else cell(*got["minus_order"], signed)] for s in rows])
         if conditions:
             value, ci = self.spotting(lead)["minus_rule"]
             if value is not None:
-                out += [f"Overall, `{lead}` {AGAINST_RULE[side(ci)]}: AUROC differs by {signed(value)} ({ci_text(ci, signed)}).", ""]
-        out += self.by_novelty(sources)
+                out += [f"Overall, `{lead}` {AGAINST_RULE[side(ci)]}: AUROC differs by {signed(value)} ({ci_text(ci, signed)})."
+                        + self.against_order(lead, self.scored(lead)), ""]
+        out += self.by_novelty(rows)
 
         if conditions:
             out += ["**Average P(atypical) by kind of order.** Ideally only the last column is high; gifts are arguable."]
@@ -1166,9 +1208,9 @@ class Report:
             out += table(["Condition", *KINDS], lines) + self.kinds_verdict(lead)
 
         out += ["**By how long the customer has shopped here** (AUROC). New customers have 1-3 past orders, "
-                "medium 4-15, established 16 or more."]
+                "medium 4-15, established 16 or more. Read each figure against *the order alone* in its column."]
         out += table(["Source", *TENURES], [[name(s), *(cell(*estimate([c for c in self.scored(s) if c.tenure == t], spots_atypical(s)))
-                                                       for t in TENURES)] for s in sources])
+                                                       for t in TENURES)] for s in rows])
         if conditions:
             part = lambda t: spots_atypical(lead).among(lambda c: c.tenure == t)  # noqa: E731
             value, ci = estimate(self.scored(lead), minus(part("established"), part("new")))
@@ -1176,6 +1218,23 @@ class Report:
                 verdict = {1: "It does better with a longer history.", -1: "It does worse with a longer history.", 0: UNSHOWN}
                 out.append(f"`{lead}`, established minus new customers: {signed(value)} ({ci_text(ci, signed)}). {verdict[side(ci)]}")
         return out
+
+    def reference(self) -> list[str]:
+        """What unpaired figures must be read against."""
+        value, ci = self.spotting(ORDER_ALONE)["auroc"]
+        if value is None:
+            return []
+        return [f"These orders are not paired, so the order alone gives something away: everyday goods, for instance, are never the odd "
+                f"order. *The order alone* is a small regression that sees the kind of product, price, discount, size, quantity and "
+                f"delivery, but nothing about the customer. It reaches {two(value)} ({ci_text(ci)}). **Read every AUROC for atypical orders "
+                f"against that, not against 0.50.**"]
+
+    def against_order(self, x: str, cases: Sequence[Case]) -> str:
+        value, ci = estimate([c for c in cases if ORDER_ALONE in c.values["atypical"]], minus(spots_atypical(x), spots_atypical(ORDER_ALONE)))
+        if value is None:
+            return ""
+        said = {1: "clearly better than", -1: "clearly worse than", 0: "not clearly different from"}[side(ci)]
+        return f" It is {said} the order alone ({signed(value)}, {ci_text(ci, signed)})."
 
     def by_novelty(self, sources: Sequence[str]) -> list[str]:
         """Atypical against typical and progression orders, apart for new and familiar kinds of thing."""
@@ -1189,12 +1248,13 @@ class Report:
                               "-" if s == RULE else cell(*edge, signed)])
                 if s == self.atypical_main and edge[0] is not None:
                     value, ci = estimate(cases, spots_atypical(s))
-                    said.append(f"- Subcategory {group}: `{s}` has AUROC {two(value)} ({ci_text(ci)}). {versus_guessing(ci)} "
-                                f"It {AGAINST_RULE[side(edge[1])]} ({signed(edge[0])}, {ci_text(edge[1], signed)}).")
+                    said.append(f"- Subcategory {group}: `{s}` has AUROC {two(value)} ({ci_text(ci)}). "
+                                f"It {AGAINST_RULE[side(edge[1])]} ({signed(edge[0])}, {ci_text(edge[1], signed)})."
+                                + self.against_order(s, cases))
         out = ["**Is this kind of thing new to the customer?** Atypical against typical and progression orders (AUROC), split by "
                "whether the customer has bought in the subcategory before. When it is new, the ledger holds no direct "
                "answer: the rule can only go by the wider category and the length of the history. Telling a natural next step from "
-               "an odd one there takes some idea of the person."]
+               "an odd one there takes some idea of the person. Read each figure against *the order alone* in the same group."]
         out += table(["Subcategory", "Source", "Atypical / fitting orders", "AUROC", "Minus rule"], lines)
         return out + said + [""]
 
@@ -1556,7 +1616,7 @@ class Report:
             "caught": {"share": [k / 100 for k in range(1, 101)], "sources": {s: self.curve(s) for s in [*main, *simple, CEILING]} | {
                 "random": [k / 100 for k in range(1, 101)]}} if self.main else None,
             "pairs": {s: self.pairs(s) for s in spotters},
-            "atypical": {s: self.spotting(s) for s in spotters},
+            "atypical": {s: self.spotting(s) for s in [*spotters, *([ORDER_ALONE] if self.scored(ORDER_ALONE) else [])]},
             "persona": self.persona_scores(),
             "stereotypes": {s: self.by_type(s) for s in ([self.atypical_main, RULE] if self.atypical_main else [])},
             "splits": {split: {want: {s: self.group(s, split, want) for s in dict.fromkeys([self.main, "logistic_full"]) if s} for want in wants}
@@ -1591,7 +1651,8 @@ READING = [
     f"is undecided. *Steadily* too high means clearly so on average, and so in every range with {MIN_ORDERS} orders or more.",
     "- **2 to 4.** Judged by rank correlation with the true odds. *At least level*, *no better* and *no gain* go by the measured value; "
     "the interval shows how sure that is.",
-    "- **5.** *Beats* and *below* need an interval that excludes zero.",
+    "- **5.** Judged on the hinted pairs in which the unfitting customer has bought in the product's category before, within the past orders "
+    "that a request lists. *Beats* and *below* need an interval that excludes zero.",
     "- **6.** *Similar* means that the interval rules out being 10 or more points worse. If it also excludes zero, the result is clearly "
     "worse and falls short.",
     "- **7.** *Less certain* means that likelihoods vary less than for established customers or products. *Calibrated* and *wrong* use the "
@@ -1688,10 +1749,12 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
         case = cases[cid] = Case(cid, who, t["kind"], t["atypical"] is True, t["p_return"], bool(t["returned"]),
                                  t["weight"], t["tenure"], t["pair_id"], predictions[cid]["never_bought"] > 0, t["hinted"],
                                  t["product_age"], t["has_predecessor"], t["breaks_type"],
-                                 *(predictions[cid][k] for k in ("summary", "category", "items_past_year", "product")))
+                                 *(predictions[cid][k] for k in ("summary", "category", "items_past_year", "product", "subcategory", "order", "category_seen")))
         case.values["returned"] = {k: predictions[cid][k] for k in baselines.RETURN_BASELINES} | {CEILING: case.odds}
         case.values["atypical"] = {k: predictions[cid][k] for k in baselines.ATYPICAL_BASELINES}
         facts[who], tenure[who] = t["facts"], t["tenure"]
+    for cid, p in order_alone(list(cases.values())).items():
+        cases[cid].values["atypical"][ORDER_ALONE] = p
     return cases, facts, tenure
 
 

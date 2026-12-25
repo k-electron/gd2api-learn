@@ -245,6 +245,9 @@ Then three numbers meet for each order:
   allowing for products that occur more than once.
 - **Is it out of character?** The main test takes one product ordered by two customers, one it fits and one it does not,
   and asks who is rated more out of character. It is compared with a simple rule: how rarely does this customer buy such things?
+  Only pairs count where the history speaks for the fitting customer, and where the other one has bought in that category too.
+- **Outside such pairs, the order alone gives a little away,** because everyday goods are never the odd ones. The report
+  works out how much, and shows it beside those figures.
 - **Who gets worse answers?** Scores are split by new and long-standing customers, new and old products, and people who
   do or do not defy a stereotype.
 - **The true chance is the ceiling.** Luck aside, nothing can beat it, and it uses facts the store does not have. Scores are read

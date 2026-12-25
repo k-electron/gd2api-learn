@@ -393,11 +393,20 @@ Scoring joins truth afterwards.
 - **Simple rules for "out of character":** `never_bought` (never bought in this category or subcategory) and
   `unusual_share` (how often this customer buys there against how often other shoppers do). The second is *the rule* that
   the model is compared with. Rarely buying a kind of thing is part of what out of character means, so it is a strong opponent.
+  Both rules use the whole ledger.
 - **Pairs:** same SKU, one fitting customer and one not. How often is the unfitting one rated higher? 50% is
-  guessing. A pair counts in the headline if the fitting customer's ledger holds a hint (`hinted`). The report also shows
-  three groups: only the fitting customer has a hint (*clean*), both have one, the fitting customer has none.
+  guessing. A pair is *hinted* if the fitting customer's ledger holds a hint (`hinted`). The **main test**, which decides
+  question 5, keeps the hinted pairs in which the unfitting customer's listed orders already hold the product's category,
+  because the rule gets nearly all hinted pairs right. All hinted pairs are shown beside it, with n for both, and
+  three groups of all pairs: only the fitting customer has a hint (*clean*), both have one, the fitting customer has none.
   Clean pairs alone would favour the rule, because "no hint" resembles what it measures. Without a hint for the
   fitting customer, no reader of the ledger could be expected to get the pair right.
+- **Unpaired orders:** AUROC of atypical against typical and progression orders, overall, by tenure, and by whether the
+  subcategory is new to the customer. Here the order alone gives something away, since everyday goods are never the odd order.
+  So each of these tables has a row `order_alone`, the figure to read the others against, not 0.50. It is a regression on
+  category, subcategory, price, discount, size, quantity and delivery, computed anew for each build. It learns from truth
+  labels, so it lives in `score.py`, and is cross-fitted: five folds by customer, with the twins of the judged orders
+  left out of the learning. A twin holds the same product with the opposite label, and would teach the wrong answer.
 - **Ranking measure, chosen in advance:** rank correlation between likelihood and true odds. AUROC, Brier score, skill
   against the store-wide rate, and the average distance to the true odds are reported beside it.
 - **Splits:** customer tenure, product age, with or without a predecessor, `breaks_type`. For pairs, a stereotype
