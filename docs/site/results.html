@@ -43,6 +43,9 @@
   #banner { background: var(--accent); color: #000; padding: 16px; margin: 12px 0; }
   #banner strong { display: block; font-size: 2rem; line-height: 1.1; margin-bottom: 8px; }
   #banner p { margin: 0; }
+  #progress { border: 2px solid var(--ink); padding: 12px 16px; margin: 12px 0; }
+  #progress p { margin: 0; }
+  #progress progress { display: block; width: 100%; height: 12px; margin: 8px 0; accent-color: var(--ink); }
   .tag { background: var(--accent); color: #000; font-size: 0.875rem; font-weight: 700; padding: 2px 6px; margin-left: 8px; vertical-align: middle; }
   section { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 24px; scroll-margin-top: 8px; }
   #verdicts { border: 0; margin-top: 16px; padding-top: 0; }
@@ -111,6 +114,7 @@
   <h1>gd2api-learn results</h1>
   <nav aria-label="Pages"><a href="index.html">Architecture</a><a href="results.html" aria-current="page">Results</a></nav>
   <div id="banner" hidden></div>
+  <div id="progress" hidden></div>
 </header>
 <main id="main"><p id="status">Loading the results.</p></main>
 <div id="tip" hidden></div>
@@ -180,10 +184,11 @@ function chart(label, draw) {
   const box = html("div", { class: "chart" });
   let width = 0;
   box.redraw = () => width && box.replaceChildren(draw(width));
-  new ResizeObserver(([entry]) => {
-    const now = Math.floor(entry.contentRect.width);
+  box.fit = () => {
+    const now = Math.floor(box.clientWidth);
     if (now !== width) { width = now; box.redraw(); }
-  }).observe(box);
+  };
+  new ResizeObserver(box.fit).observe(box);
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", label);
   return box;
@@ -241,12 +246,15 @@ function dots(label, { rows, from, to, ticks, format, refs = [] }) {
 }
 
 // --- the page ----------------------------------------------------------------------------------
+const chosen = { share: 10, outcome: "", kind: "", order: null };   // what the reader picked; outlives a refresh
+
 function build(data) {
   // Only a run that says it was real may be called Google's.
   const real = data.mock === false, who = real ? "Google's API" : data.mock ? "the made-up stand-in" : "the model";
   const said = `what ${real ? "Google" : who} said`, lead = data.lead.returned, spot = data.lead.atypical;
   const verdict = Object.fromEntries(data.verdicts.map((v) => [v.number, v]));
-  const answer = (number) => [html("b", {}, ANSWER[verdict[number].verdict] + " "),
+  const partial = data.progress?.finished === false;   // reports from before there was such a key cover finished runs
+  const answer = (number) => [html("b", {}, (partial ? "So far: " : "") + ANSWER[verdict[number].verdict] + " "),
     verdict[number].skill?.decided ? "The mark is met, but the model is not clearly better than guessing. " : ""];
   const main = $("main");
   main.replaceChildren();
@@ -256,6 +264,7 @@ function build(data) {
       html("p", {}, (data.notice || "").replace(/\*\*[^*]*\*\*\s*/, "") || "Do not cite any number on this page."));
     $("banner").hidden = false;
   }
+  showProgress(data);
   function section(id, title, ...content) {
     const mark = real ? null : html("span", { class: "tag" }, data.mock ? "MOCK" : "ORIGIN UNKNOWN");
     main.append(html("section", { id }, html("h2", {}, title, mark), content));
@@ -266,14 +275,16 @@ function build(data) {
   const tally = (name) => data.verdicts.filter((v) => v.verdict === name).length;
   const words = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight"];
   const word = (n) => words[n] ?? String(n), open = tally("undecided");
-  const headline = `Of ${word(data.verdicts.length)} questions, ${who} holds up on ${word(tally("holds_up"))}, falls short on ` +
+  const headline = `${partial ? "Provisional: of" : "Of"} ${word(data.verdicts.length)} questions, ${who} holds up on ${word(tally("holds_up"))}, falls short on ` +
     `${word(tally("falls_short"))}, and ${word(open)} ${open > 1 ? "are" : "is"} undecided.`;
-  const when = data.meta.finished ? new Date(1000 * data.meta.finished).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "date not recorded";
+  const when = partial ? "not finished" : data.meta.finished ? new Date(1000 * data.meta.finished).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "date not recorded";
   const facts = `${data.meta.model || "Model not recorded"}, ${when}, ${count(data.meta.answered, "answer")} about ` +
     `${count(data.meta.checkouts, "test order")} in a simulated shop.`;
   section("verdicts", headline,
     html("p", { class: "soft" }, facts),
     data.meta.stopped_early && html("p", {}, html("b", {}, "The run stopped early. "), "Everything below covers only the answers it got."),
+    partial && data.progress.answered > 0 && html("p", {}, `Scores cover the ${count(data.meta.checkouts, "test order")} that every setting has answered.` +
+      ((data.scores[lead]?.n ?? 0) < MIN_ORDERS ? " That is too little to conclude anything." : "")),
     lead && data.scores[lead].n < data.meta.checkouts && html("p", {}, `Return questions were answered for ${data.scores[lead].n} of the ${data.meta.checkouts} test orders. The true odds and the regressions are scored on all of them, so compare with care.`),
     data.meta.errors > 0 && html("p", {}, `${count(data.meta.errors, "request")} failed and ${data.meta.errors === 1 ? "is" : "are"} left out.`),
     html("p", { class: "soft" }, "The questions and their pass marks were fixed before the run. None can hold up unless the model is also clearly better than guessing."),
@@ -282,7 +293,7 @@ function build(data) {
       const bar = (text, previous) => text === "the same" ? previous : text;
       const target = ["means", "ranks", "helps", "helps", "misfits", "person", "little"][i];
       return html("li", {},
-        html("span", { class: "badge" }, svg("svg", { width: 16, height: 16, "aria-hidden": "true" }, svg("path", { d: VERDICT_ICON[v.verdict] })), VERDICT[v.verdict]),
+        html("div", {}, html("span", { class: "badge" }, svg("svg", { width: 16, height: 16, "aria-hidden": "true" }, svg("path", { d: VERDICT_ICON[v.verdict] })), VERDICT[v.verdict]), partial && html("p", { class: "soft" }, "provisional")),
         html("div", {},
           html("h3", {}, html("a", { href: "#" + target }, v.question.replace(/\s*\([^)]*\)$/, ""))),
           html("p", {}, number && html("b", {}, number), (number ? " " : "") + meaning),
@@ -527,9 +538,9 @@ function histogram(spread, axis) {
 function riskiest(data, caught, lead, who) {
   const rival = lead === "full" ? "logistic_full" : "logistic";
   const lines = [["odds", "the true odds, the ceiling", caught.ceiling], ["plain", lead === "full" ? "the regression with both" : "the regression with the customer's history", caught[rival]], ["random", "picking at random", caught.random], ["said", who, caught[lead]]];
-  let share = 10;
+  let share = chosen.share;
   const text = html("p", { "aria-live": "polite" }), values = lines.map(() => html("b"));
-  const slider = html("input", { type: "range", min: 1, max: 100, value: share, "aria-label": "Share of orders checked, in percent" });
+  const slider = html("input", { id: "share", type: "range", min: 1, max: 100, value: share, "aria-label": "Share of orders checked, in percent" });
   const plot = chart("Share of returns caught by share of orders checked", (width) => {
     const left = 44, height = Math.min(360, width * 0.8), x = (p) => left + p / 100 * (width - left - 8), y = (v) => 8 + (1 - v) * height;
     const node = svg("svg", { width, height: height + 48, style: "touch-action: pan-y; cursor: ew-resize" },
@@ -546,7 +557,7 @@ function riskiest(data, caught, lead, who) {
     return node;
   });
   function set(value) {
-    share = Math.max(1, Math.min(100, value));
+    share = chosen.share = Math.max(1, Math.min(100, value));
     slider.value = share;
     slider.setAttribute("aria-valuetext", `${share}% of orders`);
     lines.forEach(([, , curve], i) => { values[i].textContent = pct(curve[share - 1]); });
@@ -565,14 +576,16 @@ function riskiest(data, caught, lead, who) {
 function everyOrder(orders) {
   orders.sort((a, b) => a.said - b.said || a.true_odds - b.true_odds);
   const text = html("p", { "aria-live": "polite" }), detail = html("div", { "aria-live": "polite" });
-  const select = (name, options) => {
-    const box = html("select", {}, options.map(([value, label]) => html("option", { value }, label)));
-    box.addEventListener("change", () => { picked = null; update(); });
+  const select = (name, key, options) => {
+    const box = html("select", { id: key }, options.map(([value, label]) => html("option", { value }, label)));
+    if (options.some(([value]) => value === chosen[key])) box.value = chosen[key];
+    box.addEventListener("change", () => { chosen[key] = box.value; chosen.order = picked = null; update(); });
     return [html("label", {}, name, box), box];
   };
   const kinds = Object.keys(KIND).filter((k) => orders.some((o) => o.kind === k));
-  const [outcomeLabel, outcome] = select("Outcome", [["", "All"], ["true", "Came back"], ["false", "Kept"]]);
-  const [kindLabel, kind] = select("Kind of order", [["", "All"], ...kinds.map((k) => [k, capital(KIND[k])])]);
+  const [outcomeLabel, outcome] = select("Outcome", "outcome", [["", "All"], ["true", "Came back"], ["false", "Kept"]]);
+  const [kindLabel, kind] = select("Kind of order", "kind", [["", "All"], ...kinds.map((k) => [k, capital(KIND[k])])]);
+  const key = (o) => [o.true_odds, o.category, o.logistic_full].join();   // the file holds no order numbers
   let picked = null, shown = orders;
   const plot = chart("Every order: likelihood against true odds", (width) => {
     const left = 44, size = Math.min(width - left - 8, 560), x = (v) => left + v * size, y = (v) => 8 + (1 - v) * size;
@@ -595,6 +608,7 @@ function everyOrder(orders) {
   });
   function pick(order) {
     picked = order;
+    chosen.order = key(order);
     plot.redraw();
     const regression = order.logistic_full, row = [["Said", pct(order.said)], ["True odds", pct(order.true_odds)], ["What happened", order.returned ? "came back" : "kept"],
       ["Regression", pct(regression)], ["Kind of order", KIND[order.kind] || order.kind], ["Category", order.category], ["Customer", TENURE[order.tenure] || order.tenure],
@@ -603,7 +617,7 @@ function everyOrder(orders) {
       html("p", { class: "soft" }, "One order cannot show whether its likelihood was right."));
   }
   const step = (by) => { if (shown.length) pick(shown[(shown.indexOf(picked) + (picked || by > 0 ? by : 0) + shown.length) % shown.length]); };
-  const button = (name, by) => { const b = html("button", { type: "button" }, name); b.addEventListener("click", () => step(by)); return b; };
+  const button = (name, by) => { const b = html("button", { id: by > 0 ? "next" : "previous", type: "button" }, name); b.addEventListener("click", () => step(by)); return b; };
   const numbers = table(["Said", "True odds", "What happened", "Kind of order", "Category", "Customer", "Product"], () => shown.map((o) =>
     [pct(o.said), pct(o.true_odds), o.returned ? "came back" : "kept", KIND[o.kind] || o.kind, o.category, TENURE[o.tenure] || o.tenure, AGE[o.product_age] || o.product_age]));
   function update() {
@@ -616,16 +630,79 @@ function everyOrder(orders) {
     plot.redraw();
   }
   update();
+  const before = shown.find((o) => key(o) === chosen.order);
+  if (before) pick(before);
   return [html("div", { class: "controls" }, outcomeLabel, kindLabel), text,
     html("p", { class: "soft" }, "Each dot is one order. On the dashed line, the likelihood equals the true odds; above it, it is too high."),
     legend([["real", "Came back"], ["plain", "Kept"]]), plot,
     html("div", { class: "controls" }, button("Previous order", -1), button("Next order", 1)), detail, numbers];
 }
 
-fetch("results.json", { cache: "no-store" })
-  .then((r) => r.ok ? r.json() : null)
-  .then((data) => { if (data) build(data); else $("status").textContent = "There are no results yet."; if (data && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); })
-  .catch((error) => { console.error(error); $("main").replaceChildren(html("p", {}, "The results could not be shown.")); });
+// --- progress and refresh ------------------------------------------------------------------------
+const EVERY = 120_000;   // how often an unfinished run is looked at again
+
+function showProgress({ progress: now, meta }) {
+  const box = $("progress");
+  box.hidden = !now || now.finished;
+  if (box.hidden) return;
+  const n = (x) => x.toLocaleString("en"), time = now.updated == null ? "no answer yet" : "last answer " + new Date(1000 * now.updated)
+    .toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  box.replaceChildren(
+    html("p", {}, html("b", {}, `Provisional: ${n(now.answered)} of ${n(now.planned)} requests answered`), `, ${time}.`),
+    html("progress", { value: now.answered, max: now.planned, "aria-label": "Requests answered" }),
+    html("p", {}, `Verdicts can still flip. Only the finished run counts. ${meta.stopped_early ? "The run is paused." : ""} This page updates itself every ${EVERY / 60_000} minutes.`));
+}
+
+/** Rebuild the page around the reader: same place, same choices, same open boxes, same focus. */
+function refresh(data) {
+  const main = $("main"), boxes = () => [...main.querySelectorAll("section")].flatMap((s) =>
+    [...s.querySelectorAll("details")].map((d, i) => [`${s.id} ${i}`, d]));
+  const open = new Set(boxes().filter(([, d]) => d.open).map(([name]) => name)), focus = document.activeElement?.id;
+  const place = () => [...main.querySelectorAll("section")].map((s) => [s.id, s.getBoundingClientRect().top]);
+  const seen = place().filter(([, top]) => top <= innerHeight / 2).pop();   // the section being read
+  tip.hidden = true;
+  build(data);
+  for (const [name, d] of boxes()) d.open = open.has(name);
+  main.querySelectorAll(".chart").forEach((c) => c.fit());
+  if (focus) $(focus)?.focus({ preventScroll: true });
+  const now = seen && place().find(([id]) => id === seen[0]);
+  if (now && scrollY > 0) scrollBy({ top: now[1] - seen[1], behavior: "instant" });
+}
+
+let touched = 0, shownAs = null;
+for (const type of ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"])
+  addEventListener(type, (e) => { if (type !== "pointermove" || e.buttons) touched = Date.now(); }, { passive: true });
+
+async function load() {
+  // A changing address gets past caches that ignore "no-store". Relative, so it works under any path.
+  for (const address of [`results.json?t=${Date.now()}`, "results.json"]) {
+    const reply = await fetch(address, { cache: "no-store" });
+    if (reply.ok) return { text: await reply.text() };
+  }
+  return null;
+}
+
+async function look() {
+  let wait = EVERY;
+  try {
+    const got = await load(), data = got && JSON.parse(got.text);
+    if (!data) { if (shownAs === null) $("status").textContent = "There are no results yet."; }
+    else if (got.text !== shownAs) {
+      if (shownAs === null) {
+        build(data);
+        shownAs = got.text;
+        if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      } else if (Date.now() - touched < 3000) wait = 3000;   // not under the reader's hands
+      else { refresh(data); shownAs = got.text; }
+    }
+    if (data?.progress?.finished !== false && data && got.text === shownAs) return;   // finished: nothing more to come
+  } catch (error) {   // half a file, or no connection: keep what is shown and try again
+    console.error(error);
+    if (shownAs === null) $("main").replaceChildren(html("p", { id: "status" }, "The results could not be shown."));
+  }
+  setTimeout(look, wait);
+}
+look();
 </script>
 </body>
 </html>

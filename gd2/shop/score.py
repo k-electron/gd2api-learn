@@ -8,10 +8,13 @@ An estimate is {"value", "ci"}, with ci [low, high] or null. Rates run from 0 to
 number cannot be computed. A source is a condition (`full`, `raw`, ...) or a simple method. Keys:
 
   mock, notice   mock is true, false, or null when not recorded; show the notice next to any number
+  progress       {planned, answered, errors, updated (time of the last answer), finished (true or false)}. While finished is
+                 false, every verdict is provisional and scores cover only the checkouts that every condition has answered
   names          {source: label}
-  meta           run, model, times, requests, errors, tokens, customers, checkouts
+  meta           run, model, times (finished is null while unfinished), requests, errors, tokens; customers and
+                 checkouts are those scored
   lead           the conditions that headline the return and the atypical sections
-  verdicts       the questions of docs/shop-goals.md: verdict (holds_up, falls_short, undecided), why, numbers, and
+  verdicts       the questions of docs/shop-goals.md: verdict (holds_up, falls_short, undecided), provisional, why, numbers, and
                  skill: was the model clearly better than guessing on the orders in question? {clear, decided, checks:
                  [{on, measure (rank or pairs), guessing (0 or 0.5), estimate, clear}]}. `decided` is true when the
                  mark was met and only this check kept the verdict at undecided. null when nothing could be judged
@@ -51,8 +54,9 @@ from typing import Any, Callable, Hashable, Iterable, NamedTuple, Sequence
 from gd2 import metrics as m
 from gd2 import report as plain
 from gd2.report import _when, span
-from gd2.schema import DATA_DIR, Item, Result, read_items, read_results
-from gd2.shop import baselines
+from gd2.run import read_answers, write_atomic
+from gd2.schema import DATA_DIR, Item, Result
+from gd2.shop import baselines, live
 
 SHOP_DIR = DATA_DIR / "shop"
 CONDITIONS = ("full", "raw", "product_only", "no_history", "raw_stats", "raw_xml")  # the first one answered leads
@@ -805,6 +809,12 @@ class Report:
                 self.unmatched += 1
             else:
                 case.values[r.question][r.meta["condition"]] = r.probs["true"] if r.type == "noul" else r.score
+        self.everyone, self.covered = cases, list(cases.values())
+        self.partial = "finished" in meta and not meta["finished"] or bool(meta.get("stopped_early"))
+        if self.partial:  # compare like with like: leave out checkouts that some condition has not answered yet
+            asked = {i.meta["condition"] for i in self.items}.intersection(MAIN)
+            whole = {i: c for i, c in cases.items() if asked <= c.values["returned"].keys()}
+            self.cases, self.covered = whole or cases, list(whole.values())
         self.main, self.atypical_main = (next((c for c in CONDITIONS if self.on(q, c)), None) for q in ("returned", "atypical"))
         self.memo: dict[Any, Any] = {}
 
@@ -921,7 +931,7 @@ class Report:
         for i, ((question, holds, falls), judged) in enumerate(zip(QUESTIONS, found, strict=True), 1):
             mark = judged.mark if judged else 0
             out.append({"number": i, "question": question, "holds_up_if": holds, "falls_short_if": falls,
-                        "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark],
+                        "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark], "provisional": self.partial,
                         "why": judged.reason if judged else "Cannot be judged: too little data, or the same answer for every order.",
                         "numbers": judged.numbers if judged else {}, "skill": judged.skill if judged else None})
         return out
@@ -1002,7 +1012,7 @@ class Report:
                "interval of a difference excludes zero. A question can hold up only if the model is also clearly better than guessing on the "
                "orders in question; a mark met without that is undecided."]
         out += table(["#", "Question", "Verdict", "Why"], [
-            [v["number"], v["question"], Shown(f"**{v['verdict'].replace('_', ' ')}**", v["verdict"]), v["why"]] for v in self.verdicts()])
+            [v["number"], v["question"], Shown(f"**{v['verdict'].replace('_', ' ')}**{' (provisional)' * self.partial}", v["verdict"]), v["why"]] for v in self.verdicts()])
         return out + ["Where the marks leave room, they were read as follows.", "", *READING]
 
     # 1 ---------------------------------------------------------------------------------------
@@ -1211,13 +1221,16 @@ class Report:
         conditions = [c for c, n in counted.items() if c == lead or n >= MIN_PAIRS]
         out = [] if conditions else ["The model answered no question about atypical orders. Simple methods only.", ""]
         sources = [*conditions, *baselines.ATYPICAL_BASELINES]
+        whole = pairs_of(list(self.everyone.values()))
+        simple = {g: _pair_rate([p for p in whole if PAIR_GROUPS[g][1](*p)], RULE)["rate"] for g in ("hinted", "main")}
 
         out += ["Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one "
                 "it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.", "",
                 "**Hinted pairs** are those where the ledger of the customer it fits shows some support for the item, a *hint*. The **main "
                 "test** keeps those where the customer it does not fit has bought in the product's category before, within the past "
                 "orders that a request lists. There, \"never bought this kind of thing\" is not enough. It was chosen before the full run, because the "
-                "simple rule gets nearly all hinted pairs right. \"Minus rule\" is the lead over *unusual share* on the same pairs."]
+                f"simple rule leaves little to gain on all hinted pairs: it gets {pct(simple['hinted'])} of them right, and {pct(simple['main'])} of "
+                "those in the main test (both over the whole test set). \"Minus rule\" is the lead over *unusual share* on the same pairs."]
         apart = ("clean", "both", "none")
         main, split = [], []
         for s in sources:
@@ -1405,7 +1418,7 @@ class Report:
     @once
     def facts_by_type(self) -> dict[str, dict[str, Any]]:
         """Facts guessed right, apart for customers who defy a stereotype and the others."""
-        breaks, out = {c.customer: c.breaks_type for c in self.cases.values()}, {}
+        breaks, out = {c.customer: c.breaks_type for c in self.everyone.values()}, {}
         for fact, pairs in self.judged_facts().items():
             hits = [float(label(r.predicted) == t) for r, t in pairs]
             defies = [breaks[r.meta["customer_id"]] for r, _ in pairs]
@@ -1447,7 +1460,7 @@ class Report:
 
     def stereotypes(self) -> list[str]:
         """Compare customers who defy an obvious stereotype with those who do not."""
-        breaks = {c.customer: c.breaks_type for c in self.cases.values()}
+        breaks = {c.customer: c.breaks_type for c in self.everyone.values()}
         out = [f"Some customers defy an obvious stereotype ({sum(breaks.values())} of {len(breaks)}). A model that leans on "
                "stereotypes does well on the others and worse on them; one that reads the ledger does about as well on both."]
         found = []
@@ -1612,7 +1625,9 @@ class Report:
 
     @once
     def sections(self) -> list[tuple[str, list[str]]]:
-        return [(title, body()) for title, body in (
+        n = len(self.on("returned", self.main)) if self.main else 0
+        few = [f"**Too little data so far** (orders scored: {n}). Read nothing into the numbers here.", ""] if self.partial and n < MIN_ORDERS else []
+        return [(title, (few if title != "Limits" else []) + body()) for title, body in (
             ("Verdicts", self.judgement), ("Summary", self.summary), ("Likelihood against what happened", self.likelihood),
             ("What helps: the customer's history or the product's track record?", self.effects),
             ("Out-of-character orders", self.atypical), ("What the model infers about the customer", self.persona),
@@ -1630,14 +1645,28 @@ class Report:
         return None
 
     def tag(self) -> str:
-        return " (MOCK, not evidence)" if self.meta.get("mock") else ""
+        said = ["MOCK, not evidence"] * bool(self.meta.get("mock")) + ["provisional"] * self.partial
+        return f" ({'; '.join(said)})" if said else ""
+
+    @once
+    def progress(self) -> dict[str, Any]:
+        asked = self.requests().values()
+        return {"planned": sum(got["requests"] for got in asked), "answered": sum(got["answered"] for got in asked),
+                "errors": sum(got["failed"] for got in asked), "updated": self.meta.get("updated") or self.meta.get("finished"),
+                "finished": not self.partial}
 
     def build(self) -> str:
         """report.md"""
         out = [f"# Shop simulation: {self.meta.get('model', 'model not recorded')}{self.tag()}", ""]
         if notice := self.notice():
             out += [f"> {notice}", ""]
-        out += [f"Started {_when(self.meta.get('started'))}, finished {_when(self.meta.get('finished'))}.", ""]
+        if self.partial:
+            now = self.progress()
+            out += [f"> **PROVISIONAL.** {now['answered']:,} of {now['planned']:,} requests are answered{f", the last one at {_when(now['updated'])}" if now['updated'] else ''}. "
+                    f"Verdicts can still flip, and only the finished run counts. Test orders answered in every condition, "
+                    f"which are the ones scored: {len(self.covered):,}.", ""]
+        out += [f"Started {_when(self.meta.get('started'))}, " + (
+            "not finished." if self.partial else f"finished {_when(self.meta.get('finished'))}."), ""]
         if self.meta.get("stopped_early"):
             out += [f"**Stopped early:** {' '.join(str(self.meta['stopped_early']).split())}. Scores cover only what finished.", ""]
         for title, body in self.sections():
@@ -1655,12 +1684,12 @@ class Report:
         spotters = [*self.conditions("atypical"), *baselines.ATYPICAL_BASELINES]
         total = lambda key: sum(got[key] for got in asked.values())  # noqa: E731
         return for_json({
-            "mock": self.meta.get("mock"), "notice": self.notice(),
+            "mock": self.meta.get("mock"), "notice": self.notice(), "progress": self.progress(),
             "names": {s: name(s).strip("`") for s in [*conditions, *NAMES]},
-            "meta": {k: self.meta.get(k) for k in ("run", "model", "started", "finished", "stopped_early", "requests_sent", "input_tokens")} | {
+            "meta": {k: self.meta.get(k) for k in ("run", "model", "started", "finished", "stopped_early", "requests_sent", "input_tokens")} | ({"finished": None} if self.partial else {}) | {
                 "requests": total("requests"), "answered": total("answered"), "errors": total("failed"), "not_run": total("not_run"),
                 "by_condition": {c: got for c, got in asked.items() if got["requests"]},
-                "customers": len({c.customer for c in self.cases.values()}), "checkouts": len(self.cases)},
+                "customers": len({c.customer for c in self.covered}), "checkouts": len(self.covered)},
             "lead": {"returned": self.main, "atypical": self.atypical_main},
             "verdicts": self.verdicts(),
             "scores": {s: self.scores(s) for s in [*conditions, *baselines.RETURN_BASELINES, CEILING]},
@@ -1819,15 +1848,18 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
 
 
 def write_shop_report(run_dir: str | Path, shop_dir: str | Path = SHOP_DIR) -> Path:
-    """Write report.md and report.json into the run folder; returns the path of report.md."""
+    """Write report.md and report.json into the run folder, finished or not; returns the path of report.md."""
     run_dir = Path(run_dir)
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8")) | {"run": run_dir.resolve().name}
     if run_dir.resolve().name.startswith("mock-"):
         meta["mock"] = True
-    report = Report(read_items(run_dir / "items.jsonl"), read_results(run_dir / "results.jsonl"), meta,
-                    *load_cases(Path(shop_dir)))
+    items = live.items_of(run_dir, meta, Path(shop_dir) / "store")
+    got = m.best_results(read_answers(run_dir / "results.jsonl"))
+    # In the order of the items, so that a run that was stopped and continued scores exactly like one that was not.
+    report = Report(items, [got[i.id] for i in items if i.id in got], meta, *load_cases(Path(shop_dir)))
     path = run_dir / "report.md"
-    path.write_text(report.build(), encoding="utf-8")
-    text = json.dumps(report.data(), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    (run_dir / "report.json").write_text(text + "\n", encoding="utf-8")
+    write_atomic(path, report.build())
+    write_atomic(run_dir / "report.json", json.dumps(report.data(), ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
+    _replicates.cache_clear()  # both hold on to the cases, which matters to a process that writes many reports
+    _influences.cache_clear()
     return path

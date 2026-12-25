@@ -40,8 +40,10 @@ must judge whether a new order fits the customer and how likely it is to come ba
 gd2 shop build           # rebuild the shop from the hidden source
 gd2 shop plan            # cost of all requests, sends nothing
 gd2 shop eval --limit 5  # first 5 requests of each condition
-gd2 shop eval            # everything: hours, within the free limits; the same command resumes it
-gd2 shop report --run-dir runs/<folder>
+gd2 shop eval            # everything: hours, within the free limits
+gd2 shop eval --run-dir runs/<folder>    # continue a stopped run in its folder
+gd2 shop report --run-dir runs/<folder>  # at any time, also while the run is going
+gd2 shop watch --run-dir runs/<folder> --every 15m --to docs/site  # keep the results page's data current
 ```
 
 Add `--condition full` (repeatable) to pick what the model gets to see.
@@ -55,7 +57,8 @@ Add `--condition full` (repeatable) to pick what the model gets to see.
 | Requests/day (Pacific) | 10,000 | 8,000 |
 
 - Every attempt counts, including failures and retries, in a ledger shared by all processes (`.gd2/`).
-- Answers are cached, so an interrupted run resumes without resending.
+- Answers are kept, so an interrupted run resumes without resending: suites from the cache on this machine,
+  shop runs from their own folder.
 - **Blind spot:** Google counts per project. Usage from another machine, app, or a new cloud
   container is invisible to the ledger. Without billing, going over should mean a 429, not a bill.
 
@@ -67,6 +70,6 @@ Add `--condition full` (repeatable) to pick what the model gets to see.
 - [`docs/api-facts.md`](docs/api-facts.md): the API on one page, with sources
 - `gd2/suites/` → `data/`: synthetic datasets, labels true by construction
 - [`docs/findings.md`](docs/findings.md): what we measured, on one page
-- [`docs/site/`](docs/site/): source of the private page with diagrams and charts
+- [`docs/site/`](docs/site/): source of the web page with diagrams and charts
 - `runs/`: saved results and reports
 - [`CLAUDE.md`](CLAUDE.md): rules and ownership for coding agents

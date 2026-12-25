@@ -106,20 +106,32 @@ Before each send, `reserve()` asks four questions in this order. A failed check 
 
 ## 4. A run, from start to report
 
-`gd2 eval` and `gd2 shop eval` use the same runner. It can be stopped at any time without losing the answers so far.
+`gd2 eval` and `gd2 shop eval` share the same four workers. Both can be stopped without losing the answers so far; a
+shop run even survives being killed.
 
-[![Items are loaded, shared among four workers, sent through client.ask, saved in a run folder and turned into a report. If Ctrl-C, the quota or the key stops the run early, the results so far are still saved, and running it again resumes from cached answers.](architecture/run.svg)](architecture/run.svg)
+[![Items are loaded, shared among four workers, sent through client.ask, saved in a run folder and turned into a report. If Ctrl-C, the quota or the key stops the run early, the results so far are still saved, and running it again resumes from cached answers; a shop run saves each answer as it arrives and continues in the same folder.](architecture/run.svg)](architecture/run.svg)
 
 - **Plan first.** `gd2 plan` and `gd2 shop plan` show requests, tokens and time, and send nothing. They assume that
   nothing is cached.
 - **Stopping** cancels everything that has not started. Up to four requests in flight finish and are kept.
-- **Resuming** is just the same command again: the cache answers what is done. It writes a new folder.
+- **Resuming a suite run** is just the same command again: the cache answers what is done. It writes a new folder.
+- **A shop run is saved answer by answer.** Each result is added to `results.jsonl` as it arrives, and `meta.json` is
+  kept current. `gd2 shop eval --run-dir runs/<folder>` continues in the same folder and needs nothing else, so it
+  works on a new machine. It asks only for what is missing or failed, and refuses if the requests have changed (a hash
+  in `meta.json`) or if another process is writing there.
+- **An outage stops a shop run:** 20 failures in a row, not counting HTTP 400, which concerns a single request.
 - **One bad item does not stop a run.** Its error is saved and counted in the report.
-- **A run folder** holds `items.jsonl` (what was asked), `results.jsonl` (raw answers and errors), `meta.json` (model,
-  times, requests, tokens, mock or not) and `report.md`. A shop run also gets `report.json`: the same numbers for charts.
-- **Reports can be rebuilt** from the first three files. A shop report also reads the current shop data, so it fails or
-  leaves answers out if the shop has been rebuilt since.
-- Checked by [`test_run.py`](../tests/test_run.py).
+- **A run folder** holds `results.jsonl` (raw answers and errors), `meta.json` (model, times, requests, tokens, mock or
+  not) and `report.md`. A suite run also holds `items.jsonl` (what was asked). A shop run holds `report.json` instead:
+  the same numbers for charts. Its requests, 35 MB for a full run, are built again from the store when needed.
+- **Reports can be rebuilt** from these files, for a shop run also while it is going. A shop report needs the shop data
+  and request wording of that run; if they have changed, it says so and stops. Shop runs from before this change hold
+  `items.jsonl` and use it.
+- **`gd2 shop watch`** rewrites the report at intervals and copies `report.json` to the results page's `results.json`,
+  until the run is finished. It sends nothing and does not touch git.
+- [`live.py`](../gd2/shop/live.py) decides what a shop run asks and in which order, continues runs, and keeps the
+  report current.
+- Checked by [`test_run.py`](../tests/test_run.py) and [`test_shop_live.py`](../tests/test_shop_live.py).
 
 ## 5. Data contracts
 

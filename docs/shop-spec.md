@@ -174,6 +174,12 @@ disagree. The JSON repeats every table of the report with raw numbers, and adds 
 histograms, the share of returns caught at every percent from 1 to 100, and one row per checkout without any ID.
 Its keys are listed at the top of [`score.py`](../gd2/shop/score.py). In a mock run both files say MOCK.
 
+**Unfinished runs.** Both files can be written at any moment. Until the run is finished they say PROVISIONAL, give the
+number of requests answered and planned (`progress` in the JSON), and mark every verdict provisional: it can still
+flip, and only the finished run counts. Scores then cover only the checkouts that every return condition of the run
+has answered, so all rows compare the same orders. With fewer than 30 of them, each section says that there is too
+little data.
+
 ## Population (300 people)
 
 The 300 customers should resemble US adults in outline.
@@ -356,8 +362,13 @@ Seven conditions. The first four form a 2x2: ledger or not, track record or not.
 | `raw_xml` | yes (XML) | | | the same 300 |
 | `persona` | yes | | | every person, once |
 
-Requests come in one fixed order, scrambled by hashed ID and dealt one checkout per person before anyone's second,
-so the first N are a fair mix and the 300 hold one per person.
+Each condition lists its requests in one fixed order, scrambled by hashed ID and dealt one checkout per
+person before anyone's second, so `--limit N` takes a fair mix and the 300 hold one per person.
+
+**Order of asking.** A run asks everything about one checkout together, and checkouts of the same product together,
+which keeps the two halves of a pair close. The products are shuffled with a fixed seed. The questions about a person
+come with that person's first dealt checkout. The order uses store data only. So any first part of a run is a fair
+sample in which every condition covers the same checkouts.
 
 **What a request holds.** Every request has `today`. All but `persona` have `new_order`: the listing, price,
 discount, size, gift option, shipping, and the title of the version it replaces, if any. The rest depends on

@@ -63,6 +63,15 @@ def cmd_eval(args):
     print(f"\nreport: {out / 'report.md'}")
 
 
+def _seconds(text):
+    from .shop.live import seconds
+
+    try:
+        return seconds(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(e) from None
+
+
 def cmd_shop(args):
     """The simulated shop. See docs/shop-spec.md."""
     if args.action == "build":
@@ -70,23 +79,24 @@ def cmd_shop(args):
 
         return build()
 
-    from .run import run
+    from .shop import live
+
+    if args.action in ("report", "watch") and args.run_dir is None:
+        raise SystemExit(f"gd2 shop {args.action} needs --run-dir")
+    if args.action == "watch":
+        if args.to is None:
+            raise SystemExit("gd2 shop watch needs --to")
+        return live.watch(args.run_dir, args.every, args.to)
+    if args.action == "plan":
+        return show_plan(live.requests(args.condition, args.limit), MODEL)
+
     from .shop.score import write_shop_report
 
-    if args.action == "report":
-        if args.run_dir is None:
-            raise SystemExit("gd2 shop report needs --run-dir")
-        write_shop_report(args.run_dir)
-        return print(args.run_dir / "report.md")
-
-    from .shop.view import CONDITIONS, STORE_DIR, build as requests, load_store
-
-    store = load_store(STORE_DIR)
-    items = [i for c in args.condition or CONDITIONS for i in requests(store, c)[: args.limit]]
-    if args.action == "plan":
-        return show_plan(items, MODEL)
-    out = run(make_client(args), items, name="shop-", report=write_shop_report)
-    print(f"\nreport: {out / 'report.md'}")
+    if args.action == "eval":
+        if args.run_dir and (args.condition or args.limit is not None):
+            raise SystemExit("--run-dir continues a run with its own --condition and --limit; leave them out")
+        args.run_dir = live.evaluate(make_client(args), run_dir=args.run_dir, conditions=args.condition, limit=args.limit)
+    print(f"\nreport: {write_shop_report(args.run_dir)}")
 
 
 def cmd_repeat(args):
@@ -142,10 +152,12 @@ def main(argv=None):
     s = add("eval", cmd_eval, "run suites and write a report", suites=True, mock=True)
     s.add_argument("--fresh", action="store_true", help="ignore cached answers")
     s = add("shop", cmd_shop, "simulated shop: will this order come back?", mock=True)
-    s.add_argument("action", choices=["build", "plan", "eval", "report"])
+    s.add_argument("action", choices=["build", "plan", "eval", "report", "watch"])
     s.add_argument("--condition", action="append", help="no_history, product_only, raw, full, raw_stats, raw_xml or persona; repeatable")
     s.add_argument("--limit", type=int, help="first N requests of each condition")
-    s.add_argument("--run-dir", type=Path)
+    s.add_argument("--run-dir", type=Path, help="run folder: eval continues it, report and watch read it, finished or not")
+    s.add_argument("--every", type=_seconds, default="15m", help="watch: time between reports, such as 90s, 15m or 1h (default: %(default)s)")
+    s.add_argument("--to", type=Path, help="watch: folder that gets report.json as results.json")
     add("repeat", cmd_repeat, "are identical requests answered identically?", suites=True, mock=True)
     s = add("report", cmd_report, "rebuild a report from saved results; sends nothing")
     s.add_argument("run_dir", type=Path)
@@ -156,3 +168,5 @@ def main(argv=None):
         args.fn(args)
     except (ApiError, AuthError, QuotaExceeded) as e:
         raise SystemExit(f"{type(e).__name__}: {e}")
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
