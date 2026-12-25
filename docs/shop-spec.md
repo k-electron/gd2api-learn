@@ -188,6 +188,20 @@ products in all. Each person has 3 checkouts (about 900): one atypical where a m
 Conditions: `no_history`, `product_only`, `raw`, `full` on all checkouts; `raw_stats`, `raw_xml` on the
 same 300 checkouts; `persona` once per person. About 4,500 requests, under the 8,000 daily cap.
 
+## Pace over the years, and the 100-line window
+
+Overrides the line cap mentioned elsewhere. The store keeps **every** order. A request shows the most
+recent orders up to 100 lines, plus a count of earlier ones; `hinted` is judged on what is shown.
+
+People also change. `orders_per_year` is a long-run average: each person's pace drifts over quarters and
+years, steadily for some, 3-5x between the busiest and quietest year for others. Some lapse for 6-18
+months and return, some fade, some start slowly and become heavy buyers. Lasting life events have
+lasting effects. The emphasis among a person's interests shifts as well.
+
+Each product also has a hidden listing-accuracy term (0.3 SD in log-odds, return cause `listing`).
+Without it, return rates within a subcategory were implausibly alike. This is our judgement; no real
+data backs the size.
+
 ## Store records (JSONL in `store/`, exactly these fields)
 
 - **products**: `sku, title, brand, category, subcategory, price, listed_on, attributes{}`. SKU is
