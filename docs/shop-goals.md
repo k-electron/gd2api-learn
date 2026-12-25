@@ -29,6 +29,12 @@ after results are in go at the bottom, dated, and never replace what is written 
 "Clearly" means that the 95% interval of the difference excludes zero. Anything in between is reported
 as undecided. Scores are read against the ceiling (the simulator's true odds), never against 100%.
 
+## Where the results go
+
+`report.md` and `report.json` in the run folder, a summary in `docs/`, and charts on the private page
+beside the architecture diagrams. All of them come from the same computation. Every question above gets
+a chart, including those where the API does badly.
+
 ## What this cannot show
 
 How the API would do in a real shop. Personalities, tastes, incomes and return behaviour are invented.
