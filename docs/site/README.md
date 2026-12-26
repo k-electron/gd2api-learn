@@ -4,11 +4,17 @@ The website: a guide to how the test works, and the results of the shop test. Gi
 folder of `main`; `docs/index.html` leads here, and whatever is pushed appears within a few minutes. Plain files with
 relative links, so any other static host will do too.
 
-- `index.html`: the guide, for software engineers, with the exact details in collapsed parts. It shows the pictures from
-  `../architecture/`, and links each to its interactive version, the `<name>.html` files beside it (1.2 MB each, loaded
-  only when opened). *Regenerating the diagrams* in the [technical guide](../architecture.md) makes both. The page holds
+- `index.html`: the guide, for software engineers, with the exact details in collapsed parts. Each diagram
+  starts as a picture from `../architecture/`. When it comes near the screen, or its collapsed part is opened, the interactive
+  `<name>.html` takes its place in a frame of the same size. Without JavaScript, or if a file is missing, the picture stays.
+  *Regenerating the diagrams* in the [technical guide](../architecture.md) makes both. The page holds
   numbers from the shop data, pass marks and the one order in `example.json`, but no other results; when data or marks change, it must change too. Links such as
   `#shop` or `#quota` lead to a diagram.
+- `<name>.html`: one interactive diagram each, which also works when opened alone. `archify/head.js` and
+  `archify/viewer.js` hold the part that all of them share, about 300 KB compressed and loaded once.
+  `archify/inline.js` fits a diagram into the guide: a tap marks a box and its connections and names them below, a finger or
+  wheel scrolls the page (on a phone, a strip of 48 px beside each diagram also stays free for that), and Archify's own button enlarges the diagram. That uses the browser's full screen, or covers the
+  page where a frame cannot have one, as expected on an iPhone.
 - `results.html`: the results, in plain words and with charts. Reads `results.json` beside it, a copy of a run's
   `report.json`, and says so when there is none. Every sentence that states a result is computed from that file. Data
   from a mock run gets a large MOCK banner. The page can be replaced at any time, also while a run rewrites the data.

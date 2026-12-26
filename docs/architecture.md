@@ -30,8 +30,8 @@ exact rules and fields, see the [shop spec](shop-spec.md). For the story behind 
 10. [Regenerating the diagrams](#regenerating-the-diagrams)
 
 **Colours:** green is code that does work, purple is stored data, red is a guard, orange is a wait, stop or error,
-blue is where you start or what you read, grey is outside this repo. Tap a diagram to zoom. Interactive versions are in
-[`site/`](site/), one `<name>.html` each.
+blue is where you start or what you read, grey is outside this repo. Tap a diagram to zoom. The
+[guide on the website](site/index.html) shows them as interactive versions, from one `<name>.html` each in [`site/`](site/).
 
 ---
 
@@ -326,12 +326,14 @@ cd docs/architecture
 node $ARCHIFY/archify/bin/archify.mjs finalize <type> src/<name>.<type>.json /tmp/<name>.html --quality showcase --json
 node $ARCHIFY/archify/bin/export-svg.mjs /tmp/<name>.html /tmp/<name>.svg auto
 python slim.py /tmp/<name>.svg <name>.svg
-cp /tmp/<name>.html ../site/<name>.html
+python share.py /tmp/<name>.html
 ```
 
 - The first command checks the layout and builds an interactive page. The second exports the picture, which follows
   light or dark mode. The third removes embedded fonts that these diagrams do not use.
-  The fourth updates the website's interactive version.
+  The fourth updates the website's interactive version: [`share.py`](architecture/share.py) moves the fonts, styles and
+  code that all diagrams share into `site/archify/`, so that a browser loads them once. After a change of Archify version, give it all diagrams at once;
+  it refuses otherwise. `site/archify/inline.js` is ours and depends on that version's page structure.
 - Diagrams are 320 units wide at most, so that all text is readable on a phone without zooming. Split a diagram rather
   than widen it.
 - When code changes, change the diagram's source first, then this page and the [guide on the website](site/index.html).

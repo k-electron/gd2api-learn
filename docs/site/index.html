@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>gd2api-learn: how the test works</title>
-<meta name="claude:search" content="How gd2api-learn tests Google's Gemini Decisions API with an invented shop, explained for software engineers. Covers why a likelihood is hard to judge, how 300 customers, 905 products and the true odds of each return were made, the wall that keeps the truth out of the requests, what is asked, how a run stays on the free tier, how answers become verdicts, and the limits. Fourteen diagrams, each with an interactive version.">
+<meta name="claude:search" content="How gd2api-learn tests Google's Gemini Decisions API with an invented shop, explained for software engineers. Covers why a likelihood is hard to judge, how 300 customers, 905 products and the true odds of each return were made, the wall that keeps the truth out of the requests, what is asked, how a run stays on the free tier, how answers become verdicts, and the limits. Fourteen interactive diagrams.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&display=swap">
+<script>document.documentElement.classList.add("js")</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -47,16 +48,22 @@
   section { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 24px; scroll-margin-top: 8px; }
 
   figure { margin: 20px 0 24px; scroll-margin-top: 8px; }
-  figure img { display: block; width: calc(100% + 32px); max-width: none; height: auto; margin: 0 -16px; }
+  .stage { position: relative; margin: 0 32px 0 -16px; background: light-dark(#f4f5f7, #020617); }  /* on a phone, 48px beside it stay free for scrolling */
+  .js .stage { padding-bottom: 48px; }  /* the bar with the button, in the interactive version */
+  .stage img { display: block; width: 100%; height: auto; }
+  .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+  .stage.live iframe { visibility: visible; }
+  .stage.live img { visibility: hidden; }
+  .stage.big iframe { position: fixed; z-index: 10; }
+  :root:has(.stage.big) { overflow: hidden; }
   figcaption { margin-bottom: 8px; border-left: 4px solid var(--line); padding-left: 12px; }
-  figcaption p { margin: 0; }
-  .live { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
-  @media (min-width: 480px) { figure img { width: 100%; max-width: 420px; margin: 0; } }
+  
+  @media (min-width: 480px) { .stage { max-width: 420px; margin: 0; } }
   @media (min-width: 760px) {
     #results { width: 280px; }
     .toc ol { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
     figure { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 24px; align-items: start; }
-    figure img { grid-area: 1 / 1; }
+    .stage { grid-area: 1 / 1; }
     figcaption { grid-area: 1 / 2; margin: 0; }
   }
 
@@ -109,10 +116,10 @@ This repo tests it on one task, a shop that wants to know which orders will be r
 right. You can compare large groups of orders. But a real shop never learns the true odds of any single order, so it cannot say
 how far off each answer was.</p>
 <p class="key">Colours in all diagrams: green is code that does work, purple is stored data, red is a guard, orange is a problem or a wait, blue is where
-you start or what you read, and grey is outside the repo.</p>
+you start or what you read, and grey is outside the repo. Tap or click a box to see what it is connected to. The button below a diagram shows it as large as the screen allows, with zoom.</p>
 <figure id="problem">
-<figcaption><p>Follow the two branches at the bottom. A real shop learns only the outcome. In an invented shop we also know the odds, so each answer has a distance to the truth. One order can be scored this way, but only many show a pattern. The numbers are made up.</p><p><a class="live" href="problem.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/problem.svg" width="320" height="396" loading="lazy" alt="One order goes to Google&#x27;s API, which says 30%. In a real shop the order came back, and nobody can say whether 30% was right. In an invented shop the odds are known to be 22%, so the answer is 8 points off and can be scored.">
+<figcaption>Follow the two branches at the bottom. A real shop learns only the outcome. In an invented shop we also know the odds, so each answer has a distance to the truth. One order can be scored this way, but only many show a pattern. The numbers are made up.</figcaption>
+<div class="stage" data-diagram="problem"><img src="../architecture/problem.svg" width="320" height="396" loading="lazy" alt="One order goes to Google&#x27;s API, which says 30%. In a real shop the order came back, and nobody can say whether 30% was right. In an invented shop the odds are known to be 22%, so the answer is 8 points off and can be scored."></div>
 </figure>
 <p>Real or public data has more problems:</p>
 <ul>
@@ -148,8 +155,8 @@ million units. An old product therefore has a long track record, and a new one h
 <p>A simulator walks through each person's years from 2021 to 2026. Pace and tastes shift, and a new baby, job or pet changes what is needed.
 The shop has seasons and two sale weeks. The result is 11,655 orders. The busiest customer has 366 of them, and the median is 13.</p>
 <figure id="life">
-<figcaption><p>Look at the row of four: every item has one origin. A refill replaces what ran out, a wish suits the person's own taste, a gift is for others, and an odd one is an impulse buy unlike the person. The causes of a return then set its odds, and a random draw decides.</p><p><a class="live" href="life.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/life.svg" width="320" height="628" loading="lazy" alt="A person&#x27;s tastes, family, money and temperament set a pace and tastes that shift over the years. Pace, tastes and the calendar decide the orders. Each item is a refill, a wish, a gift or an odd impulse. Fit, faults, price, habit and the listing set the true odds of a return. The outcome is drawn at random with those odds, and is kept or returned.">
+<figcaption>Look at the row of four: every item has one origin. A refill replaces what ran out, a wish suits the person's own taste, a gift is for others, and an odd one is an impulse buy unlike the person. The causes of a return then set its odds, and a random draw decides.</figcaption>
+<div class="stage" data-diagram="life"><img src="../architecture/life.svg" width="320" height="628" loading="lazy" alt="A person&#x27;s tastes, family, money and temperament set a pace and tastes that shift over the years. Pace, tastes and the calendar decide the orders. Each item is a refill, a wish, a gift or an odd impulse. Fit, faults, price, habit and the listing set the true odds of a return. The outcome is drawn at random with those odds, and is kept or returned."></div>
 </figure>
 <p>The random draw matters. An order with 22% odds is usually kept, and sometimes comes back. If a rule decided every return, the right answer would always be 0% or 100%, and there would be no likelihood to judge.</p>
 <p>Last come the test orders: 900, three per person, each about to be placed. Where possible, one of the three is out of character for its buyer.</p>
@@ -172,15 +179,15 @@ The shop has seasons and two sale weeks. The result is 11,655 orders. The busies
 </details>
 <details><summary>The tables</summary>
 <figure id="tables">
-<figcaption><p>Six tables belong to the store. The one marked hidden holds the truth, one row per test order. A checkout is an order about to be placed.</p><p><a class="live" href="tables.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/tables.svg" width="296" height="1406" loading="lazy" alt="Returns belong to orders, orders and checkouts to customers. Each checkout has one row in the hidden truth table with its kind, the return probability, the outcome and facts about the person. Product months belong to products.">
+<figcaption>Six tables belong to the store. The one marked hidden holds the truth, one row per test order. A checkout is an order about to be placed.</figcaption>
+<div class="stage" data-diagram="tables"><img src="../architecture/tables.svg" width="296" height="1406" loading="lazy" alt="Returns belong to orders, orders and checkouts to customers. Each checkout has one row in the hidden truth table with its kind, the return probability, the outcome and facts about the person. Product months belong to products."></div>
 </figure>
 </details>
 <h3>What we got wrong on the way</h3>
 <p>An AI wrote the people and the code. We measured the first build ourselves, and a fresh AI reviewer, not told our conclusions, tried to break every build.</p>
 <figure id="builds">
-<figcaption><p>Read the orange boxes. Each is a fault that would have made the test unfair or its results misleading, and each led to a new build before the full run.</p><p><a class="live" href="builds.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/builds.svg" width="320" height="608" loading="lazy" alt="Four builds in turn. The first, 150 people, had customers too alike: half placed 6 to 11 orders a year. The second, 300 people, had labels that were too loose, such as a printer counted as an odd order. The third had too few new products and snow shovels sold in spring. In the final build, none of 50 checked pairs was clearly wrong.">
+<figcaption>Read the orange boxes. Each is a fault that would have made the test unfair or its results misleading, and each led to a new build before the full run.</figcaption>
+<div class="stage" data-diagram="builds"><img src="../architecture/builds.svg" width="320" height="608" loading="lazy" alt="Four builds in turn. The first, 150 people, had customers too alike: half placed 6 to 11 orders a year. The second, 300 people, had labels that were too loose, such as a printer counted as an odd order. The third had too few new products and snow shovels sold in spring. In the final build, none of 50 checked pairs was clearly wrong."></div>
 </figure>
 <ul>
 <li><strong>Customers too alike.</strong> Half of them placed 6 to 11 orders a year, and impulsive people also tended to be the ones who returned things. Temperament became a set of separate traits.</li>
@@ -208,8 +215,8 @@ The reviewer is the same kind of AI as the authors, so both may miss the same th
 know: orders, returns, listings, sales figures. The other holds what only we know: the life stories, the true odds and the outcomes.
 The code that builds the requests reads the first folder only.</p>
 <figure id="shop">
-<figcaption><p>Look at the dashed box. Everything sent to Google is made inside it, from the shop records. The answers meet the truth only at the scoring step, on the other side.</p><p><a class="live" href="shop.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/shop.svg" width="320" height="668" loading="lazy" alt="On the hidden side, people and goods feed a simulator. It writes the truth there, and shop records on the shop side. Requests are built only from the shop records and go to Google&#x27;s API. Simple rival methods read the same records. Scoring, on the hidden side, joins the answers with the truth and makes the report.">
+<figcaption>Look at the dashed box. Everything sent to Google is made inside it, from the shop records. The answers meet the truth only at the scoring step, on the other side.</figcaption>
+<div class="stage" data-diagram="shop"><img src="../architecture/shop.svg" width="320" height="668" loading="lazy" alt="On the hidden side, people and goods feed a simulator. It writes the truth there, and shop records on the shop side. Requests are built only from the shop records and go to Google&#x27;s API. Simple rival methods read the same records. Scoring, on the hidden side, joins the answers with the truth and makes the report."></div>
 </figure>
 <p>Time is part of the wall. Each test order has a moment, and nothing later may show: no later order, no later return, no product that had not been launched.</p>
 <p>Tests enforce this. They delete the hidden folder and build the requests anyway. They change the hidden data, or the future, and
@@ -219,8 +226,8 @@ demand identical requests. They search real requests for phrases from the life s
 product, at the same price and with the same offer, ordered by someone it fits. In September 2026 a caretaker with a parrot and a woman with two cats each order the same bag of cat food for $24.99.
 The model gets their past orders, and is not told about the pets.</p>
 <figure id="pair">
-<figcaption><p>Compare the two columns. The product and the offer are the same, so the difference has to come from the customer, above all from the past orders. A model that ignores the customer gets about half of the pairs right.</p><p><a class="live" href="pair.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/pair.svg" width="320" height="384" loading="lazy" alt="The same 22 lb bag of dry cat food is ordered by customer A, who bought a cat toy, and customer B, who bought parrot toys. The API is asked about each whether the order is out of character. Rating B higher is right, and guessing gets half of the pairs right.">
+<figcaption>Compare the two columns. The product and the offer are the same, so the difference has to come from the customer, above all from the past orders. A model that ignores the customer gets about half of the pairs right.</figcaption>
+<div class="stage" data-diagram="pair"><img src="../architecture/pair.svg" width="320" height="384" loading="lazy" alt="The same 22 lb bag of dry cat food is ordered by customer A, who bought a cat toy, and customer B, who bought parrot toys. The API is asked about each whether the order is out of character. Rating B higher is right, and guessing gets half of the pairs right."></div>
 </figure>
 <details><summary>Pairs in numbers</summary>
 <ul><li>The two orders of a pair are not identical in everything. The dates differ, by 9 days in the median pair and 76 at most. In 45 pairs the size differs. The request also holds each customer's record: region, loyalty tier, marketing choice, and when the account was opened.</li><li>There are 297 pairs. In 218 of them the fitting customer's past orders hold a hint that the product suits them. The others are reported apart, because no reader of the history could be expected to get them right.</li><li>The main test uses 99 harder pairs. There, the odd customer has bought in that category before, as in the example, so &ldquo;never bought this kind of thing&rdquo; is not enough.</li><li>Outside pairs, the order alone gives a little away, because everyday goods are never the odd ones. The report works out how much and shows it beside those figures.</li></ul><p>The wall tests are in <code data-path="tests/test_shop_wall.py">tests/test_shop_wall.py</code>.</p>
@@ -235,8 +242,8 @@ included, is it out of character for this customer?</p>
 <p>We ask about every test order in four versions, with different information. This is called an ablation: change what goes in, and see what changes in the answers.
 If the answers do not improve when the past orders are added, we see no sign that the model uses them.</p>
 <figure id="ask">
-<figcaption><p>Compare each row with the first one. The difference between their answers shows what the added part was worth.</p><p><a class="live" href="ask.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/ask.svg" width="320" height="308" loading="lazy" alt="Four versions of a request about the same order: the order alone; with the product record, how it sold and came back; with the customer&#x27;s past orders and customer record; and with both, plus figures on the customer. All four lead to answers, which are compared.">
+<figcaption>Compare each row with the first one. The difference between their answers shows what the added part was worth.</figcaption>
+<div class="stage" data-diagram="ask"><img src="../architecture/ask.svg" width="320" height="308" loading="lazy" alt="Four versions of a request about the same order: the order alone; with the product record, how it sold and came back; with the customer&#x27;s past orders and customer record; and with both, plus figures on the customer. All four lead to answers, which are compared."></div>
 </figure>
 <p>Three smaller extras try other questions. Two change how the past orders are presented. One leaves out the order and asks 10 questions about the customer instead, such as age band and pets.</p>
 <p>Here is part of a real request with everything in it. The full one is longer.</p>
@@ -284,8 +291,8 @@ If the answers do not improve when the past orders are added, we see no sign tha
 </details>
 <details><summary>How one request is stored</summary>
 <figure id="contracts">
-<figcaption><p>An item is what we send plus what we keep to ourselves. Only its input and questions leave the machine, with the model's name. The result points back to the item.</p><p><a class="live" href="contracts.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/contracts.svg" width="320" height="952" loading="lazy" alt="A question belongs to an item, which holds an id, a suite, the input, the questions, expected answers and meta. A result points to the item by item_id and holds the response or an error, the status, the latency and whether it was cached. Answers belong to a result, by key.">
+<figcaption>An item is what we send plus what we keep to ourselves. Only its input and questions leave the machine, with the model's name. The result points back to the item.</figcaption>
+<div class="stage" data-diagram="contracts"><img src="../architecture/contracts.svg" width="320" height="952" loading="lazy" alt="A question belongs to an item, which holds an id, a suite, the input, the questions, expected answers and meta. A result points to the item by item_id and holds the response or an error, the status, the latency and whether it was cached. Answers belong to a result, by key."></div>
 </figure>
 </details>
 
@@ -298,29 +305,29 @@ own library here, because it can retry up to four times without telling the call
 <p>The free tier allows 200 requests and 50,000 input tokens a minute, and 10,000 requests a day. A token is a piece of text, often a short word or part of one.
 We stop at 80% of each limit. For our requests the tokens are the bottleneck: the full test is about 10 to 11 million of them, which takes 4 to 5 hours.</p>
 <figure id="run">
-<figcaption><p>Look at the orange box and the dashed way back. A stopped run loses no saved answer. The same command, given the run's folder, asks only for what is missing.</p><p><a class="live" href="run.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/run.svg" width="320" height="448" loading="lazy" alt="Items are loaded and shared among four workers, which send them through one client. Each answer is saved in the run folder, from which the report is made. If the quota or a crash stops the run, it continues with only the rest.">
+<figcaption>Look at the orange box and the dashed way back. A stopped run loses no saved answer. The same command, given the run's folder, asks only for what is missing.</figcaption>
+<div class="stage" data-diagram="run"><img src="../architecture/run.svg" width="320" height="448" loading="lazy" alt="Items are loaded and shared among four workers, which send them through one client. Each answer is saved in the run folder, from which the report is made. If the quota or a crash stops the run, it continues with only the rest."></div>
 </figure>
 <p>Each answer is written to disk as it arrives. If 20 requests in a row fail, the run stops, because something is wrong and more requests
 would waste the day's quota. The order of the requests is shuffled by product, and all requests about one order stay together.
 So the first part of a run is a fair sample on average, but any one part can be lopsided: after 10%, gifts were 1% of the orders asked about, against 9% overall.</p>
 <details><summary>Life of one request</summary>
 <figure id="request">
-<figcaption><p>Only a new question costs quota. A saved answer is returned without contacting Google, and a retry must ask for quota again.</p><p><a class="live" href="request.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/request.svg" width="320" height="540" loading="lazy" alt="A request is looked up among saved answers. If found, that answer is returned and nothing is sent. If not, it waits for quota, is counted and sent, and the answer is saved and returned. An error either stops or goes back to wait for quota again.">
+<figcaption>Only a new question costs quota. A saved answer is returned without contacting Google, and a retry must ask for quota again.</figcaption>
+<div class="stage" data-diagram="request"><img src="../architecture/request.svg" width="320" height="540" loading="lazy" alt="A request is looked up among saved answers. If found, that answer is returned and nothing is sent. If not, it waits for quota, is counted and sent, and the answer is saved and returned. An error either stops or goes back to wait for quota again."></div>
 </figure>
 </details>
 <details><summary>The quota guard</summary>
 <figure id="quota">
-<figcaption><p>A no never leads to sending. It leads to a refusal, a stop or a wait.</p><p><a class="live" href="quota.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/quota.svg" width="320" height="540" loading="lazy" alt="Four checks in a row: is the request small enough, are we under the daily cap, is there no block, is there room now. A no leads to refusing, stopping or waiting. Four times yes counts the request in a local ledger and sends it.">
+<figcaption>A no never leads to sending. It leads to a refusal, a stop or a wait.</figcaption>
+<div class="stage" data-diagram="quota"><img src="../architecture/quota.svg" width="320" height="540" loading="lazy" alt="Four checks in a row: is the request small enough, are we under the daily cap, is there no block, is there room now. A no leads to refusing, stopping or waiting. Four times yes counts the request in a local ledger and sends it."></div>
 </figure><ul><li>Our caps are 160 requests and 40,000 tokens a minute, and 8,000 requests a day. The day ends at midnight Pacific.</li><li>Tokens are estimated high before sending and corrected with Google's count afterwards.</li><li>Our minute is 65 seconds long, because we do not know how Google lines up its own.</li><li>Google counts per project. Requests sent from another machine are invisible to this guard.</li></ul><p>The code is <code data-path="gd2/quota.py">gd2/quota.py</code> and <code data-path="gd2/client.py">gd2/client.py</code>.</p>
 </details>
 <h3>From the run to the website</h3>
 <p>While the run goes on, a second program keeps scoring the answers so far, and a script publishes the scores. Until the run is finished, the <a href="results.html">results page</a> calls every verdict provisional.</p>
 <figure id="publish">
-<figcaption><p>Follow one number from top to bottom. Every score and verdict on the results page comes from one file, made by the scoring code. Only its worked example has a file of its own.</p><p><a class="live" href="publish.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/publish.svg" width="320" height="520" loading="lazy" alt="The answers so far and the hidden truth go into the command gd2 shop watch, which scores them again and again and writes results.json. A separate script commits and pushes it. GitHub Pages serves the docs folder, and the results page looks for news every 2 minutes.">
+<figcaption>Follow one number from top to bottom. Every score and verdict on the results page comes from one file, made by the scoring code. Only its worked example has a file of its own.</figcaption>
+<div class="stage" data-diagram="publish"><img src="../architecture/publish.svg" width="320" height="520" loading="lazy" alt="The answers so far and the hidden truth go into the command gd2 shop watch, which scores them again and again and writes results.json. A separate script commits and pushes it. GitHub Pages serves the docs folder, and the results page looks for news every 2 minutes."></div>
 </figure>
 
 </section>
@@ -339,8 +346,8 @@ order can tell. It then joins all orders rated 10 to 20%, where we compare the a
 <p>A score needs something to be compared with. Beside the model stand simple rivals that read the same shop records, such as the category's average return rate, and a small regression, a standard formula fitted to past orders.
 The regression has a home advantage. It learned from this shop's own past orders, reads all of them, and has the same mathematical form as our odds. The model gets no training here. Above them all stand the true odds, which nothing can beat, luck aside.</p>
 <figure id="verdict">
-<figcaption><p>Look at the last two steps. Where a mark asks for a clear difference, luck must be an unlikely explanation. There are three possible verdicts, and undecided is one of them.</p><p><a class="live" href="verdict.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/verdict.svg" width="320" height="448" loading="lazy" alt="Google&#x27;s answers, the rivals&#x27; answers and the true odds are compared in groups by distance, order and pairs. The customers are redrawn 1,000 times to see how much could be luck. The result is held against pass marks written down before the run, and the verdict is holds up, undecided or falls short.">
+<figcaption>Look at the last two steps. Where a mark asks for a clear difference, luck must be an unlikely explanation. There are three possible verdicts, and undecided is one of them.</figcaption>
+<div class="stage" data-diagram="verdict"><img src="../architecture/verdict.svg" width="320" height="448" loading="lazy" alt="Google&#x27;s answers, the rivals&#x27; answers and the true odds are compared in groups by distance, order and pairs. The customers are redrawn 1,000 times to see how much could be luck. The result is held against pass marks written down before the run, and the verdict is holds up, undecided or falls short."></div>
 </figure>
 <p>How much could be luck? We draw 300 customers at random from our 300, so that some appear twice and others not at all, and compute the score again. We do that 1,000 times. The range
 that holds 95% of the scores is the basis of the uncertainty shown on the results page.</p>
@@ -407,8 +414,8 @@ hold up on none. One that doubles every likelihood must pass on ranking and fail
 <h2>Where to find each part</h2>
 
 <figure id="overview">
-<figcaption><p>Every arrow to Google passes through the red box, the client. The shop is one source of questions. The short test suites are another.</p><p><a class="live" href="overview.html">Open the interactive version</a></p></figcaption>
-<img src="../architecture/overview.svg" width="320" height="542" loading="lazy" alt="The gd2 command starts lessons or the runner. The runner takes items from the test suites and the shop, and writes reports. Lessons and runner both call the client, which uses the quota guard and the answer cache and is the only part that contacts Google.">
+<figcaption>Every arrow to Google passes through the red box, the client. The shop is one source of questions. The short test suites are another.</figcaption>
+<div class="stage" data-diagram="overview"><img src="../architecture/overview.svg" width="320" height="542" loading="lazy" alt="The gd2 command starts lessons or the runner. The runner takes items from the test suites and the shop, and writes reports. Lessons and runner both call the client, which uses the quota guard and the answer cache and is the only part that contacts Google."></div>
 </figure>
 <dl class="map">
 <div><dt>Sending, limits</dt><dd><code data-path="gd2/client.py">gd2/client.py</code></dd></div>
@@ -425,7 +432,7 @@ hold up on none. One that doubles every likelihood must pass on ranking and fail
 </section>
 </main>
 <footer>
-  <p>Diagrams drawn with <a href="https://github.com/tt-a1i/archify">Archify</a>. The interactive versions (1.2 MB each) can be zoomed and searched.</p>
+  <p>Diagrams drawn with <a href="https://github.com/tt-a1i/archify">Archify</a>.</p>
 </footer>
 <script>
   const open = () => {  // links such as #quota may point into a closed part
@@ -435,6 +442,44 @@ hold up on none. One that doubles every likelihood must pass on ranking and fail
   };
   addEventListener("hashchange", open);
   open();
+
+  // Each picture is replaced by its interactive version when it comes near the screen, or when its box is opened.
+  // The frame says when it is ready; until then, or if it never is, the picture stays.
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const address = (stage) => `${stage.dataset.diagram}.html?inline=1&theme=${dark.matches ? "dark" : "light"}`;
+  const stages = [...document.querySelectorAll(".stage")];
+  const frameOf = (stage) => stage.querySelector("iframe");
+  const near = new IntersectionObserver((seen) => {
+    for (const { target: stage, isIntersecting } of seen) if (isIntersecting) {
+      near.unobserve(stage);
+      const frame = document.createElement("iframe");
+      frame.title = "Interactive diagram. " + stage.querySelector("img").alt;
+      frame.allow = "fullscreen";
+      frame.src = address(stage);
+      stage.append(frame);
+    }
+  }, { rootMargin: "600px 0px" });
+  stages.forEach((stage) => near.observe(stage));
+  dark.addEventListener("change", () => {
+    for (const stage of stages) frameOf(stage)?.contentWindow.location.replace(new URL(address(stage), location));
+  });
+
+  // Where a browser has no full screen for frames, such as on an iPhone, the frame covers the page instead.
+  const enlarge = (stage, big) => {
+    stage.classList.toggle("big", big);
+    for (let node = stage; node !== document.body; node = node.parentNode)
+      for (const other of node.parentNode.children) if (other !== node) other.inert = big;
+  };
+  addEventListener("message", (e) => {
+    const stage = stages.find((s) => frameOf(s)?.contentWindow === e.source);
+    if (!stage) return;
+    if (e.data?.diagram === "ready") stage.classList.add("live");
+    if (e.data?.diagram === "big") enlarge(stage, true);
+    if (e.data?.diagram === "small") enlarge(stage, false);
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") frameOf(document.querySelector(".stage.big") ?? document.head)?.contentWindow.postMessage("close", "*");
+  });
 
   // On GitHub Pages the address names the repository, so paths can become links.
   const owner = location.hostname.match(/^([^.]+)\.github\.io$/)?.[1], repo = location.pathname.split("/")[1];
