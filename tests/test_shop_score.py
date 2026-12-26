@@ -653,6 +653,26 @@ def test_marks_at_their_boundaries():
     assert score.mark_similar(e(-0.1, (-0.2, -0.01)), (0.6, 0.8)) == -1  # better than guessing does not excuse being worse
 
 
+def test_small_numbers_show_their_side_of_zero():
+    shown = {-0.0043: "-0.004", 0.0035: "+0.004", -0.00001: "-0.00001", 0.005001: "+0.01", -0.02: "-0.02", 0.0: "+0.00", -0.0: "+0.00", -1e-12: "+0.00"}
+    assert {x: str(score.signed(x)) for x in shown} == shown
+    assert score.signed(-0.0043).raw == -0.0043  # the number itself is kept
+    assert [str(score._points(x)) for x in (0.123, -0.0004, 0.00004, 0.0)] == ["+12.3 pts", "-0.04 pts", "+0.004 pts", "+0.0 pts"]
+    assert [str(score.two(x)) for x in (0.731, -0.003, 0.0)] == ["0.73", "-0.003", "0.00"]
+    assert score.ci_text((-0.0035, 0.04), score.signed) == "95% CI -0.004 to +0.04"
+
+
+@pytest.mark.parametrize("behind, said", [(-0.0043, "slightly below the regression, but not clearly so"), (-0.05, "is below the regression, but not clearly so"),
+                                          (0.0043, None)])
+def test_question_two_says_why_it_is_undecided(monkeypatch, behind, said):
+    values = {(): score.Estimate(0.7, (0.6, 0.8)), ("logistic_full",): score.Estimate(behind, (-0.1, 0.1)), ("category_rate",): score.Estimate(0.2, (0.1, 0.3))}
+    report = Report([], [], {"mock": False}, {}, {}, {})
+    monkeypatch.setattr(report, "value", lambda stat, source, *rival: values[rival])
+    judged = report.ranks_orders()
+    assert judged.mark == (0 if said else 1)
+    assert said in judged.why if said else "below" not in judged.why
+
+
 def test_no_pass_for_an_empty_answer():
     def check(measure, ci):
         return score.Check("orders", measure, score.Estimate(None if ci is None else sum(ci) / 2, ci))

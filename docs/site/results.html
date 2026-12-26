@@ -363,7 +363,7 @@ const QUESTION = {   // [section, short question, why an engineer would care, it
   3: ["history", "Do the customer's past orders help?", "Past orders are personal data, and they make every request longer. That is worth it only if the answers improve.", "Gains from past orders"],
   4: ["record", "Does the product's record help?", "Sales and returns have to be counted for every product and kept up to date. That is worth it only if the answers improve.", "Gains from the product's record"],
   5: ["misfits", "Can it tell when an order does not fit the customer?", "Such an order can be a gift, a mistake or someone else using the account. A shop may want to ask before it ships.", "Spots orders that do not fit"],
-  6: ["person", "Does it judge the person, or a stereotype?", "A model that judges by stereotype works worse for the people who do not match it, and an overall average hides that.", "Judges the person, not the type"],
+  6: ["person", "Does it judge the person, or a stereotype?", "A model that judges by stereotype works worse for the people who do not match it, and an overall average hides that.", "Works for people who break type"],
   7: ["little", "Does it cope with little data?", "Every shop has new customers and new products, and its own statistics say least about them.", "Copes with little data"],
 };
 const FACT = {   // what is asked about each customer in gd2/shop/view.py: [name in the chart, in a sentence]
@@ -586,6 +586,15 @@ const off = (miss, who) => Math.abs(miss) < 0.005 ? `On average, ${who} was righ
 /** The mean of f over orders in the shop's usual mix, or with every order alike when the file holds no weights, or they add up to nothing. */
 const total = (list) => list.reduce((sum, o) => sum + (o.weight ?? NaN), 0);
 const mixed = (list, f, weigh = total(list) > 0) => list.reduce((sum, o) => sum + f(o) * (weigh ? o.weight : 1), 0) / (weigh ? total(list) : list.length);
+/** Orders out of character: average likelihood and true odds, and their share of the shop's usual mix and of the test. Null without weights, or with too few. */
+const oddOrders = (data, lead) => {
+  const { columns = [], rows = [] } = data.checkouts ?? {}, at = (name) => columns.indexOf(name), [said, odds, kind, weight] = [at(lead), at("true_odds"), at("kind"), at("weight")];
+  if ([said, odds, kind, weight].includes(-1)) return null;
+  const all = rows.filter((r) => r[said] != null).map((r) => ({ said: r[said], odds: r[odds], kind: r[kind], weight: r[weight] })), list = all.filter((o) => o.kind === "atypical");
+  if (list.length < MIN_ORDERS || !(total(list) > 0)) return null;
+  const own = mixed(list, (o) => o.said), truth = mixed(list, (o) => o.odds);
+  return { said: own, truth, miss: own - truth, share: total(list) / total(all), tested: list.length / all.length };
+};
 const FEW = `Fewer than ${MIN_ORDERS} orders: too few to rely on.`;
 
 // --- the page ----------------------------------------------------------------------------------
@@ -649,6 +658,14 @@ function build(data, example) {
         if (!v.skill?.decided) hear({ holds_up: "good", falls_short: "bad", undecided: "mixed" }[v.verdict], `On average, its likelihoods are ${near(g)} the true odds: ${points(g.gap)} apart${LEAN[g.steady]}.`);
         hear(toneOf(single), `For a single order, it is ${points(single)} from the true odds on average${than}.`);
         notes.push([toneOf(single), html("strong", {}, `For a single order, it is ${points(single)} from the true odds on average${than}.`), " Within a group of similar answers, one that is too high and one that is too low cancel out."]);
+        const strange = oddOrders(data, lead);
+        if (strange && toneOf(Math.abs(strange.miss)) !== "good") {
+          const { said, truth, miss, share, tested } = strange, tone = toneOf(Math.abs(miss)), way = `${points(Math.abs(miss))} too ${miss < 0 ? "low" : "high"}`;
+          tag(`out-of-character orders: ${way}`, tone, true);
+          hear(tone, `For orders that are out of character, its likelihoods are ${way} on average: ${pct(said)}, where the true odds are ${pct(truth)}.`);
+          notes.push([tone, html("strong", {}, `For orders that are out of character, it says ${pct(said)} on average, where the true odds are ${pct(truth)}.`),
+            ` The verdict is about the shop's usual mix. They are ${pct(share)} of that, and ${pct(tested)} of this test. In our simulator such orders come back more often, a rule that no request states.`]);
+        }
         gauges.push(distance(g));
         return done(points(g.gap), "average gap to the true odds, among orders with similar answers. Pass mark: at most 5.",
           `On average, its answers are ${near(g)} the true odds${LEAN[g.steady]}.`, { brief: "average gap to the true odds. Pass mark: at most 5", gaugenote: "The line is the plausible range. The pin decides." });
@@ -830,7 +847,7 @@ function build(data, example) {
       const gain = (what) => gains.find((e) => e.what === what)?.rank, past = gain("History"), record = gain("Track record"), both = gain("Both together"), n = data.scores[best[0]].n, way = side(wide(both?.ci));
       const compare = past && record && (past.value <= 0 && record.value <= 0 ? "By itself, neither past orders nor the product's record brought a measured gain."
         : past.value <= 0 ? `By itself, only the product's record brought a measured gain (${signed(record.value)}).` : record.value <= 0 ? `By themselves, only the customer's past orders brought a measured gain (${signed(past.value)}).`
-        : !(wide(past.ci) && wide(record.ci) && (past.ci[0] > record.ci[1] || record.ci[0] > past.ci[1])) ? `By itself, the product's record added ${signed(record.value)} and past orders ${signed(past.value)}: too close to say which is worth more.`
+        : !(wide(past.ci) && wide(record.ci) && (past.ci[0] > record.ci[1] || record.ci[0] > past.ci[1])) ? `By itself, the product's record added ${signed(record.value)} and past orders ${signed(past.value)}, and their plausible ranges overlap.`
         : record.value > past.value ? `By itself, the product's record added more (${signed(record.value)}) than past orders did (${signed(past.value)}), and it holds no personal data.`
         : record.value < past.value ? `By themselves, past orders added more (${signed(past.value)}) than the product's record did (${signed(record.value)}), but they are personal data.` : "By themselves, the two add the same.") + (Math.max(past.value, record.value) > 0 && side(wide(past.ci)) <= 0 && side(wide(record.ci)) <= 0 ? " That could be luck." : "") + (past.value > 0 && record.value > 0 && wide(past.ci) && wide(record.ci) && past.ci[0] <= record.ci[1] && record.ci[0] <= past.ci[1] ? " The product's record holds no personal data." : "");
       const clearly = side(wide(d?.ci)), whole = gains.find((e) => e.what === "Both together")?.auroc, onReturns = whole?.value == null ? null : whole;

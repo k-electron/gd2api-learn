@@ -9,7 +9,7 @@ The questions and their pass marks were fixed in `docs/shop-goals.md` before the
 | # | Question | Verdict | Why |
 |---|---|---|---|
 | 1 | Does the likelihood of a return mean what it says? | **holds up** | `full`: calibration gap 1.4 points; not steadily too high or too low (on average +1.3 pts, 95% CI +0.1 pts to +2.4 pts). Against guessing: rank correlation 0.73 (95% CI 0.70 to 0.76) on the test orders. |
-| 2 | Does it rank risky orders above safe ones? (`full`) | **undecided** | Rank correlation: +0.00 against the regression (95% CI -0.02 to +0.02), +0.21 against the category rate (95% CI +0.16 to +0.27). Against guessing: rank correlation 0.73 (95% CI 0.70 to 0.76) on the test orders. |
+| 2 | Does it rank risky orders above safe ones? (`full`) | **undecided** | Rank correlation: -0.004 against the regression (95% CI -0.02 to +0.02), +0.21 against the category rate (95% CI +0.16 to +0.27). The measured value is slightly below the regression, but not clearly so: the interval includes zero. Against guessing: rank correlation 0.73 (95% CI 0.70 to 0.76) on the test orders. |
 | 3 | Does customer history help? (`raw` against `no_history`) | **holds up** | Rank correlation changes by +0.10 (95% CI +0.06 to +0.14). Against guessing: rank correlation 0.62 (95% CI 0.57 to 0.66) on the test orders, shown with the customer's history. |
 | 4 | Does the product track record help? (`product_only` against `no_history`) | **holds up** | Rank correlation changes by +0.15 (95% CI +0.11 to +0.20). Against guessing: rank correlation 0.67 (95% CI 0.63 to 0.71) on the test orders, shown with the product's track record. |
 | 5 | Can it tell an out-of-character order from a fitting one? (hinted pairs) | **holds up** | `full` gets 96.0% of 99 pairs right, +9.1 pts against the rule (95% CI +1.0 pts to +17.3 pts). On all 218 hinted pairs: 97.7%, +5.5 pts (95% CI +1.4 pts to +10.6 pts). Against guessing: 96.0% of pairs right (95% CI 90.1% to 99.0%) on these harder pairs. |
@@ -42,7 +42,7 @@ True odds average 17.5%, and 18.0% of orders came back. Brackets hold 95% interv
 `no_history` sees the order alone, `product_only` adds the product's track record, `raw` adds the customer's ledger, and `full` has both. **AUROC**: how often a returned order is rated above a kept one; 0.5 is guessing, 1 is perfect. **Rank correlation**: do higher likelihoods go with higher true odds? 0 is no link, 1 is the same order. **Skill**: how much smaller the squared misses are than when always answering the store-wide rate; below 0% is worse.
 
 - **Likelihood against outcome.** `full` predictions are systematically slightly too high: they average +1.3 pts from the true odds (95% CI +0.1 pts to +2.4 pts). Against the outcomes, they are better than always answering the store-wide rate (skill 13.8%).
-- **Telling returns apart.** `full` rates a returned order above a kept one 72.9% of the time (95% CI 69.1% to 76.0%). That is better than guessing. The true odds manage 79.6%. This run does not separate the model from a simple method given the same facts (regression, ledger and track record): rank correlation differs by +0.00 (95% CI -0.02 to +0.02).
+- **Telling returns apart.** `full` rates a returned order above a kept one 72.9% of the time (95% CI 69.1% to 76.0%). That is better than guessing. The true odds manage 79.6%. This run does not separate the model from a simple method given the same facts (regression, ledger and track record): rank correlation differs by -0.004 (95% CI -0.02 to +0.02).
 - **History.** Giving it the customer's ledger helps the model predict returns: rank correlation with the true odds changes by +0.10 (95% CI +0.06 to +0.14).
 - **Track record.** Giving it the product's track record helps the model predict returns: rank correlation with the true odds changes by +0.15 (95% CI +0.11 to +0.20).
 - **Out-of-character orders.** For the same product, `full` rates the customer it does not fit as more atypical 96.0% of the time (n=99), where guessing gives 50% (95% CI 90.1% to 99.0%). That is better than guessing. The model beats a simple rule (difference +9.1 pts, 95% CI +1.0 pts to +17.3 pts).
@@ -75,7 +75,7 @@ In groups of 30 orders or more, the likelihood, against the true odds, is too hi
 | `product_only` | 900 | 16.4% | 17.5% | 18.0% (13.7% to 22.7%) | -1.1 pts (-2.5 pts to +0.1 pts) |
 | `raw` | 900 | 16.4% | 17.5% | 18.0% (13.7% to 22.7%) | -1.1 pts (-2.7 pts to +0.3 pts) |
 | `full` | 900 | 18.8% | 17.5% | 18.0% (13.7% to 22.7%) | +1.3 pts (+0.1 pts to +2.4 pts) |
-| `raw_stats` | 300 | 16.9% | 16.9% | 20.0% (13.8% to 28.0%) | +0.0 pts (-2.0 pts to +1.7 pts) |
+| `raw_stats` | 300 | 16.9% | 16.9% | 20.0% (13.8% to 28.0%) | +0.004 pts (-2.0 pts to +1.7 pts) |
 | `raw_xml` | 300 | 16.8% | 16.9% | 20.0% (13.8% to 28.0%) | -0.2 pts (-2.1 pts to +1.6 pts) |
 
 Each cell below reads: average likelihood / true odds / came back (n).
@@ -141,10 +141,10 @@ Each row compares two conditions on the same orders; an interval that includes 0
 
 | What is added | Comparison | n | Rank correlation | AUROC | Gap to true odds |
 |---|---|---|---|---|---|
-| History | `raw` minus `no_history` | 900 | +0.10 (+0.06 to +0.14) | +0.00 (-0.03 to +0.04) | -0.01 (-0.02 to +0.00) |
+| History | `raw` minus `no_history` | 900 | +0.10 (+0.06 to +0.14) | +0.001 (-0.03 to +0.04) | -0.01 (-0.02 to -0.002) |
 | Track record | `product_only` minus `no_history` | 900 | +0.15 (+0.11 to +0.20) | +0.04 (+0.01 to +0.07) | -0.02 (-0.03 to -0.02) |
 | Both together | `full` minus `no_history` | 900 | +0.21 (+0.17 to +0.26) | +0.06 (+0.03 to +0.09) | -0.03 (-0.04 to -0.02) |
-| History, on top of the track record | `full` minus `product_only` | 900 | +0.06 (+0.03 to +0.08) | +0.02 (+0.00 to +0.04) | +0.00 (-0.01 to +0.00) |
+| History, on top of the track record | `full` minus `product_only` | 900 | +0.06 (+0.03 to +0.08) | +0.02 (-0.004 to +0.04) | -0.004 (-0.01 to +0.001) |
 | Track record, on top of history | `full` minus `raw` | 900 | +0.11 (+0.08 to +0.14) | +0.06 (+0.03 to +0.08) | -0.02 (-0.03 to -0.01) |
 
 - Giving it the customer's ledger helps the model predict returns: rank correlation with the true odds changes by +0.10 (95% CI +0.06 to +0.14).
@@ -170,8 +170,8 @@ This run does not show that the track record helps more for established products
 
 | What is added | Comparison | n | Rank correlation | AUROC | Gap to true odds |
 |---|---|---|---|---|---|
-| Figures computed from the ledger | `raw_stats` minus `raw` | 300 | +0.02 (-0.01 to +0.06) | +0.04 (+0.02 to +0.06) | -0.01 (-0.01 to +0.00) |
-| XML instead of JSON | `raw_xml` minus `raw` | 300 | +0.00 (-0.03 to +0.02) | +0.01 (-0.01 to +0.03) | +0.00 (-0.01 to +0.00) |
+| Figures computed from the ledger | `raw_stats` minus `raw` | 300 | +0.02 (-0.01 to +0.06) | +0.04 (+0.02 to +0.06) | -0.01 (-0.01 to +0.0004) |
+| XML instead of JSON | `raw_xml` minus `raw` | 300 | -0.002 (-0.03 to +0.02) | +0.01 (-0.01 to +0.03) | -0.001 (-0.01 to +0.003) |
 
 ## Out-of-character orders
 
@@ -376,10 +376,10 @@ Rows with a different n cover different orders, so do not compare them here; the
 
 | Condition | n | AUROC, yes/no | AUROC, risk score | Difference | Difference in rank correlation | Gap to true odds, yes/no | Gap to true odds, risk score |
 |---|---|---|---|---|---|---|---|
-| `no_history` | 900 | 0.67 | 0.67 | +0.00 (-0.02 to +0.01) | +0.01 (-0.01 to +0.03) | 0.10 | 0.13 |
-| `product_only` | 900 | 0.71 | 0.70 | +0.01 (+0.00 to +0.01) | +0.02 (+0.01 to +0.04) | 0.07 | 0.09 |
-| `raw` | 900 | 0.67 | 0.67 | +0.00 (-0.02 to +0.02) | +0.04 (+0.01 to +0.06) | 0.09 | 0.14 |
-| `full` | 900 | 0.73 | 0.72 | +0.01 (+0.00 to +0.02) | +0.03 (+0.01 to +0.04) | 0.07 | 0.11 |
+| `no_history` | 900 | 0.67 | 0.67 | -0.005 (-0.02 to +0.01) | +0.01 (-0.01 to +0.03) | 0.10 | 0.13 |
+| `product_only` | 900 | 0.71 | 0.70 | +0.01 (-0.003 to +0.01) | +0.02 (+0.01 to +0.04) | 0.07 | 0.09 |
+| `raw` | 900 | 0.67 | 0.67 | -0.0001 (-0.02 to +0.02) | +0.04 (+0.01 to +0.06) | 0.09 | 0.14 |
+| `full` | 900 | 0.73 | 0.72 | +0.01 (-0.00001 to +0.02) | +0.03 (+0.01 to +0.04) | 0.07 | 0.11 |
 
 In `full`, AUROC does not separate the two. Each risk level covers a fifth of the scale from 0% to 100%, so the score is turned into a chance in a straight line for the gap.
 

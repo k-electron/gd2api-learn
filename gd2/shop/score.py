@@ -697,9 +697,17 @@ def _remembering(fmt: Callable[[Any], str]) -> Callable[[float | None], Shown]:
     return lambda x: Shown("n/a" if x is None else fmt(x), x)
 
 
-pct, _points = _remembering(plain.pct), _remembering(plain._points)
-two = _remembering(lambda x: f"{round(x, 2) + 0.0:.2f}")  # + 0.0 turns -0.0 into 0.0
-signed = _remembering(lambda x: f"{round(x, 2) + 0.0:+.2f}")
+def _with_side(x: float, digits: int, sign: str = "") -> str:
+    """Rounded, but with as many more digits as it takes to show on which side of zero a number lies."""
+    while abs(x) > 1e-6 and round(x, digits) == 0:  # anything smaller is rounding noise
+        digits += 1
+    return f"{round(x, digits) + 0.0:{sign}.{digits}f}"  # + 0.0 turns -0.0 into 0.0
+
+
+pct = _remembering(plain.pct)
+_points = _remembering(lambda x: f"{_with_side(100 * x, 1, '+')} pts")
+two = _remembering(lambda x: _with_side(x, 2))
+signed = _remembering(lambda x: _with_side(x, 2, "+"))
 num3 = _remembering("{:.3f}".format)
 whole = _remembering("{:.0%}".format)
 
@@ -1018,9 +1026,12 @@ class Report:
         own, rival, simple = (self.value(rank, "full", *x) for x in ((), ("logistic_full",), ("category_rate",)))
         if None in (*rival, *simple):
             return None
-        return Judged(mark_ranking(rival, simple),
+        mark = mark_ranking(rival, simple)
+        below = "" if mark else (f" The measured value is {'slightly ' if rival.value > -0.02 else ''}below the regression, but not clearly so: "
+                                 "the interval includes zero.")
+        return Judged(mark,
                 f"Rank correlation: {signed(rival.value)} against the regression ({ci_text(rival.ci, signed)}), "
-                f"{signed(simple.value)} against the category rate ({ci_text(simple.ci, signed)}).",
+                f"{signed(simple.value)} against the category rate ({ci_text(simple.ci, signed)}).{below}",
                 {"rank": own, "minus_regression": rival, "minus_category_rate": simple}, (Check("the test orders", "rank", own),))
 
     def helps(self, condition: str) -> Judged | None:

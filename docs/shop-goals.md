@@ -100,4 +100,6 @@ results, and both changes can only make a verdict harder to reach.
 
 ## Changes after the run
 
-None yet.
+- **2026-12-26, display only.** A difference or interval end that would round to zero is now shown with enough digits to
+  see its sign (-0.004, not +0.00). Question 2's explanation now says when the measured value is below the regression,
+  but not clearly so. No number, mark or verdict changed.

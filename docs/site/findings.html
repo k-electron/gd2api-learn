@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>gd2api-learn findings</title>
+<meta name="description" content="What we found when we tested Google's Gemini Decisions API on an invented online shop: what is good, what is bad, what is undecided, and what it means if you want to build with it.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap">
+<style>
+  /* The look of results.html: same colours, same meaning. */
+  :root {
+    color-scheme: light dark;
+    --ground: light-dark(#fff, #1a1a19);
+    --ink: light-dark(#000, #fff);
+    --soft: light-dark(#4a4a47, #d8d8d4);
+    --line: light-dark(#d8d8d4, #4a4a47);
+    --quiet: light-dark(#f3f3f0, #282826);
+    --said: light-dark(#1f6fd0, #2f7fe6);
+    --plain: light-dark(#75756f, #9d9d97);
+    --holds: #7ed957;
+    --falls: light-dark(#c4104f, #d4205e);
+    --open: #c9b6ff;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  .holds_up { --v: var(--holds); --on: #000; }
+  .falls_short { --v: var(--falls); --on: #fff; }
+  .undecided { --v: var(--open); --on: #000; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 892px; padding: 20px 16px 64px;
+    background: var(--ground); color: var(--ink);
+    font: 16px/1.5 "Hanken Grotesk", system-ui, sans-serif;
+  }
+  h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.75rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+  h2 { font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.015em; margin: 0 0 12px; text-wrap: balance; }
+  h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.3; margin: 0 0 4px; text-wrap: balance; }
+  p { margin: 0 0 12px; max-width: 68ch; }
+  a { color: inherit; text-underline-offset: 4px; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .icon { display: block; flex: none; }
+  .icon path { fill: none; stroke: currentColor; stroke-width: 2.75; }
+  .lede { margin: 12px 0 0; font-size: 1.0625rem; }
+  nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  nav a { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 4px 12px; text-align: center; line-height: 1.25;
+    background: #1a1a19; color: #fff; border: 1px solid #d8d8d4; font-weight: 600; text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  @media (min-width: 760px) {
+    .top { display: grid; grid-template-columns: 1fr 220px; gap: 24px; align-items: start; }
+    .top nav { grid-template-columns: 1fr; margin-top: 4px; }
+  }
+  section { border-top: 4px solid var(--ink); margin-top: clamp(44px, 6vw, 64px); padding-top: 20px; scroll-margin-top: 8px; }
+  main > section:first-child { margin-top: 24px; }
+
+  .tally { display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; margin: 0 0 20px; padding: 0; border: 2px solid var(--ink); }
+  .tally li { padding: 10px 12px 12px; background: var(--v); color: var(--on); font-weight: 700; line-height: 1.2; }
+  .tally li + li { border-left: 2px solid var(--ink); }
+  .tally li.none { background: none; color: var(--ink); box-shadow: inset 0 -8px var(--v); padding-bottom: 18px; }
+  .tally span { display: flex; align-items: center; gap: 10px; font-size: 2.5rem; font-weight: 800; line-height: 1.1; }
+  .say { font-size: clamp(1.25rem, 1.1rem + 0.8vw, 1.5rem); font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; text-wrap: pretty; }
+  .ranks { width: 100%; border-collapse: collapse; margin: 16px 0; font-variant-numeric: tabular-nums; }
+  .ranks caption { text-align: left; font-weight: 700; line-height: 1.35; padding-bottom: 6px; }
+  .ranks caption span { display: block; font-size: 0.875rem; font-weight: 400; color: var(--soft); }
+  .ranks th { width: 42%; text-align: left; font-weight: 400; line-height: 1.25; padding: 7px 12px 7px 0; }
+  .ranks .api th { font-weight: 700; }
+  .ranks td { display: flex; align-items: center; gap: 8px; padding: 7px 44px 7px 0; }
+  .ranks i { flex: none; width: calc(var(--w) * 100%); height: 22px; background: var(--plain); }
+  .ranks .api i { background: var(--said); }
+  .ranks b { font-weight: 700; }
+
+  .news h2 { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 14px; background: var(--v); color: var(--on); }
+  .news { border-top: 0; padding-top: 0; }
+  .news ul { list-style: none; margin: 0; padding: 0; border: 2px solid var(--v); background: color-mix(in oklab, var(--v) 9%, var(--ground)); }
+  .news li { padding: 14px 14px 12px; }
+  .news li + li { border-top: 2px solid var(--v); }
+  .news p { margin-bottom: 8px; }
+  .news .figure { margin: 0 0 4px; font-size: 2.25rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .news .figure small { font-size: 1rem; font-weight: 700; letter-spacing: 0; }
+  .news .more { margin: -4px 0 -6px; }
+  .more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+  @media (min-width: 760px) {
+    .news li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 24px; padding: 18px 18px 14px; }
+  }
+
+  .advice { list-style: none; counter-reset: n; margin: 0; padding: 0; }
+  .advice li { counter-increment: n; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .advice li::before { content: counter(n); display: grid; place-items: center; width: 36px; height: 36px; background: var(--ink); color: var(--ground); font-size: 1.125rem; font-weight: 800; }
+  .advice p { margin: 0; }
+  .advice b { display: block; font-size: 1.0625rem; line-height: 1.35; }
+  .apart { display: grid; gap: 16px 20px; margin: 0; }
+  .apart div { border-top: 4px solid var(--ink); padding-top: 8px; }
+  .apart dt { font-weight: 800; }
+  .apart dd { margin: 0; }
+  @media (min-width: 760px) { .apart { grid-template-columns: repeat(3, 1fr); } }
+  .limits { margin: 0 0 16px; padding: 0; list-style: none; }
+  .limits li { padding: 8px 0; border-top: 1px solid var(--line); max-width: 68ch; }
+
+  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+  summary::before { content: "+"; width: 1.2em; flex: none; }
+  details[open] > summary::before { content: "\2212"; }
+  details[open] { border-bottom: 1px solid var(--line); margin-bottom: 12px; padding-bottom: 4px; }
+  .scroll { overflow-x: auto; margin-bottom: 12px; }
+  .scroll table { border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+  .scroll th, .scroll td { text-align: left; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; min-width: 84px; }
+  .scroll tbody th { font-weight: 400; min-width: 170px; }
+  .scroll td { white-space: nowrap; }
+  code { font: 0.875em ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  footer { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 16px; font-size: 0.9375rem; color: var(--soft); }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>What we found about Google’s Decisions API</h1>
+      <p class="lede">We asked <code>gemini-decision-2</code> how likely 900 orders in an invented online shop were to come back. We built the shop, so we know the true odds.</p>
+    </div>
+    <nav aria-label="Pages"><a href="results.html">See the results and charts</a><a href="index.html">See the architecture</a></nav>
+  </div>
+</header>
+<main>
+<section id="short">
+  <h2>The short version</h2>
+  <ul class="tally" aria-label="Verdicts on seven questions">
+    <li class="holds_up"><span>6<svg class="icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg></span>hold up</li>
+    <li class="undecided"><span>1<svg class="icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg></span>undecided</li>
+    <li class="falls_short none"><span>0<svg class="icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></span>fall short</li>
+  </ul>
+  <p class="say">With no training on this shop, the API ranks orders by risk about as well as a regression that learned from
+    16,000 of the shop’s past purchases. Not better.</p>
+  <table class="ranks">
+    <caption>How well each one ranks orders by risk <span>0 is guessing, 1 is the exact order of the true odds</span></caption>
+    <tbody>
+      <tr><th scope="row">Regression</th><td><i style="--w:0.74"></i><b>0.74</b></td></tr>
+      <tr class="api"><th scope="row">The API</th><td><i style="--w:0.73"></i><b>0.73</b></td></tr>
+      <tr><th scope="row">Product’s past return rate</th><td><i style="--w:0.68"></i><b>0.68</b></td></tr>
+      <tr><th scope="row">Category’s past return rate</th><td><i style="--w:0.52"></i><b>0.52</b></td></tr>
+    </tbody>
+  </table>
+  <p>The product’s past return rate is simple arithmetic, steadied for products with few sales. The API ranks
+    clearly closer to the true odds than that, but at telling which orders really came back we saw no clear gain.</p>
+  <p><b>In practice:</b> of the tenth of orders that the API rated riskiest, 48% came back, against 18% of all orders. That
+    catches 27% of all returns; the regression catches 25%.</p>
+  <p class="more"><a href="results.html#verdicts">See all seven verdicts</a></p>
+</section>
+<section id="good" class="news holds_up">
+  <h2><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg><span>Good news</span></h2>
+  <ul>
+    <li>
+      <p class="figure">1.4 <small>points off</small></p>
+      <div class="what">
+        <h3>Its likelihoods mean what they say</h3>
+        <p>Orders it put at about 25% had true odds of about 25%. Across such groups it was off by 1.4 points on average, slightly too high overall. The pass mark was 5.</p><p>That holds for the shop’s usual mix. About 3% of its orders are out of character. For those, it says about 20% where the true odds are 38%.</p>
+        <p class="more"><a href="results.html#means">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">96% <small>right</small></p>
+      <div class="what">
+        <h3>It spots orders that are out of character</h3>
+        <p>Two customers order the same product, and it suits only one of them. On the 99 hard pairs the API picked the odd order 96% of the time, a simple rule 87%. A narrow pass: the lead could be as small as 1 point.</p>
+        <p class="more"><a href="results.html#misfits">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">0.71 <small>ranking score</small></p>
+      <div class="what">
+        <h3>It copes with new customers and new products</h3>
+        <p>It scores 0.71 for both, close to its 0.73 overall, and its likelihoods still mean what they say. For new products that rests on only 124 orders.</p>
+        <p class="more"><a href="results.html#little">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">99% <small>right</small></p>
+      <div class="what">
+        <h3>Stereotypes did not mislead it about what is out of character</h3>
+        <p>In the pairs above, it was right 99% of the time when a customer breaks a stereotype, and 97% otherwise. Gender is another matter: see the bad news.</p>
+        <p class="more"><a href="results.html#person">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">0 <small>failures</small></p>
+      <div class="what">
+        <h3>It was quick, and nothing broke</h3>
+        <p>All 4,500 requests were answered, typically in about 0.2 seconds.</p>
+      </div>
+    </li>
+  </ul>
+</section>
+<section id="bad" class="news falls_short">
+  <h2><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg><span>Bad news</span></h2>
+  <ul>
+    <li>
+      <p class="figure">1.5 <small>of 24 points</small></p>
+      <div class="what">
+        <h3>It sees that an order is odd, but hardly rates it riskier</h3>
+        <p>When a product does not suit the customer, the true odds of a return are 24 points higher than when it does. The API’s likelihood is only 1.5 points higher, although it does notice the mismatch.</p><p>To be fair, that link is our rule in the simulator. No request states it, past orders hint at it only faintly, and the regression missed it too.</p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">41% <small>right</small></p>
+      <div class="what">
+        <h3>It guesses recent life events badly</h3>
+        <p>Always answering “none” would be right 77% of the time. It claimed one for 54% of customers, mostly a new hobby, pet or baby. Only 23% had one.</p>
+        <p class="more"><a href="results.html#guesses">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">29% <small>right</small></p>
+      <div class="what">
+        <h3>It guesses income badly</h3>
+        <p>Always answering “low” would be right 49% of the time. It said “middle” for 280 of 300 customers, which was true for 78.</p>
+        <p class="more"><a href="results.html#guesses">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">56% <small>right</small></p>
+      <div class="what">
+        <h3>It guesses gender worse for people who break a stereotype</h3>
+        <p>For everyone else it was right 78% of the time. Leaning on stereotypes would look like this.</p>
+        <p class="more"><a href="results.html#guesses">See the chart</a></p>
+      </div>
+    </li>
+  </ul>
+</section>
+<section id="mixed" class="news undecided">
+  <h2><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg><span>Mixed or undecided</span></h2>
+  <ul>
+    <li>
+      <p class="figure">0.73 <small>against 0.74</small></p>
+      <div class="what">
+        <h3>It ranks level with the regression</h3>
+        <p>The one undecided question. The API came out very slightly below, well within chance, but our mark asked for at least level. In partial results the verdict was often “holds up”.</p>
+        <p class="more"><a href="results.html#ranks">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">1 of 2 <small>measures</small></p>
+      <div class="what">
+        <h3>Past orders help, but not on what really came back</h3>
+        <p>With the customer’s past orders, the API ranks orders clearly closer to their true odds (0.62, up from 0.52). At telling which orders really came back, we saw no gain.</p>
+        <p class="more"><a href="results.html#history">See the chart</a></p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">7 <small>or</small> 11 <small>points off</small></p>
+      <div class="what">
+        <h3>A yes/no question beat a risk score</h3>
+        <p>For a single order, the yes/no likelihood missed the true odds by 7 points on average, the five-level score by 11 once we turned it into a percentage. At telling returned orders from kept ones, there was no clear difference.</p>
+      </div>
+    </li>
+    <li>
+      <p class="figure">34% <small>right</small></p>
+      <div class="what">
+        <h3>Its guesses of age are no clear gain</h3>
+        <p>Always giving the commonest age group would be right 31% of the time.</p>
+        <p class="more"><a href="results.html#guesses">See the chart</a></p>
+      </div>
+    </li>
+  </ul>
+</section>
+<section id="build">
+  <h2>If you want to build with it</h2>
+  <p>This is what the data supports in this shop.</p>
+  <ol class="advice">
+    <li><p><b>Try a simple baseline first.</b> Here the product’s past return rate got most of the way.</p></li>
+    <li><p><b>Send the product’s track record.</b> It helped on both measures, and somewhat more than the customer’s past orders did.</p></li>
+    <li><p><b>Send figures you have computed, not only raw history.</b> Less sure: 300 orders, and a clear gain on one of two measures.</p></li>
+    <li><p><b>For a likelihood, ask yes or no.</b> The five-level score was further from the true odds.</p></li>
+    <li><p><b>Ask separately whether an order is out of character.</b> The return likelihood will not tell you.</p></li>
+    <li><p><b>Do not use it to guess income or life events.</b></p></li>
+    <li><p><b>JSON or XML: no clear difference.</b> Our XML used about a third more input tokens.</p></li>
+  </ol>
+</section>
+<section id="apart">
+  <h2>Claimed, measured, not disclosed</h2>
+  <dl class="apart">
+    <div><dt>What Google claims</dt><dd>Its probabilities are “calibrated”, and an answer takes 120 to 170 ms.</dd></div>
+    <div><dt>What we measured</dt><dd>Well calibrated on this shop’s usual orders. Typically 169 to 250 ms from our machine, network included, which may differ from Google’s conditions.</dd></div>
+    <div><dt>What is not disclosed</dt><dd>How the model is built, what it was trained on and how it is calibrated. So we can say what it did, not why.</dd></div>
+  </dl>
+</section>
+<section id="limits">
+  <h2>What this does not show</h2>
+  <ul class="limits">
+    <li><b>How it would do in a real shop.</b> The shop is invented, and we wrote the rules for returns.</li>
+    <li><b>How it reads real people.</b> An AI wrote the customers, and they may be easier to guess.</li>
+    <li><b>That it would come out the same again.</b> This is one run.</li>
+    <li><b>That every single number is solid.</b> Among many comparisons, a few look clear by luck.</li>
+  </ul>
+  <details>
+    <summary>The numbers behind this page</summary>
+    <p>The plausible range is a 95% interval. We say “clearly” only when it excludes no difference.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="The numbers behind this page"><table>
+      <thead><tr><th scope="col">Comparison</th><th scope="col">Difference</th><th scope="col">Plausible range</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">API and regression, ranking</th><td>−0.004</td><td>−0.023 to +0.015</td></tr>
+        <tr><th scope="row">API and product’s past return rate, ranking</th><td>+0.05</td><td>+0.03 to +0.08</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>+0.017</td><td>−0.004 to +0.039</td></tr>
+        <tr><th scope="row">The same, average miss per order</th><td>−0.2 points</td><td>−0.7 to +0.3 points</td></tr>
+        <tr><th scope="row">API and category’s rate, ranking</th><td>+0.21</td><td>+0.16 to +0.27</td></tr>
+        <tr><th scope="row">With past orders, ranking</th><td>+0.10</td><td>+0.06 to +0.14</td></tr>
+        <tr><th scope="row">With past orders, real returns</th><td>+0.001</td><td>−0.03 to +0.04</td></tr>
+        <tr><th scope="row">With track record, ranking</th><td>+0.15</td><td>+0.11 to +0.20</td></tr>
+        <tr><th scope="row">With track record, real returns</th><td>+0.04</td><td>+0.01 to +0.07</td></tr>
+        <tr><th scope="row">Past orders on top of track record, ranking</th><td>+0.06</td><td>+0.03 to +0.08</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>+0.019</td><td>−0.004 to +0.040</td></tr>
+        <tr><th scope="row">Track record instead of past orders, ranking</th><td>+0.05</td><td>+0.01 to +0.10</td></tr>
+        <tr><th scope="row">Computed figures added, ranking</th><td>+0.02</td><td>−0.01 to +0.06</td></tr>
+        <tr><th scope="row">Computed figures added, real returns</th><td>+0.04</td><td>+0.02 to +0.06</td></tr>
+        <tr><th scope="row">XML instead of JSON, ranking</th><td>−0.002</td><td>−0.03 to +0.02</td></tr>
+        <tr><th scope="row">Odd order found, hard pairs, against the rule</th><td>+9.1 points</td><td>+1.0 to +17.3 points</td></tr>
+        <tr><th scope="row">Pairs that break a stereotype, against others</th><td>+1.9 points</td><td>−3.5 to +6.5 points</td></tr>
+        <tr><th scope="row">Likelihood minus true odds, all orders</th><td>+1.3 points</td><td>+0.1 to +2.4 points</td></tr>
+        <tr><th scope="row">Same product, unfitting customer: true odds</th><td>+23.8 points</td><td>+22.0 to +25.5 points</td></tr>
+        <tr><th scope="row">Same product, unfitting customer: API’s likelihood</th><td>+1.5 points</td><td>+0.5 to +2.4 points</td></tr>
+        <tr><th scope="row">Income, against always “low”</th><td>−20.3 points</td><td>−28.7 to −11.0 points</td></tr>
+        <tr><th scope="row">Life event, against always “none”</th><td>−36.0 points</td><td>−42.3 to −29.7 points</td></tr>
+        <tr><th scope="row">Age, against the commonest answer</th><td>+2.7 points</td><td>−5.0 to +10.7 points</td></tr>
+        <tr><th scope="row">Gender, stereotype broken against others</th><td>−21.7 points</td><td>−35.3 to −9.1 points</td></tr>
+      </tbody>
+    </table></div>
+    <p>“Ranking” is the rank correlation with the true odds, the measure we chose before the run. “Real returns” is AUROC: how often a returned order is rated above a kept one, where 0.5 is guessing.</p>
+    <p>Not in the report, but computed for this page from the same answers: the comparisons with the product’s past return rate, of the track record with past orders and of the same product for two customers, the averages for out-of-character orders in the usual mix, and how often it gave each guess.</p>
+  </details>
+  <details>
+    <summary>Were the pass marks fixed in advance?</summary>
+    <p>Yes, before the full run, and no mark changed after it started. Before it, we sharpened the marks for questions 1, 5, 6 and 7. The new mark for
+      question 7 is easier than the first one, which even a perfect model would have failed.</p>
+    <p>When about a tenth of the results were in, a review corrected how some plausible ranges are computed, and set a minimum number of pairs for
+      question 5. Both can only make a pass harder.</p>
+    <p><a href="https://github.com/k-electron/gd2api-learn/blob/main/docs/shop-goals.md">The pass marks</a> list every change with its date.</p>
+  </details>
+</section>
+</main>
+<nav aria-label="Next"><a href="results.html">See the results and charts</a><a href="index.html">See the architecture</a></nav>
+<footer><p>The numbers on this page are frozen to one run: <code>live-shop-20261225-230122</code>, 25 to 26 December 2026 (UTC), 4,500 of 4,500 requests answered.</p></footer>
+</body>
+</html>

@@ -1,4 +1,6 @@
-# What we found
+# What we found in the small test suites
+
+The shop test has [its own findings](https://k-electron.github.io/gd2api-learn/site/findings.html).
 
 `gemini-decision-2`, 2026-12-25. Synthetic, short, clean English text only. Details and intervals:
 [full run](../runs/live-20261225-181059/report.md) (900 items),

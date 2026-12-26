@@ -22,8 +22,13 @@ relative links, so any other static host will do too.
 - `example.json` (optional, written once): one order of the live run with its request and answer, and the rule by which
   it was chosen. Its list of past orders is shortened, and says so. The page shows it only beside the run it names;
   otherwise it takes an order from `results.json`.
+- `findings.html`: the written discussion of the finished run `live-shop-20261225-230122`: the short version, good news, bad
+  news and what is mixed or undecided, advice, and what the test cannot show. It is static and written by hand, in the look of
+  `results.html`. Its numbers are frozen to that run and do not follow `results.json`, so a new run needs a new text. Most come
+  from the run's `report.json`. Those that are not in there are named under *The numbers behind this page*.
 - `findings.json` (optional): `{"href": "findings.html", "summary": "One sentence."}` adds a link to the written
-  discussion near the top of the results. A key `findings` in `results.json` with the same content does too.
+  discussion near the top of the results. A key `findings` in `results.json` with the same content does too. The page shows
+  it beside any run, so remove or rewrite it when `results.json` changes to another run.
 
 How `results.html` words and colours the results, all by fixed rules in the page and again at each refresh:
 
@@ -43,6 +48,9 @@ How `results.html` words and colours the results, all by fixed rules in the page
   small, and no sentence draws a conclusion from them. "Clearly" needs an interval that excludes no difference.
 - **Distances of single orders** are weighted to the shop's usual mix with the column `weight` of `checkouts`. Without that
   column every order counts alike, and the page says so.
+- **Orders out of character** get a caveat in question 1, and an entry in the news, when their average likelihood is more than 5
+  points from their average true odds; above 10 it is bad news. The verdict covers the shop's usual mix, where such orders
+  are rare. This too needs the column `weight`, and 30 such orders.
 - **What it guesses about the customer** (`persona`) had no pass mark, so it has no verdict and no row on the scoreboard. It
   is good or bad news per fact, against always giving the commonest answer.
 - **Advice** names this invented shop, and covers only the likelihoods with 30 or more orders.
