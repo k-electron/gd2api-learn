@@ -385,7 +385,7 @@ In `full`, AUROC does not separate the two. Each risk level covers a fifth of th
 
 ## An extra test: Google against a GBM
 
-The comparison with a GBM (gradient boosted decision trees) is waiting: 1,865 of 3,000 past purchases are answered.
+The comparison with a GBM (gradient boosted decision trees) is waiting: 1,911 of 3,000 past purchases are answered.
 
 ## Errors, speed and tokens
 
