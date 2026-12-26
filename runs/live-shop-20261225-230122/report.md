@@ -383,6 +383,10 @@ Rows with a different n cover different orders, so do not compare them here; the
 
 In `full`, AUROC does not separate the two. Each risk level covers a fifth of the scale from 0% to 100%, so the score is turned into a chance in a straight line for the gap.
 
+## An extra test: Google against a GBM
+
+The comparison with a GBM (gradient boosted decision trees) is waiting: 172 of 3,000 past purchases are answered.
+
 ## Errors, speed and tokens
 
 | Condition | Requests | Answered | Failed | Not run | Latency, median / 95th percentile | Input tokens, average |

@@ -177,6 +177,24 @@
   .marks li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 5px 0; }
   .marks i { display: grid; place-items: center; width: 24px; height: 24px; background: var(--v); color: var(--on); }
 
+  /* --- the extra test: like the scoreboard, but with a broken border, so that it is not taken for a part of it --- */
+  .extra { margin: 16px 0; border: 2px dashed var(--ink); }
+  .extra > p { max-width: none; margin: 0; padding: 10px 14px; background: var(--quiet); font-size: 0.9375rem; line-height: 1.4; }
+  .extra > p b { display: block; font-size: 1rem; }
+  .extra .board { margin: 0; border: 0; border-top: 2px solid var(--ink); }
+  .extra details { padding: 0 14px; }
+  .extra details[open] { border: 0; margin: 0; padding-bottom: 12px; }
+  .extra details .gaugenote { margin-top: 10px; }
+  .extra > .board { border-bottom: 2px solid var(--ink); }
+  .extra .name { font-weight: 700; line-height: 1.3; }
+  .pointer { margin: 0 0 12px; border: 2px dashed var(--ink); padding: 0 14px; }
+  .pointer a { display: flex; align-items: center; min-height: 48px; font-weight: 700; }
+  .pointer .chips { margin: 0 0 12px; }
+  .switch { display: grid; grid-template-columns: 1fr 1fr; max-width: 420px; margin: 12px 0; }
+  .switch button { padding: 4px 8px; line-height: 1.25; }
+  .switch button + button { border-left: 0; }
+  .switch button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+
   /* --- gauge: where the value lies against the marks --- */
   .gauge { margin: 6px 0 0; padding-top: 34px; position: relative; forced-color-adjust: none; }
   .gauge + .gauge { margin-top: 18px; }
@@ -376,7 +394,7 @@ const reachOf = (facts) => { const far = Math.max(...facts.flatMap((f) => [f.by_
 const LEANING = "above 5 and clearly too high (or too low) on average, and in every group of 30 or more orders";
 const MARKS = {   // the marks of docs/shop-goals.md in plain words: [holds up if, falls short if]. The exact text is in the third layer
   1: ["the distance is at most 5 points.", `it is above 10, or ${LEANING}.`],
-  2: ["it scores at least as high as the baseline.", "it scores clearly lower, or no higher than the average of the product's category."],
+  2: ["it scores at least as high as the regression.", "it scores clearly lower, or no higher than the average of the product's category."],
   3: ["the gain is clear: the whole plausible range lies above zero.", "no gain is measured."],
   4: ["the gain is clear: the whole plausible range lies above zero.", "no gain is measured."],
   5: ["it is right clearly more often than the simple rule.", "it is right clearly less often."],
@@ -598,7 +616,7 @@ const oddOrders = (data, lead) => {
 const FEW = `Fewer than ${MIN_ORDERS} orders: too few to rely on.`;
 
 // --- the page ----------------------------------------------------------------------------------
-const chosen = { share: 10, outcome: "", kind: "", zoom: "1", order: null };   // what the reader picked; outlives a refresh
+const chosen = { share: 10, gbm: "rank", outcome: "", kind: "", zoom: "1", order: null };   // what the reader picked; outlives a refresh
 
 function build(data, example) {
   // Only a run that says it was real may be called Google's.
@@ -650,7 +668,7 @@ function build(data, example) {
     const near = (g) => g.gap <= 0.05 ? "close to" : g.gap <= 0.1 ? "some way from" : "far from";
     switch (number) {
       case 1: {
-        const g = { gap: n.calibration_gap.value, ci: n.calibration_gap.ci, steady: n.steady }, single = data.scores[lead].gap.value, rival = data.scores[baseline]?.gap?.value, than = rival == null ? "" : `; the simple baseline, ${points(rival)}`;
+        const g = { gap: n.calibration_gap.value, ci: n.calibration_gap.ci, steady: n.steady }, single = data.scores[lead].gap.value, rival = data.scores[baseline]?.gap?.value, than = rival == null ? "" : `; the regression, ${points(rival)}`;
         if (g.steady) tag(LEANS[g.steady], g.gap > 0.05 ? "bad" : "mixed");
         if (g.gap <= 0.05 && g.ci?.[1] > 0.05) tag("plausible range reaches past the mark", "mixed");
         tag(`a single order: ${points(single)} off`, toneOf(single), true);
@@ -672,17 +690,17 @@ function build(data, example) {
       }
       case 2: {
         const d = n.minus_regression, cat = n.minus_category_rate, way = side(d.ci), [own, rival] = pair(n.rank.value, n.rank.value - d.value), low = cat.value <= 0;
-        tag({ 1: "clearly above the baseline", [-1]: "clearly below the baseline" }[way] ?? "about level with the baseline", { 1: "good", [-1]: "bad" }[way] ?? "mixed");
+        tag({ 1: "clearly above the regression", [-1]: "clearly below the regression" }[way] ?? "about level with the regression", { 1: "good", [-1]: "bad" }[way] ?? "mixed");
         if (low) tag("no better than the category's average", "bad");
         sample(orders, "order");
         if (low) hear("bad", "It sorts orders by risk no better than the average of the product's category does.");
         else if (way === 0 && side(n.rank.ci) > 0) hear("good", "It sorts orders by risk clearly better than guessing.");
-        hear({ 1: "good", [-1]: "bad", 0: "mixed" }[way], { 1: "It sorts them clearly better than a simple baseline.", [-1]: "It sorts orders by risk clearly worse than a simple baseline.", 0: `At sorting orders by risk, it is about level with a simple baseline: ${own} against ${rival}. The difference could be luck.` }[way]);
+        hear({ 1: "good", [-1]: "bad", 0: "mixed" }[way], { 1: "It sorts them clearly better than the regression, a small model trained on the shop's past.", [-1]: "It sorts orders by risk clearly worse than the regression, a small model trained on the shop's past.", 0: `At sorting orders by risk, it is about level with the regression, a small model trained on the shop's past: ${own} against ${rival}. The difference could be luck.` }[way]);
         gauges.push(change(low ? cat : d, signed, ["lower", "higher"]));
-        return done(own, `ordering score (1 is perfect, 0 is guessing). The simple baseline has ${rival}.`,
-          low ? "It sorts orders by risk no better than the average of the product's category does." : way > 0 ? "It sorts orders by risk clearly better than the simple baseline." : way < 0 ? "It sorts orders by risk clearly worse than the simple baseline."
-            : "It sorts orders by risk about level with the simple baseline. The difference could be luck.",
-          { brief: `ordering score. Simple baseline: ${rival}`, gaugenote: low ? "The difference to the average of the product's category. It must be above 0." : "The difference to the baseline. To hold up, the pin must be at 0 or above. It falls short if the whole line, the plausible range, is below." });
+        return done(own, `ordering score (1 is perfect, 0 is guessing). The regression has ${rival}.`,
+          low ? "It sorts orders by risk no better than the average of the product's category does." : way > 0 ? "It sorts orders by risk clearly better than the regression." : way < 0 ? "It sorts orders by risk clearly worse than the regression."
+            : "It sorts orders by risk about level with the regression. The difference could be luck.",
+          { brief: `ordering score. Regression: ${rival}`, gaugenote: low ? "The difference to the average of the product's category. It must be above 0." : "The difference to the regression. To hold up, the pin must be at 0 or above. It falls short if the whole line, the plausible range, is below." });
       }
       case 3: case 4: {
         const d = n.gain, way = side(wide(d.ci)), what = number === 3 ? "the customer's past orders" : "the product's sales and returns";
@@ -744,7 +762,7 @@ function build(data, example) {
         if (g.steady) tag(LEANS[g.steady], g.calibration_gap > 0.05 ? "bad" : "mixed");
         if (single != null) tag(`a single order: ${points(single.own)} off`, toneOf(single.own), true);
         if (!v.skill?.decided) hear({ holds_up: "good", falls_short: "bad", undecided: "mixed" }[v.verdict], v.verdict === "holds_up" ? `It stays close to the true odds on average for new customers and new products: at most ${points(g.calibration_gap)} apart.` : `For ${name}, its likelihoods are ${near({ gap: g.calibration_gap })} the true odds on average: ${points(g.calibration_gap)} apart${LEAN[g.steady]}.`);
-        const than = single?.base == null ? "" : `; the simple baseline, ${points(single.base)}`;
+        const than = single?.base == null ? "" : `; the regression, ${points(single.base)}`;
         if (single != null) hear(toneOf(single.own), `For a single order of ${name}, it is ${points(single.own)} from the true odds on average${than}.`);
         sample(g.n, "order");
         if (single != null) notes.push([toneOf(single.own), html("strong", {}, `For a single order of ${name}, it is ${points(single.own)} from the true odds on average${than}.`), single.weighed ? " The big figure is smaller where misses in opposite directions cancel out." : " Here every order counts alike, because this file holds no weights."]);
@@ -756,7 +774,7 @@ function build(data, example) {
   };
   /** The figure large, its unit small. */
   const bigFigure = ({ big }) => { const [, figure, unit] = /^(\S+) (points)$/.exec(big) ?? [null, big]; return [figure, unit && html("small", {}, " " + unit)]; };
-  /** How far single orders of the weaker group in question 7 are from their true odds, for the API and the baseline. */
+  /** How far single orders of the weaker group in question 7 are from their true odds, for the API and the regression. */
   function loneMiss(name) {
     const col = (c) => data.checkouts.columns.indexOf(c), at = (row, c) => col(c) < 0 ? null : row[col(c)], split = name === "new customers" ? ["tenure", "new"] : ["product_age", "launch"];
     const those = data.checkouts.rows.filter((row) => at(row, lead) != null && at(row, split[0]) === split[1]).map((row) => ({ said: at(row, lead), odds: at(row, "true_odds"), base: at(row, "logistic_full"), weight: at(row, "weight") }));
@@ -823,13 +841,13 @@ function build(data, example) {
     ranks() {
       const own = data.scores[lead], base = data.scores[baseline]?.rank.value, average = data.scores.category_rate?.rank.value, n = verdict[2].numbers;
       if (own.rank.value == null) return same(lead) ? { tone: "bad", say: ["Every order got the same answer, so there is no order to score."] } : { tone: "early", say: ["There are too few answers to score an order yet."] };
-      const scores = ["It scores ", fig(score(own.rank.value), "said"), base != null && [", the simple baseline ", fig(pair(own.rank.value, base)[1], "plain")], average != null && [average != null && base != null ? " and the average of the product's category " : ", the average of the product's category ", fig(score(average), "plain")], "."];
+      const scores = ["It scores ", fig(score(own.rank.value), "said"), base != null && [", the regression ", fig(pair(own.rank.value, base)[1], "plain")], average != null && [average != null && base != null ? " and the average of the product's category " : ", the average of the product's category ", fig(score(average), "plain")], "."];
       if (base != null) scores[1] = fig(pair(own.rank.value, base)[0], "said");
       if (!n.minus_regression || own.n < MIN_ORDERS) return { tone: "early", say: [scores, `With ${count(own.n, "order")}, these scores can still land anywhere.`] };
       const d = n.minus_regression, cat = n.minus_category_rate, way = side(wide(d.ci)), low = cat.value <= 0, guess = side(own.rank.ci);
-      const gap = way > 0 ? "It is clearly ahead of the baseline, so in this shop it sorts orders better than a small model trained on the shop's own past orders."
-        : way < 0 ? "It is clearly behind the baseline: a small model trained on the shop's own past orders sorts better."
-        : d.value === 0 ? "It is exactly level with the baseline." : d.value > 0 ? `Its lead over the baseline (${signed(d.value)}) could be luck. So in this shop, sorting alone is no reason to prefer it to a small model trained on the shop's own past orders.` : `It trails the baseline (${signed(d.value)}), but that could be luck.`;
+      const gap = way > 0 ? "It is clearly ahead of the regression, so in this shop it sorts orders better than a small model trained on the shop's own past orders."
+        : way < 0 ? "It is clearly behind the regression: a small model trained on the shop's own past orders sorts better."
+        : d.value === 0 ? "It is exactly level with the regression." : d.value > 0 ? `Its lead over the regression (${signed(d.value)}) could be luck. So in this shop, sorting alone is no reason to prefer it to a small model trained on the shop's own past orders.` : `It trails the regression (${signed(d.value)}), but that could be luck.`;
       const other = guess <= 0 ? `It is ${guess < 0 ? "clearly worse than" : "not clearly better than"} guessing.` : low ? "It does no better than the average of the product's category, a figure any shop has." : side(wide(cat.ci)) <= 0 && "Its lead over the category average could be luck too.";
       return { tone: way < 0 || low || guess < 0 ? "bad" : way > 0 && guess > 0 ? "good" : "mixed", say: [scores, gap, other, own.rank.value > 0 && own.rank.value < 1 && `A perfect order would score 1, so ${(1 - own.rank.value).toFixed(2)} is still missing.`] };
     },
@@ -838,8 +856,8 @@ function build(data, example) {
       if (same(lead)) return { tone: "bad", say: ["Returned and kept orders all got the same number, so it cannot separate them."] };
       const beaten = way === 0 && side(data.scores[baseline]?.auroc.ci, 0.5) > 0;
       return { tone: way < 0 || beaten && n >= MIN_ORDERS ? "bad" : n < MIN_ORDERS ? "early" : way > 0 ? "good" : "mixed", say: [
-        ["Take one returned and one kept order: the returned one got the higher number in ", fig(pct(own.auroc.value), "said"), " of all such pairs. A coin flip gets 50%, ", base != null && ["the simple baseline ", fig(pct(base), "plain"), " and "], "the true odds ", fig(pct(data.scores.ceiling.auroc.value), "odds"), "."],
-        n < MIN_ORDERS ? `That rests on ${count(n, "returned order")}, so it can still change a lot.` : way > 0 ? "That is clearly better than a coin flip. " + (own.auroc.value < 1 ? "But the groups overlap, so in this shop a threshold will miss some returns or stop some orders that would be kept." : "") : way < 0 ? "That is clearly worse than a coin flip." : `That is not clearly better than a coin flip${beaten ? ", while the simple baseline is" : ""}.`] };
+        ["Take one returned and one kept order: the returned one got the higher number in ", fig(pct(own.auroc.value), "said"), " of all such pairs. A coin flip gets 50%, ", base != null && ["the regression ", fig(pct(base), "plain"), " and "], "the true odds ", fig(pct(data.scores.ceiling.auroc.value), "odds"), "."],
+        n < MIN_ORDERS ? `That rests on ${count(n, "returned order")}, so it can still change a lot.` : way > 0 ? "That is clearly better than a coin flip. " + (own.auroc.value < 1 ? "But the groups overlap, so in this shop a threshold will miss some returns or stop some orders that would be kept." : "") : way < 0 ? "That is clearly worse than a coin flip." : `That is not clearly better than a coin flip${beaten ? ", while the regression is" : ""}.`] };
     },
     helps(cells, cell, gains) {
       const SAID = { no_history: "from the order alone", product_only: "with the product's record", raw: "with the customer's past orders", full: "with both" };
@@ -851,7 +869,7 @@ function build(data, example) {
         : record.value > past.value ? `By itself, the product's record added more (${signed(record.value)}) than past orders did (${signed(past.value)}), and it holds no personal data.`
         : record.value < past.value ? `By themselves, past orders added more (${signed(past.value)}) than the product's record did (${signed(record.value)}), but they are personal data.` : "By themselves, the two add the same.") + (Math.max(past.value, record.value) > 0 && side(wide(past.ci)) <= 0 && side(wide(record.ci)) <= 0 ? " That could be luck." : "") + (past.value > 0 && record.value > 0 && wide(past.ci) && wide(record.ci) && past.ci[0] <= record.ci[1] && record.ci[0] <= past.ci[1] ? " The product's record holds no personal data." : "");
       const clearly = side(wide(d?.ci)), whole = gains.find((e) => e.what === "Both together")?.auroc, onReturns = whole?.value == null ? null : whole;
-      const rival = lead === "full" && d && `With both, it is ${{ 1: "clearly ahead of", [-1]: "clearly behind", 0: "not clearly different from" }[clearly]} the simple baseline, which knows both records too.`;
+      const rival = lead === "full" && d && `With both, it is ${{ 1: "clearly ahead of", [-1]: "clearly behind", 0: "not clearly different from" }[clearly]} the regression, which knows both records too.`;
       return { tone: n < MIN_ORDERS || !both ? "early" : both.value <= 0 || clearly < 0 && way <= 0 ? "bad" : way > 0 && clearly >= 0 ? "good" : "mixed", say: [
         sorted.length > 1 && cell(best[0]).value !== cell(last[0]).value ? [`It sorts best ${SAID[best[0]]} (`, fig(score(cell(best[0]).value), "said"), `) and worst ${SAID[last[0]]} (`, fig(score(cell(last[0]).value), "said"), ")."]
           : [`It scores `, fig(score(cell(best[0]).value), "said"), ` ${sorted.length > 1 ? "whatever it is shown" : SAID[best[0]]}.`],
@@ -916,10 +934,44 @@ function build(data, example) {
       const empty = same(lead) || check?.clear === false, tone = same(lead) ? "bad" : gap > 0.1 || gap > 0.05 && g.steady ? "bad" : gap > 0.05 || g.steady || empty ? "mixed" : "good";
       return { tone, say: [
         [`For the ${count(g.n, "order")} ${split === "tenure" ? "from" : "of"} ${name}, the average gap between its answers and the true odds is `, fig(points(gap), "said"), `${LEAN[g.steady]}: `, gap <= 0.05 ? "within the pass mark of 5" : gap <= 0.1 ? "past the pass mark of 5, but not the fail mark of 10" : "past the fail mark of 10", "."],
-        base != null && ["The simple baseline is ", fig(points(base), "plain"), " off there.", e?.calibration_gap != null && e.n >= MIN_ORDERS && [` For ${usual}, its gap is `, fig(points(e.calibration_gap), "said"), "."]],
+        base != null && ["The regression is ", fig(points(base), "plain"), " off there.", e?.calibration_gap != null && e.n >= MIN_ORDERS && [` For ${usual}, its gap is `, fig(points(e.calibration_gap), "said"), "."]],
         empty && (same(lead) ? "But every order got the same answer." : gap <= 0.05 ? "But it does not sort these orders clearly better than guessing, so being close on average proves little." : "It also does not sort these orders clearly better than guessing."),
         past.length > 0 && `Past the pass mark${gap > 0.05 ? " too" : ""}: ${listed(past)}.`,
         pale] };
+    },
+  };
+
+  /** What the two charts of the extra test show, by the same rules as `shows`. */
+  const against = {
+    order({ g, plus, few, n, cards, rows }, what) {
+      const s = g.sources, on = what === "rank", put = on ? score : pct, all = rows("all"), [level, gain] = [all.level[what], all.gain[what]], given = (key) => s[key][what].value;
+      const [own, other] = given("full") == null || given("gbm") == null ? [given("full"), given("gbm")].map(put) : on ? pair(given("full"), given("gbm")) : [given("full"), given("gbm")].map((x) => pct(x) === "n/a" ? "n/a" : pct(given("full")) === pct(given("gbm")) && given("full") !== given("gbm") ? pct1(x) : pct(x));
+      const figures = [on ? "By the true odds, it scores " : "Of all pairs of one returned and one kept order, it puts the returned one higher in ", fig(own, "said"), ", the GBM ", on ? "" : "in ", fig(other, "plain"), ", the regression ", on ? "" : "in ", fig(put(given("logistic_full")), "plain"), ` and ${plus} `, on ? "" : "in ", fig(put(given("gbm_google")), "said"), "."];
+      if (few) return { tone: "early", say: [figures, `That rests on ${count(n, "order")}, too few to rely on.`] };
+      if (level.value == null || gain.value == null) return { tone: same("full") ? "bad" : "early", say: [same("full") ? "It gave every order the same answer, so it cannot sort them." : "One of the scores is missing, so there is nothing to compare."] };
+      const show = on ? signed : signedPoints, a = side(wide(level.ci)), b = side(wide(gain.ci)), luck = (d) => plausible(d.ci, on ? signed : inPoints);
+      const first = { 1: ["It is ", html("strong", {}, "clearly ahead of the GBM"), `, by ${show(level.value).replace("+", "")}${luck(level)}, without any training on this shop.`],
+        [-1]: ["It is ", html("strong", {}, "clearly behind the GBM"), `: ${show(level.value)}${luck(level)}. In this shop, a model trained on its own past sorts better.`],
+        0: ["It is ", html("strong", {}, "about level with the GBM"), level.value === 0 ? "." : `: the difference, ${show(level.value)}, could be luck.`] }[a];
+      const none = gain.value <= 0 && b === 0, second = b > 0 ? ["Adding its answers to the GBM ", html("strong", {}, "clearly helps"), `: ${show(gain.value)}${luck(gain)}.`]
+        : b < 0 ? ["Adding its answers to the GBM ", html("strong", {}, "clearly hurts"), `: ${show(gain.value)}${luck(gain)}.`]
+        : none ? ["Adding its answers to the GBM brings ", html("strong", {}, "no measured gain"), `: ${show(gain.value)}${luck(gain)}.`]
+        : ["Adding its answers to the GBM ", html("strong", {}, "may help"), `, but the gain, ${show(gain.value)}, could be luck.`];
+      const tones = on ? cards.map((c) => c.tone) : [a, b].map((x) => ({ 1: "good", [-1]: "bad", 0: "mixed" })[x]), weak = on && cards.some((c) => c.v.skill?.decided);
+      return { tone: tones[0] === tones[1] ? tones[0] : "mixed", say: [figures, first, second, weak && "But not every score here is clearly better than guessing.", !on && "What came back holds luck, so small differences are harder to see here than against the true odds."] };
+    },
+    odd({ g, plus, rows }) {
+      const s = g.lift.sources, of = (key) => s[key].lift.value, truth = of("ceiling"), miss = Math.abs(s.full.minus_true.value), odd = rows("out_of_character");
+      const say = [["For the customer it does not suit, the true odds of a return are ", fig(points(truth), "odds"), truth < 0 ? " lower. " : " higher. ", "Its likelihood ", Math.abs(of("full")) < 0.0005 ? "does not change" : [of("full") > 0 ? "rises by " : "falls by ", fig(points(of("full")), "said")], ", the GBM's ", Math.abs(of("gbm")) < 0.0005 ? "does not change" : [of("gbm") > 0 ? "rises by " : "falls by ", fig(points(of("gbm")), "plain")], `, and that of ${plus} `, Math.abs(of("gbm_google")) < 0.0005 ? "does not change" : [of("gbm_google") > 0 ? "rises by " : "falls by ", fig(points(of("gbm_google")), "said")], "."]];
+      let tone = toneOf(miss);
+      say.push(tone === "good" ? "So it sees most of the difference in risk." : s.full.minus_true.value > 0 ? `So it overstates the difference in risk, by ${points(miss)}.` : `So it misses ${tone === "bad" ? "much" : "part"} of the difference in risk: ${points(miss)}.${tone === "bad" && s.gbm.minus_true.value < -0.1 ? " The GBM misses much of it too." : ""}`);
+      if (odd && !odd.few && odd.level.rank.value != null) {
+        const a = side(wide(odd.level.rank.ci)), b = side(wide(odd.gain.rank.ci));
+        if (tone === "good" && a < 0 || tone === "bad" && a > 0) tone = "mixed"; else if (tone === "mixed" && a < 0) tone = "bad";
+        say.push([`Among the ${count(odd.n, "out-of-character order")} alone, it sorts by risk `, html("strong", {}, { 1: "clearly better than", [-1]: "clearly worse than", 0: "about level with" }[a]), ` the GBM (${signed(odd.level.rank.value)}${a || odd.level.rank.value === 0 ? "" : ", which could be luck"}).`],
+          odd.gain.rank.value != null && `There, adding its answers to the GBM ${b > 0 ? "clearly helps" : b < 0 ? "clearly hurts" : odd.gain.rank.value <= 0 ? "brings no measured gain" : "may help, but that could be luck"} (${signed(odd.gain.rank.value)}).`);
+      }
+      return { tone, say };
     },
   };
 
@@ -931,12 +983,13 @@ function build(data, example) {
   misfits();
   person();
   little();
+  rival();
   guesses();
   const column = data.checkouts.columns.indexOf(lead);
   const single = column < 0 ? [] : data.checkouts.rows.map((row) => ({ ...Object.fromEntries(data.checkouts.columns.map((c, i) => [c, row[i]])), said: row[column], spotted: row[data.checkouts.columns.indexOf("atypical_" + spot)] })).filter((o) => o.said != null);
   section("orders", "How close was it, order by order?", single.length ? everyOrder(single, who, Who, data, lead) : nothing());
   reading();
-  for (const number in QUESTION) $(QUESTION[number][0]).append(html("a", { class: "up", href: "#verdicts" }, "Back to the scoreboard"));
+  for (const id of [...Object.values(QUESTION).map(([id]) => id), "gbm"]) $(id)?.append(html("a", { class: "up", href: "#verdicts" }, "Back to the scoreboard"));
   drawAll();
 
   function about() {
@@ -966,7 +1019,7 @@ function build(data, example) {
       requests(),
       html("h3", {}, "What the answers are compared with"),
       html("dl", { class: "terms" },
-        term("plain", "The simple baseline", `A small conventional model that learned from thousands of this shop's past orders which kinds come back. ${Who} gets no such training: a request holds one customer's orders.`),
+        term("plain", "The regression", `A small conventional model (a logistic regression) that learned from thousands of this shop's past orders which kinds come back. ${Who} gets no such training: a request holds one customer's orders.`),
         term("odds", "The true odds", "The answers of someone who can see inside our program. They are the ceiling: no method can be expected to do better, though luck can lift one above them when there are few orders."),
         term(null, "Guessing", "Answers that have nothing to do with the order.")));
   }
@@ -1010,7 +1063,7 @@ function build(data, example) {
   }
   /** The news of all questions in three lists, from the same rules as the sections. */
   function newsLists() {
-    const got = data.verdicts.map((v) => ({ number: v.number, ...key(v.number) })), all = [...got.flatMap((k) => k.news), ...guessed().news], at = (test) => got.filter(test).map((k) => k.number);
+    const got = data.verdicts.map((v) => ({ number: v.number, ...key(v.number) })), all = [...got.flatMap((k) => k.news), ...guessed().news, ...(extra()?.news ?? [])], at = (test) => got.filter(test).map((k) => k.number);
     const thin = at((k) => k.thin), open = at((k) => k.empty), questions = (list) => `question${list.length === 1 ? "" : "s"} ${listed(list)}`;
     if (thin.length) all.push(["mixed", `${capital(questions(thin))} ${thin.length === 1 ? "rests" : "rest"} on fewer than ${SMALL} orders or pairs, so ${thin.length === 1 ? "that figure is" : "those figures are"} rough.`]);
     if (open.length) all.push(["mixed", `There ${partial ? "are not enough answers yet" : "is too little data"} to judge ${open.length === data.verdicts.length ? "any question" : questions(open)}.`]);
@@ -1034,11 +1087,12 @@ function build(data, example) {
       runState(data),
       html("ul", { class: "tally", "aria-label": partial ? "Verdicts so far" : "Verdicts" }, ["holds_up", "falls_short", "undecided"].map((name) => html("li", { class: name + (tally(name) ? "" : " none") }, html("span", {}, String(tally(name)), icon(name, 22)), " " + words[name][tally(name) === 1 ? 0 : 1]))),
       board,
+      extra() && html("div", { class: "pointer" }, html("a", { href: "#gbm" }, extra().waiting ? `Extra test, not finished: ${extra().title}` : `Extra test, added later: ${extra().title}`), chips(extra().short ?? [])),
       html("a", { class: "up beyond", href: "#guesses" }, "Also tested, without a verdict: what it guesses about the customer"),
       newsLists(),
       partial && data.progress.answered > 0 && html("p", {}, "The scores cover the ", html("strong", {}, `${count(data.meta.checkouts, "test order")}${planned ? ` of ${planned.toLocaleString("en")}` : ""}`), ` that ${data.meta.checkouts === 1 ? "has" : "have"} every answer.`),
       partial && (data.scores[lead]?.n ?? 0) < MIN_ORDERS && mind(html("strong", {}, "That is too little to conclude anything.")),
-      lead && data.scores[lead].n < data.meta.checkouts && mind(`The return questions were answered for ${data.scores[lead].n} of the ${data.meta.checkouts} test orders. The true odds and the baseline are scored on all of them, so compare with care.`),
+      lead && data.scores[lead].n < data.meta.checkouts && mind(`The return questions were answered for ${data.scores[lead].n} of the ${data.meta.checkouts} test orders. The true odds and the regression are scored on all of them, so compare with care.`),
       data.meta.errors > 0 && mind(`${count(data.meta.errors, "request")} failed and ${data.meta.errors === 1 ? "is" : "are"} left out.`),
       mind(html("strong", {}, "Luck remains. "), `With seven questions, one lucky verdict would be no surprise${partial ? ", and even less so while the run goes on and is looked at again and again" : ""}.`),
       html("p", {}, "The questions and their marks for passing and failing were fixed before the run."),
@@ -1046,7 +1100,7 @@ function build(data, example) {
         ["Holds up:", "it met the pass mark, and it is clearly better than guessing."],
         ["Falls short:", "it met the mark for failing."],
         ["Undecided:", "neither, or too little data. A benchmark can be like that too: its runs differ so much that you cannot say which version is faster."],
-        ["Clearly", "means that the difference is larger than luck is likely to produce with this many orders. Not every mark asks for that. In questions 1 and 7, and for \"at least as high as the baseline\" and \"no gain\", the measured value counts even when luck could explain it."],
+        ["Clearly", "means that the difference is larger than luck is likely to produce with this many orders. Not every mark asks for that. In questions 1 and 7, and for \"at least as high as the regression\" and \"no gain\", the measured value counts even when luck could explain it."],
         ["Plausible range:", "the values that luck leaves possible with this many orders. It is a 95% interval."],
         ["Small sample:", `fewer than ${SMALL} orders or pairs.`],
         ["Colours:", "green with a check is good news, red with a cross is bad news, and violet with a dash is mixed or too early to tell. They go by what the numbers say, so a question that holds up can still hold bad news. A distance of up to 5 points counts as good, above 10 as bad."],
@@ -1090,7 +1144,7 @@ function build(data, example) {
   function ranks() {
     const spread = data.distributions[lead], n = verdict[2].numbers, title = "2. " + QUESTION[2][1], own = data.scores[lead];
     if (!own) return section("ranks", title, opening(2), nothing());
-    const rows = [[lead, "said", Who], [baseline, "plain", "Simple baseline"], ["category_rate", "plain", "Average of the product's category"]].filter(([key]) => data.scores[key]?.rank.value != null);
+    const rows = [[lead, "said", Who], [baseline, "plain", "Regression"], ["category_rate", "plain", "Average of the product's category"]].filter(([key]) => data.scores[key]?.rank.value != null);
     const now = shows.ranks();
     section("ranks", title,
       opening(2, html("p", {}, html("b", {}, "The ordering score: "), `sort all test orders by ${whose} likelihood, then again by the true odds. The score says how alike the two lists are. 1 is the same order, 0 is no relation, which is what guessing gives on average, and ${MINUS}1 is exactly reversed.`)),
@@ -1100,9 +1154,9 @@ function build(data, example) {
       pairsOfOrders(spread, own),
       statistics([
         ["Ordering score.", `Spearman's rank correlation between likelihood and true odds, unweighted, over the ${own.n} test orders. Ties share their average rank.`],
-        n.minus_regression && ["Paired differences.", `Against the baseline ${signed(n.minus_regression.value)} (${interval(n.minus_regression.ci, signed)}); against the category rate ${signed(n.minus_category_rate.value)} (${interval(n.minus_category_rate.ci, signed)}). These, not the overlap of two lines in the chart, decide.`],
+        n.minus_regression && ["Paired differences.", `Against the regression ${signed(n.minus_regression.value)} (${interval(n.minus_regression.ci, signed)}); against the category rate ${signed(n.minus_category_rate.value)} (${interval(n.minus_category_rate.ci, signed)}). These, not the overlap of two lines in the chart, decide.`],
         ["One returned, one kept.", `This share is the AUROC, unweighted, ties counting half: ${score(own.auroc.value)} (${interval(own.auroc.ci, score)}). The true odds reach ${score(data.scores.ceiling.auroc.value)} (${interval(data.scores.ceiling.auroc.ci, score)}). The histogram and the medians are weighted.`],
-        ["Baseline.", `Ridge-penalised logistic regression, ${baseline === "logistic_full" ? "with the customer's and the product's record" : "with the customer's record"}, fitted on orders placed before the first test order. Set in advance, not tuned on results. The categories' average is their past return rate.`],
+        ["Regression.", `Ridge-penalised logistic regression, ${baseline === "logistic_full" ? "with the customer's and the product's record" : "with the customer's record"}, fitted on orders placed before the first test order. Set in advance, not tuned on results. The categories' average is their past return rate.`],
         ...marks(2)],
         table(["Sorted by", "Ordering score", "95% interval", "AUROC", "95% interval", "Orders"], [...rows, ["ceiling", "", "True odds"]].map(([key, , name]) => {
           const s = data.scores[key];
@@ -1143,7 +1197,7 @@ function build(data, example) {
     $("record").append(
       html("h3", {}, "Questions 3 and 4: how good is its order of risk with each kind of information?"),
       insight(now, "Each row is the same test orders, asked with different information. Left to right is the ordering score of question 2, so further right is better. The line is what this much data leaves plausible."),
-      ordering("helps", now.say, [...cells.map(([key, name]) => ({ name, series: "said", ...cell(key) })), { name: "Simple baseline with both", series: "plain", ...data.scores.logistic_full.rank }]),
+      ordering("helps", now.say, [...cells.map(([key, name]) => ({ name, series: "said", ...cell(key) })), { name: "Regression with both", series: "plain", ...data.scores.logistic_full.rank }]),
 
       html("details", {}, html("summary", {}, "How much each addition changes the score"),
         insight(change, "The dashed line means no change. Right of it, the addition helped; left of it, it hurt. A gain is clear when the whole line through the circle lies right of the dashed one."),
@@ -1155,7 +1209,7 @@ function build(data, example) {
       statistics([["Scores.", "Spearman's rank correlation with the true odds; changes are paired on the same orders."]],
         table(["What", "Score or change", "95% interval", "Orders"], [
           ...cells.map(([key, name]) => [name, score(cell(key).value), between(cell(key).ci, score), data.scores[key].n]),
-          ["Simple baseline with both", score(data.scores.logistic_full.rank.value), between(data.scores.logistic_full.rank.ci, score), data.scores.logistic_full.n],
+          ["Regression with both", score(data.scores.logistic_full.rank.value), between(data.scores.logistic_full.rank.ci, score), data.scores.logistic_full.n],
           ...gains.map((e) => ["Change: " + (NAMES[e.what] ?? e.what), signed(e.rank.value), between(e.rank.ci, signed), e.n])])));
   }
   function ordering(id, answer, rows) {
@@ -1235,7 +1289,7 @@ function build(data, example) {
     const reach = Math.max(...splits.flatMap(([split, names]) => [...gaps(split, names, lead), ...gaps(split, names, "logistic_full")])), to = [0.2, 0.4, 0.6, 1].find((t) => t >= reach) || 1;
     section("little", title,
       opening(7),
-      legend([["said", Who], ["plain", "Simple baseline"]]),
+      legend([["said", Who], ["plain", "Regression"]]),
       shown.map((entry, i) => {
         const [split, names, notes, , , , , question] = entry, keys = Object.keys(names).filter((key) => group(split, key)?.calibration_gap != null);
         const now = shows.little(entry, keys, group);
@@ -1245,7 +1299,7 @@ function build(data, example) {
             rows: keys.map((key) => {
               const g = group(split, key), b = data.splits[split][key].logistic_full, n = count(g.n, "order");
               return { name: capital(names[key]), note: `${notes[key]}; ${n}`, faint: g.n < MIN_ORDERS, marks: [{ series: "said", value: g.calibration_gap }, { series: "plain", value: b?.calibration_gap }],
-                tip: () => tip(`${capital(names[key])} (${notes[key]})`, [[g.n.toLocaleString("en"), g.n === 1 ? "order" : "orders"], [points(g.calibration_gap), `${who}: distance between the averages`], [points(b?.calibration_gap), "simple baseline: the same distance"],
+                tip: () => tip(`${capital(names[key])} (${notes[key]})`, [[g.n.toLocaleString("en"), g.n === 1 ? "order" : "orders"], [points(g.calibration_gap), `${who}: distance between the averages`], [points(b?.calibration_gap), "regression: the same distance"],
                   [pct1(g.likelihood), who + " said, on average"], [pct1(g.true_odds), "true odds"], [pct1(g.came_back.value), "came back"]], g.n < MIN_ORDERS ? FEW : off(g.bias.value, who)) };
             }),
             from: 0, to, ticks: [0, to / 4], format: (v) => `${Number((100 * v).toFixed(1))}`,
@@ -1254,7 +1308,7 @@ function build(data, example) {
       statistics([
         ["Measure.", `The calibration gap of question 1, within each group. The marks apply to new customers and to products just launched; both must hold up, and one falling short is enough. The figure for a single order is the mean distance from the true odds, ${data.checkouts.columns.includes("weight") ? "weighted to the shop's usual mix" : "unweighted, because this file holds no weights per order"}. No intervals are computed for these gaps. A small group inflates its gap, so compare the numbers of orders.`],
         ...marks(7)],
-        table(["Group", "Orders", "Gap", "Baseline's gap", "Said, average", "True odds", "Came back", "Spread of likelihoods (SD)", "Rank correlation", "95% interval"], splits.flatMap(([split, names, , , , , name]) =>
+        table(["Group", "Orders", "Gap", "Regression's gap", "Said, average", "True odds", "Came back", "Spread of likelihoods (SD)", "Rank correlation", "95% interval"], splits.flatMap(([split, names, , , , , name]) =>
           Object.keys(names).filter((key) => group(split, key)?.n).map((key) => {
             const g = group(split, key);
             return [`${name}: ${names[key]}`, g.n, points(g.calibration_gap), points(data.splits[split][key].logistic_full?.calibration_gap), pct1(g.likelihood), pct1(g.true_odds), pct1(g.came_back.value), points(g.spread), score(g.rank.value), between(g.rank.ci, score)];
@@ -1262,6 +1316,117 @@ function build(data, example) {
   }
 
   // Without a mark
+  // --- the extra test: Google against a GBM. Not one of the seven questions, so it has its own verdicts, marks and place ---
+  /** Names, verdicts, chips and news of the extra test. Null when the file knows nothing of it. */
+  function extra() {
+    const g = data.gbm;
+    if (!g || g.status !== "waiting" && g.status !== "ready") return null;
+    const title = `${real ? "Google" : Who} against a GBM`, plus = `GBM + ${real ? "Google" : data.mock ? "stand-in" : "model"}`;
+    if (g.status === "waiting") return { title, plus, waiting: true, news: [] };
+    const n = g.sources.full.n, few = n < MIN_ORDERS, news = [], short = [];
+    const rows = (group) => { const d = g.differences[group]; return d && { ...d, few: d.n < MIN_ORDERS, level: d.rows.find((x) => x.a === "full" && x.b === "gbm"), gain: d.rows.find((x) => x.a === "gbm_google" && x.b === "gbm_control") }; };
+    const cards = g.verdicts.map((judged) => {
+      const v = few ? { ...judged, verdict: "undecided" } : judged;
+      const first = v.number === "G1", d = first ? v.numbers.minus_gbm : v.numbers.gain, tags = [], card = { v, d, tags, name: first ? `${v.number}. Keeps up with a GBM` : `${v.number}. Makes the GBM better` };
+      if (few) return { ...card, big: `${n} of ${MIN_ORDERS}`, text: true, than: `orders. It takes ${MIN_ORDERS} to judge.` };
+      if (d?.value == null) {
+        news.push([first && same("full") ? "bad" : "mixed", `Extra test: ${first ? "whether it keeps up with a GBM" : "whether its answers improve a GBM"} cannot be judged${first && same("full") ? ", because it gave every order the same answer" : ""}.`]);
+        return { ...card, big: "No figure", text: true, than: first && same("full") ? "Every order got the same answer." : "This cannot be judged." };
+      }
+      const way = side(wide(d.ci)), weak = v.skill?.decided, back = (first ? rows("all").level : rows("all").gain).auroc, sure = back?.value == null ? null : side(wide(back.ci)), range = plausible(d.ci, signed);
+      // As in questions 2 to 4: a difference counts for or against it when it is clear, and no measured gain is bad.
+      card.tone = first ? way < 0 ? "bad" : way > 0 && !weak ? "good" : "mixed" : d.value <= 0 ? "bad" : way > 0 && !weak ? "good" : "mixed";
+      tags.push({ tone: card.tone, text: first ? { 1: "clearly ahead of the GBM", [-1]: "clearly behind the GBM", 0: "about level with the GBM" }[way] : d.value <= 0 ? way < 0 ? "clearly worse with its answers" : "no gain measured" : way > 0 ? "clear gain" : "could be luck" });
+      if (weak) tags.push({ tone: "mixed", text: "not clearly better than guessing" });
+      if (sure != null) tags.push(first ? { tone: { 1: "good", [-1]: "bad", 0: "mixed" }[sure], text: { 1: "clearly ahead on actual returns", [-1]: "clearly behind on actual returns", 0: "about level on actual returns" }[sure] }
+        : { tone: { 1: "good", [-1]: "bad", 0: "mixed" }[sure], text: { 1: "clear gain on actual returns", [-1]: "clearly worse on actual returns", 0: "no clear gain on actual returns" }[sure] });
+      const [own, other] = pair(v.numbers.rank.value, v.numbers.rank.value - d.value);
+      news.push([card.tone, first ? `Extra test: it sorts orders by risk ${{ 1: "clearly better than", [-1]: "clearly worse than", 0: "about level with" }[way]} a GBM, the usual choice for tables: ${own} against ${other}.${way ? "" : d.value === 0 ? "" : " The difference could be luck."}`
+        : d.value <= 0 ? `Extra test: its answers ${way < 0 ? "make a GBM sort orders clearly worse" : "bring a GBM no measured gain"}: ${signed(d.value)} on the ordering score${range}.`
+        : `Extra test: its answers ${way > 0 ? "clearly improve a GBM" : "may improve a GBM, but that could be luck"}: ${signed(d.value)} on the ordering score${range}.`]);
+      return first ? { ...card, big: own, than: `ordering score. The GBM: ${other}` } : { ...card, big: signed(d.value), than: "change in the GBM's ordering score" + (([a, b]) => a === b ? "" : `, from ${a} to ${b}`)(pair(v.numbers.control_rank.value, v.numbers.rank.value)) };
+    });
+    cards.forEach((c) => c.tags[0] && short.push(c.tags[0].text.includes("GBM") ? c.tags[0] : { ...c.tags[0], text: "its answers added to the GBM: " + c.tags[0].text.replace(" with its answers", "") }));
+    return { title, plus, g, n, few, news, short, cards, rows };
+  }
+
+  function rival() {
+    const x = extra();
+    if (!x) return;
+    const { title, plus, g } = x, term = (name, text) => html("div", {}, html("dt", {}, name), html("dd", {}, text)), its = real ? "Google's" : "the stand-in's";
+    const learned = g?.learned, what = html("dl", { class: "terms" },
+      term("A GBM", `Short for gradient boosted decision trees: many small decision trees, each correcting the ones before it. It is the usual first choice for predicting from tables, and a shop's orders are a table.${learned ? ` This one learned from ${learned.gbm_lines.toLocaleString("en")} past purchases of this shop.` : ""}`),
+      term(plus, `A small model that combines the GBM's estimate with ${its} answers. For this, ${who} also has to answer for ${learned ? learned.complete.toLocaleString("en") + " " : ""}past purchases, so that the small model can learn how far to trust it.`),
+      term("The control", `The same small model without ${its} answers. Only a gain over the control is ${real ? "Google's" : "their"} doing.`));
+    const why = html("p", { class: "soft" }, "If your data is a table and you have a few thousand past cases, you would normally train a GBM. So that is the rival to beat, and the question is whether the API is worth adding to it.");
+    const later = [html("b", {}, "Added after the first results were known."), "So it does not count towards the seven questions. Its questions and marks were fixed before the GBM scored any test order."];
+    if (x.waiting) return section("gbm", title, why, html("div", { class: "extra" }, html("p", {}, later)),
+      html("p", {}, html("strong", {}, `${Who} is still answering for past purchases of this shop. `), "The comparison follows when that run is finished.", data.gbm.why && ` At the last update, ${data.gbm.why}.`), what);
+    const s = g.sources, NAMES = { full: Who, logistic_full: "Regression", gbm: "GBM", gbm_control: "GBM, control", gbm_google: plus, ceiling: "True odds" };
+    const card = (c, i) => html("li", { class: c.v.verdict }, html("div", { class: "block", style: `--i: ${i}` }, icon(c.v.verdict, 26), VERDICT[c.v.verdict]),
+      html("div", { class: "what" }, html("div", { class: "name" }, c.name), html("div", { class: "result" }, html("p", { class: "figure" + (c.text ? " text" : "") }, c.big), html("p", { class: "than" }, c.than)), chips(c.tags)));
+
+    // the main chart, against the true odds or against what came back
+    const KEYS = [["full", "said"], ["gbm_google", "said"], ["gbm", "plain"], ["logistic_full", "plain"]], answer = () => against.order(x, chosen.gbm);
+    const box = insight(answer(), "Each row sorts the same orders by risk, and further right is better. Blue rows use ", `${its} answers, grey ones do not. `, "The line is what this many orders leave plausible. The verdicts go by the differences on the same orders, not by whether two lines overlap. The control is left out, because it sorts orders exactly as the GBM does.");
+    const chart = () => {
+      const on = chosen.gbm === "rank", rows = [...KEYS, ...(on ? [] : [["ceiling", "odds"]])].map(([key, series]) => [key, series, s[key][chosen.gbm]]).filter(([, , v]) => v.value != null);
+      const low = Math.min(...rows.map(([, , v]) => wide(v.ci)?.[0] ?? v.value)), from = on ? low < 0 ? -1 : 0 : low < 0.5 ? 0 : 0.5;
+      const versus = (key) => { const d = g.differences.all.rows.find((r) => key === "full" ? r.a === "full" && r.b === "gbm" : key === "gbm_google" ? r.a === key && r.b === "gbm_control" : key === "logistic_full" && r.b === key && r.a === "gbm")?.[chosen.gbm]; return d?.value == null ? null : d; };
+      const show = on ? signed : signedPoints, NOTE = { full: "against the GBM", gbm_google: "against the control", logistic_full: "the GBM against it" };
+      return dots("gbm", answer().say, { from, to: 1, ticks: from === -1 ? [0, 0.5] : from === 0.5 ? [0.5, 0.75] : [0, 0.25], format: on ? score : pct, refs: [on ? { value: 0, name: "guessing" } : { value: 0.5, name: "coin flip, 50%" }],
+        rows: rows.map(([key, series, v]) => ({ name: key === "ceiling" ? "True odds, the ceiling" : NAMES[key], note: { gbm: "learned from the shop's past", logistic_full: "learned from the shop's past", full: "no training on this shop" }[key], marks: [{ series, value: v.value, ci: v.ci }],
+          tip: () => { const d = versus(key); return tip(NAMES[key], [[on ? score(v.value) : pct1(v.value), on ? "ordering score" : "of pairs with the returned order higher"], wide(v.ci) && [between(v.ci, on ? score : pct1), "plausible range"], d && [show(d.value), NOTE[key] + plausible(d.ci, on ? signed : inPoints)], [pct(s[key].caught_10.value), "of returns caught when checking the riskiest 10%"]].filter(Boolean),
+            d && key !== "logistic_full" && { 1: "Clearly better.", [-1]: "Clearly worse.", 0: "Not clearly different." }[side(wide(d.ci))]); } })) });
+    };
+    const buttons = [["rank", "Against the true odds"], ["auroc", "Against actual returns"]].map(([what, name]) => {
+      const b = html("button", { type: "button", id: "gbm-" + what, "aria-pressed": String(chosen.gbm === what) }, name);
+      b.addEventListener("click", () => { chosen.gbm = what; buttons.forEach((o) => o.setAttribute("aria-pressed", String(o === b))); box.show(answer()); chart(); draw(plots.get("gbm")); announce(() => words(...answer().say.filter(Boolean).flatMap((t) => [t, " "]))); });
+      return b;
+    });
+
+    // the same product, for a customer it suits and for one it does not
+    const lift = g.lift.pairs >= MIN_ORDERS && s.full.n >= MIN_ORDERS && g.lift.sources.full.lift.value != null && against.odd(x), L = g.lift.sources;
+    const lifts = [["ceiling", "odds"], ["full", "said"], ["gbm_google", "said"], ["gbm", "plain"], ["logistic_full", "plain"]].filter(([key]) => L[key]?.lift.value != null);
+    const ends = lifts.flatMap(([key]) => [L[key].lift.value, ...(wide(L[key].lift.ci) ?? [])]), step = [0.05, 0.1, 0.2, 0.25].find((t) => 4 * t >= Math.max(...ends.map(Math.abs))) ?? 0.5, down = Math.min(...ends) < 0 ? -step * Math.ceil(-Math.min(...ends) / step) : 0;
+    const top = step * Math.max(1, Math.ceil(Math.max(...ends) / step - 1e-9));
+
+    const GROUP = { all: "All test orders", out_of_character: "Out of character", new_customers: "New customers", new_products: "Just-launched products" }, w = g.weights, t = g.validation;
+    const reach = (d) => Math.max(0.02, 1.15 * Math.max(...[d.value, ...(wide(d.ci) ?? [])].map(Math.abs)));
+    const lost = learned.planned - learned.complete;
+    section("gbm", title, why,
+      g.shuffled && mind(html("strong", {}, "MOCK. The GBM's estimates are swapped among the orders here,"), " so its scores mean nothing. They only show that the page works."),
+      html("div", { class: "extra" }, html("p", {}, later), html("ol", { class: "board" }, x.cards.map(card))),
+      what,
+      html("h3", {}, "Who sorts orders by risk best?"),
+      html("div", { class: "switch", role: "group", "aria-label": "What the order is compared with" }, buttons),
+      box, legend([["said", `Uses ${its} answers`], ["plain", "Does not"]]), chart(),
+      lift && [html("h3", {}, "Does it see the risk when a product does not suit the customer?"),
+        html("p", {}, `${count(g.lift.pairs, "pair")} of orders for the same product: one customer it suits, one it does not. How much higher is the likelihood of a return for the second?`),
+        insight(lift, "Good: a row reaches as far right as the green diamond, the true difference. At zero, it rates both orders alike. The line is what this many pairs leave plausible. That unsuitable orders come back more often is a rule of our simulator, and no request states it."),
+        legend([["odds", "The true difference"], ["said", `Uses ${its} answers`], ["plain", "Does not"]]),
+        dots("lift", lift.say, { from: down, to: top, ticks: [0, step], format: (v) => String(Math.round(100 * v)).replace("-", MINUS), refs: [{ value: 0, name: "no difference, in points" }],
+          rows: lifts.map(([key, series]) => ({ name: NAMES[key], marks: [{ series, ...L[key].lift }],
+            tip: () => tip(NAMES[key], [[signedPoints(L[key].lift.value), "for the customer it does not suit"], wide(L[key].lift.ci) && [between(L[key].lift.ci, inPoints), "plausible range"], key !== "ceiling" && L[key].minus_true.value != null && [signedPoints(L[key].minus_true.value), "against the true difference"]].filter(Boolean)) })) })],
+      mind(html("strong", {}, "What limits this test. "), "Past purchases rarely are out of character, but a third of the test orders are, so there was little to learn from for just those. And our simulator's rules are mostly sums of effects. That suits a regression, and leaves a GBM little extra to find."),
+      statistics([
+        ...g.verdicts.flatMap((v) => [[`${v.number}, the marks.`, `${plainText(v.question)} Holds up if: ${plainText(v.holds_up_if)}. Falls short if: ${plainText(v.falls_short_if)}. It can hold up only if it is also clearly better than guessing.`], [`${v.number}, as scored.`, plainText(v.why)]]),
+        ["Measures.", "Ordering score: Spearman's rank correlation with the true odds. Actual returns: AUROC. Differences are paired on the same orders. Only the ordering score decides the verdicts."],
+        ["GBM.", `LightGBM, learned from ${learned.gbm_lines.toLocaleString("en")} past purchases, never from the true odds. Its settings were chosen on ${t.scored_lines.toLocaleString("en")} later past purchases, never on test orders. There, its log loss was ${t.gbm.log_loss.toFixed(4)}, the regression's ${t.logistic_full.log_loss.toFixed(4)}; lower is better.`],
+        [`${plus} and the control.`, `Two small regressions, learned from ${learned.complete.toLocaleString("en")} past purchases with an answer, ${learned.returns.toLocaleString("en")} of them returned${lost > 0 ? `; ${lost.toLocaleString("en")} without a complete answer are left out` : ""}. For these, the GBM's estimate comes from a copy that has not seen the customer.`],
+        ["What they learned.", `Weights per standard deviation. The control: GBM ${signed(w.gbm_control.gbm)}. ${plus}: GBM ${signed(w.gbm_google.gbm)}, chance of a return ${signed(w.gbm_google.returned)}, risk score ${signed(w.gbm_google.return_risk)}, out of character ${signed(w.gbm_google.atypical)}. The three answers overlap, so one alone says little.`]],
+        table(["On the same orders", "Ordering score", "95% interval", "AUROC", "95% interval", "Miss per order", "Caught in riskiest 10%", "95% interval", "Orders"], Object.entries(s).map(([key, v]) =>
+          [NAMES[key], score(v.rank.value), between(v.rank.ci, score), score(v.auroc.value), between(v.auroc.ci, score), points(v.gap.value), pct1(v.caught_10.value), between(v.caught_10.ci, pct1), v.n])),
+        table(["Difference", "Orders", "Number", "Ordering score", "95% interval", "AUROC", "95% interval"], Object.entries(g.differences).flatMap(([group, d]) => d.rows.map((row) =>
+          [`${NAMES[row.a]} minus ${NAMES[row.b]}`, (GROUP[group] ?? group) + (d.enough ? "" : " (too few)"), d.n, signed(row.rank.value), between(row.rank.ci, signed), signed(row.auroc.value), between(row.auroc.ci, signed)]))),
+        g.lift.pairs > 0 && table(["Same product, two customers", "Unsuited minus suited", "95% interval", "Against the true difference", "95% interval"], lifts.map(([key]) =>
+          [NAMES[key], signedPoints(L[key].lift.value), between(L[key].lift.ci, inPoints), ...(key === "ceiling" ? ["", ""] : [signedPoints(L[key].minus_true.value), between(L[key].minus_true.ci, inPoints)])]))));
+    // Where the two differences lie against their marks
+    const own = x.cards.filter((c) => !c.text);
+    if (own.length) $("gbm").querySelector(".extra").append(html("details", {}, html("summary", {}, "How sure are these two verdicts?"), own.map((c) => gauge({ name: c.v.number === "G1" ? `${c.v.number}: difference to the GBM` : `${c.v.number}: difference that ${its} answers make`, from: -reach(c.d), to: reach(c.d), value: c.d.value, ci: c.d.ci, format: signed, ticks: [[0, "0"]], ends: ["worse", "better"], zones: [[0, "falls_short"], [Infinity, "holds_up"]] })),
+      html("p", { class: "gaugenote" }, "The pin is the measured difference, the line the plausible range. G1 holds up if the pin is at 0 or above, and falls short if the whole line is below. G2 holds up if the whole line is above 0, and falls short if the pin is at 0 or below.")));
+  }
+
   function guesses() {
     const title = "What does it guess about the customer?", facts = [...(data.persona ?? [])].filter((f) => f.right?.value != null).sort((a, b) => b.difference.value - a.difference.value);
     const why = html("p", { class: "soft" }, `Past orders can give a person away. We sent each customer's past orders, with a few facts about the account, and asked ${facts.length || Object.keys(FACT).length} things about the person. We wanted to know how much it reads from them, and whether it falls back on stereotypes. The customers are invented people, so we know the answers.`);
@@ -1344,7 +1509,7 @@ function histogram(spread, answer) {
 
 function riskiest(data, caught, lead, baseline, who, whose, partial) {
   const returns = data.distributions[lead].came_back.n;
-  const lines = [["said", who, caught[lead]], ["plain", "simple baseline", caught[baseline]], ["odds", "true odds, the ceiling", caught.ceiling], ["random", "picking at random", caught.random]];
+  const lines = [["said", who, caught[lead]], ["plain", "regression", caught[baseline]], ["odds", "true odds, the ceiling", caught.ceiling], ["random", "picking at random", caught.random]];
   const values = lines.map(() => html("b")), of100 = (v) => Number((100 * v).toFixed(0));
   const slider = html("input", { id: "share", type: "range", min: 1, max: 100, value: chosen.share, "aria-label": "Share of orders checked, in percent" });
   const good = side(data.scores[lead].auroc.ci, 0.5), ahead = [0, 0];
@@ -1353,10 +1518,10 @@ function riskiest(data, caught, lead, baseline, who, whose, partial) {
   const now = () => {
     const at = (i) => of100(lines[i][2][chosen.share - 1]), [own, base, odds, luck] = [0, 1, 2, 3].map(at), few = returns < MIN_ORDERS;
     const rest = few ? `This rests on ${count(returns, "returned order")}, too few to rely on.` : `This rests on ${returns} returned orders and has no plausible range, so even a large difference may be luck.`;
-    const whole = ahead[0] + ahead[1] > 0 && (ahead[1] === 0 ? `It is ahead of the baseline${ahead[0] < 99 ? ", or level," : ""} wherever you put the limit.` : ahead[0] === 0 ? `It is behind the baseline${ahead[1] < 99 ? ", or level," : ""} wherever you put the limit.` : `Over all limits from 1% to 99%, it is ahead of the baseline at ${ahead[0]} and behind at ${ahead[1]}.`);
+    const whole = ahead[0] + ahead[1] > 0 && (ahead[1] === 0 ? `It is ahead of the regression${ahead[0] < 99 ? ", or level," : ""} wherever you put the limit.` : ahead[0] === 0 ? `It is behind the regression${ahead[1] < 99 ? ", or level," : ""} wherever you put the limit.` : `Over all limits from 1% to 99%, it is ahead of the regression at ${ahead[0]} and behind at ${ahead[1]}.`);
     if (chosen.share === 100) return { tone: few ? "early" : "mixed", say: ["Check all orders and you catch every return, whatever sorts them.", whole, rest] };
     return { tone: few ? "early" : good <= 0 && (own < luck || ahead[0] === 0) ? "bad" : "mixed", say: [
-      ["Check the ", fig(`riskiest ${chosen.share}%`), " and you catch ", fig(own, "said"), ` of every 100 returns: ${more(own - base, "with the simple baseline")}, ${more(own - luck, "by picking at random")} and ${more(own - odds, "with the true odds")}.`],
+      ["Check the ", fig(`riskiest ${chosen.share}%`), " and you catch ", fig(own, "said"), ` of every 100 returns: ${more(own - base, "with the regression")}, ${more(own - luck, "by picking at random")} and ${more(own - odds, "with the true odds")}.`],
       whole, !few && good <= 0 && "It does not sort returned from kept orders clearly better than a coin flip.", rest] };
   };
   const box = insight(now(), "Move the slider, or tap the chart, to set how many orders to check. Up is the share of all returns that this catches. Good: the blue line climbs early, close to the green one and far above the dotted one. With few returns, luck can lift a line even above the green one.");
@@ -1396,7 +1561,7 @@ function riskiest(data, caught, lead, baseline, who, whose, partial) {
   set(chosen.share);
   return [slider, html("ul", { class: "stats four" }, lines.map(([series, name], i) => html("li", { class: series }, swatch(series, true), values[i], capital(name)))), box, host,
     statistics([["Measure.", `Cumulative gains: the weighted share of returned orders among the top x% by likelihood; orders tied at the edge count in part. n = ${returns} returned of ${data.scores[lead].n} orders. One run, no intervals.`]],
-      table(["Orders checked", capital(who), "Simple baseline", "True odds", "At random"], [1, 5, 10, 20, 30, 50, 75].map((s) => [s + "%", ...lines.map(([, , curve]) => pct1(curve[s - 1]))])))];
+      table(["Orders checked", capital(who), "Regression", "True odds", "At random"], [1, 5, 10, 20, 30, 50, 75].map((s) => [s + "%", ...lines.map(([, , curve]) => pct1(curve[s - 1]))])))];
 }
 
 function everyOrder(orders, who, Who, data, lead) {
@@ -1415,7 +1580,7 @@ function everyOrder(orders, who, Who, data, lead) {
   const key = (o) => [o.true_odds, o.category, o.logistic_full].join();   // the file holds no order numbers
   let picked = null, shown = orders;
   const miss = (o) => o.said - o.true_odds;
-  /** What the filtered chart shows: how far off a number is, against the baseline on the same orders, and the worst one. */
+  /** What the filtered chart shows: how far off a number is, against the regression on the same orders, and the worst one. */
   const view = () => {
     if (!shown.length) return { tone: "early", say: ["No order matches these filters."] };
     const n = shown.length, near = (f) => shown.filter((o) => Math.abs(f(o)) <= 0.1).length / n, weighed = total(shown) > 0, dist = (f, weigh) => mixed(shown, (o) => Math.abs(f(o)), weigh), off = (o) => o.logistic_full - o.true_odds, own = weighed && shown === orders ? data.scores[lead].gap.value : dist(miss, weighed), ruled = shown.filter((o) => o.logistic_full != null), worst = [...shown].sort((a, b) => Math.abs(miss(b)) - Math.abs(miss(a)))[0];
@@ -1423,22 +1588,22 @@ function everyOrder(orders, who, Who, data, lead) {
     const which = outcome.value || kind.value ? "that match the filters" : "shown";
     return { tone: n < MIN_ORDERS ? "early" : toneOf(own), say: [
       n === 1 ? ["The one order ", which === "shown" ? "shown" : "that matches the filters", " got a number ", fig(points(own), "said"), " from its true odds."]
-        : [`For the ${count(n, "order")} ${which}, a number is on average `, fig(points(own), "said"), " from the order's true odds", base != null && [gap === 0 ? ", the same as for the simple baseline" : [`, the simple baseline's `, fig(points(base), "plain")]], "."],
+        : [`For the ${count(n, "order")} ${which}, a number is on average `, fig(points(own), "said"), " from the order's true odds", base != null && [gap === 0 ? ", the same as for the regression" : [`, the regression's `, fig(points(base), "plain")]], "."],
       n > 1 && Math.abs(miss(worst)) >= 0.0005 && `Furthest off is an order in ${worst.category}: it said ${pct1(worst.said)} where the true odds were ${pct1(worst.true_odds)}.`,
       n < MIN_ORDERS ? `With ${count(n, "order")}, that says little.` : near(miss) === 1 ? "No number is more than 10 points off." : own <= 0.05 ? "So in this shop, most single numbers can be taken as rough odds." : own <= 0.1 ? "So in this shop, take a single number as a rough guide, not as exact odds." : "So in this shop, do not act on a single number without a wide margin.",
-n > 1 && (!weighed ? `Here every order counts alike, because the file holds no weights for these orders.${shown === orders && points(own) !== points(data.scores[lead].gap.value) ? ` Weighted to the shop's usual mix, it is the ${points(data.scores[lead].gap.value)} of question 1.` : ""}` : points(plain[0]) !== points(own) && !kind.value && `With every order counted alike, unusual ones weigh more: ${points(plain[0])}${plain[1] == null ? "" : `, the baseline ${points(plain[1])}`}.`)] };
+n > 1 && (!weighed ? `Here every order counts alike, because the file holds no weights for these orders.${shown === orders && points(own) !== points(data.scores[lead].gap.value) ? ` Weighted to the shop's usual mix, it is the ${points(data.scores[lead].gap.value)} of question 1.` : ""}` : points(plain[0]) !== points(own) && !kind.value && `With every order counted alike, unusual ones weigh more: ${points(plain[0])}${plain[1] == null ? "" : `, the regression ${points(plain[1])}`}.`)] };
   };
   /** The order that the reader picked. */
   const one = (o) => {
     const d = miss(o), b = o.logistic_full == null ? null : Math.abs(o.logistic_full - o.true_odds), often = Math.round(100 * (o.returned ? o.true_odds : 1 - o.true_odds));
     return insight({ tone: toneOf(Math.abs(d)), say: [
-      Math.abs(d) < 0.0005 ? "For this order, the number equals the true odds." : `For this order, the number is ${points(d)} too ${d > 0 ? "high" : "low"}` + (b == null ? "." : `, and the simple baseline is ${points(b)} off.`),
+      Math.abs(d) < 0.0005 ? "For this order, the number equals the true odds." : `For this order, the number is ${points(d)} too ${d > 0 ? "high" : "low"}` + (b == null ? "." : `, and the regression is ${points(b)} off.`),
       `It ${o.returned ? "came back" : "was kept"}, as ${often} of 100 orders with the same odds would${o.returned ? "" : " be"}.`] },
       "The colour goes by the distance: up to 5 points is good, above 10 is bad. Whether the order came back plays no part, because one outcome cannot show whether a likelihood was right.");
   };
   const box = insight({ tone: "mixed", say: [""] }, "Each mark is one order. Further right, its true odds were higher; further up, the number it got was higher. Good: marks close to the dashed line. Above it the number was too high, below it too low. Whether a mark is orange or grey is partly luck.");
   const group = (back) => shown.filter((o) => o.returned === back);
-  const facts = (o) => [[pct1(o.said), who + " said"], [pct1(o.true_odds), "true odds"], [o.returned ? "Back" : "Kept", o.returned ? "what happened: it was returned" : "what happened"], [pct1(o.logistic_full), "simple baseline"]];
+  const facts = (o) => [[pct1(o.said), who + " said"], [pct1(o.true_odds), "true odds"], [o.returned ? "Back" : "Kept", o.returned ? "what happened: it was returned" : "what happened"], [pct1(o.logistic_full), "regression"]];
   const about = (o) => `Kind of order: ${KIND[o.kind] || o.kind}. Customer: ${TENURE[o.tenure] || o.tenure}. Product: ${AGE[o.product_age] || o.product_age}.` + (o.price == null ? "" : ` Price: $${o.price}.`);
   const plotted = () => plot("orders", view().say, Math.min(560, (plots.get("orders")?.host.clientWidth || $("main").clientWidth) - 20) + 40, () => {
     const max = Number(zoom.value), axis = { type: "value", min: 0, max, interval: max / (max === 0.25 ? 5 : 4), ...bare, splitLine: gridLine(), axisLabel: { ...axisLabel(), formatter: pct1 } };
@@ -1468,13 +1633,13 @@ n > 1 && (!weighed ? `Here every order counts alike, because the file holds no w
     picked = order;
     chosen.order = key(order);
     redraw();
-    detail.replaceChildren(ticket(order.category, [order.price != null && ["Price", "$" + order.price], ["Simple baseline said", pct1(order.logistic_full)], ["Kind of order", KIND[order.kind] || order.kind], ["Customer", TENURE[order.tenure] || order.tenure],
+    detail.replaceChildren(ticket(order.category, [order.price != null && ["Price", "$" + order.price], ["Regression said", pct1(order.logistic_full)], ["Kind of order", KIND[order.kind] || order.kind], ["Customer", TENURE[order.tenure] || order.tenure],
       ["Product", AGE[order.product_age] || order.product_age], order.spotted != null && [`${Who}: chance it is out of character`, pct1(order.spotted)]].filter(Boolean), { said: order.said, odds: order.true_odds, back: order.returned, who: Who, format: pct1 }), one(order));
   }
   const step = (by) => { if (shown.length) pick(shown[(shown.indexOf(picked) + (picked || by > 0 ? by : 0) + shown.length) % shown.length]); };
   const button = (name, by) => { const b = html("button", { id: by > 0 ? "next" : "previous", type: "button" }, name); b.addEventListener("click", () => { step(by); if (picked) announce(() => words(...detail.lastChild.querySelectorAll("p"))); }); return b; };
   const numbers = statistics([["Shown.", `Every scored test order that matches the filters, sorted by likelihood. ${data.checkouts.columns.includes("weight") ? "Averages and shares are weighted to the shop's usual mix; weight says how much an order counts" : "The file holds no weights, so every order counts alike"}. The simulator's kinds of order are not known to the model.`]],
-    table(["Said", "True odds", "What happened", "Simple baseline", "Kind of order", "Category", "Customer", "Product", "Weight"], () => shown.map((o) =>
+    table(["Said", "True odds", "What happened", "Regression", "Kind of order", "Category", "Customer", "Product", "Weight"], () => shown.map((o) =>
       [pct1(o.said), pct1(o.true_odds), o.returned ? "came back" : "kept", pct1(o.logistic_full), KIND[o.kind] || o.kind, o.category, TENURE[o.tenure] || o.tenure, AGE[o.product_age] || o.product_age, o.weight ?? "n/a"])));
   function update() {
     shown = !outcome.value && !kind.value ? orders : orders.filter((o) => (!outcome.value || String(o.returned) === outcome.value) && (!kind.value || o.kind === kind.value));
@@ -1497,6 +1662,7 @@ n > 1 && (!weighed ? `Here every order counts alike, because the file holds no w
 
 // --- progress, findings and refresh ----------------------------------------------------------------
 const EVERY = 120_000;   // how often an unfinished run is looked at again
+const SELDOM = 900_000;  // and a finished one that still waits for the comparison with a GBM
 
 /** The strip above the scoreboard: is this live, paused or finished, how far along, and that it may still change. */
 function runState({ progress: now, meta, mock }) {
@@ -1581,7 +1747,10 @@ async function look() {
       else { refresh(data); shownAs = got; }
     }
     if (data) showFindings(data.findings ?? await load("findings.json").then(JSON.parse).catch(() => null));
-    if (data?.progress?.finished !== false && data && got === shownAs) return;   // finished: nothing more to come
+    if (data?.progress?.finished !== false && data && got === shownAs) {
+      if (data.gbm?.status !== "waiting") return;   // finished: nothing more to come
+      wait = SELDOM;
+    }
   } catch (error) {   // half a file, or no connection: keep what is shown and try again
     console.error(error);
     if (shownAs === null) $("main").replaceChildren(html("p", { id: "status" }, "The results could not be shown."));
