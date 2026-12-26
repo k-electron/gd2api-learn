@@ -44,7 +44,8 @@ Context rot is the main risk in long sessions, so the main session coordinates a
 | `gd2/lessons/` | guided lessons |
 | `gd2/run.py`, `gd2/cli.py` | orchestration |
 
-Style: Python 3.11+, stdlib + httpx only, small functions, comments only for the non-obvious.
+Style: Python 3.11+, small functions, comments only for the non-obvious. Core: stdlib + httpx only. Training models may use
+reputable open source ML libraries (optional extra `ml`); reports and the live client must work without them.
 Test: `python -m pytest -q -n auto` (parallel; tests never touch the network).
 
 ## Shop simulation (`gd2/shop/`)

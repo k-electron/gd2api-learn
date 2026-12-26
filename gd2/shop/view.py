@@ -860,6 +860,26 @@ def _content(store: Store, checkout: Record, condition: str) -> Record:
     return content
 
 
+def build_past(store: Store, order: Record, line: Record) -> Item:
+    """The `full` request about a past order line, as if it were a checkout at the moment it was ordered.
+
+    Events at that moment are not shown, so the order itself and its other lines stay out.
+    """
+    checkout = {
+        **{k: order[k] for k in ("customer_id", "gift_option", "ship_to")},
+        "as_of": order["ordered_at"],
+        "line": {k: line[k] for k in CHECKOUT_LINE.split()},
+    }
+    key = line_key(order, line)
+    item = _item("full", _content(store, checkout, "full"), "order_line", key)
+    return replace(item, id=f"past-{_digest(key)[:12]}", suite="shop_past")
+
+
+def line_key(order: Record, line: Record) -> str:
+    """Names an order line, in the same way as `Line.key` in baselines.py."""
+    return f"{order['order_id']}/{line['line_id']}"
+
+
 def _known_customer(store: Store, customer_id: str, as_of: str, ordered: Record | None = None) -> Record:
     record = {k: v for k, v in store.customers[customer_id].items() if k != "customer_id"}
     return {"customer": record, **history(store, customer_id, as_of, ordered)}

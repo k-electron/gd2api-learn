@@ -83,19 +83,27 @@ def cmd_shop(args):
 
     if args.action in ("report", "watch") and args.run_dir is None:
         raise SystemExit(f"gd2 shop {args.action} needs --run-dir")
+    if args.past and args.condition:
+        raise SystemExit("--past always asks the `full` request; leave --condition out")
+    if args.action == "watch" and args.to is None:
+        raise SystemExit("gd2 shop watch needs --to")
+    if args.action in ("report", "watch") and (summary := live.past_summary(args.run_dir)):
+        return print(summary)
     if args.action == "watch":
-        if args.to is None:
-            raise SystemExit("gd2 shop watch needs --to")
         return live.watch(args.run_dir, args.every, args.to)
     if args.action == "plan":
-        return show_plan(live.requests(args.condition, args.limit), MODEL)
+        items = live.past_requests(args.limit) if args.past else live.requests(args.condition, args.limit)
+        return show_plan(items, MODEL)
 
     from .shop.score import write_shop_report
 
     if args.action == "eval":
-        if args.run_dir and (args.condition or args.limit is not None):
-            raise SystemExit("--run-dir continues a run with its own --condition and --limit; leave them out")
-        args.run_dir = live.evaluate(make_client(args), run_dir=args.run_dir, conditions=args.condition, limit=args.limit)
+        if args.run_dir and (args.condition or args.past or args.limit is not None):
+            raise SystemExit("--run-dir continues a run with its own --condition, --past and --limit; leave them out")
+        args.run_dir = live.evaluate(
+            make_client(args), run_dir=args.run_dir, conditions=args.condition, limit=args.limit, past=args.past)
+        if summary := live.past_summary(args.run_dir):
+            return print(f"\n{summary}")
     print(f"\nreport: {write_shop_report(args.run_dir)}")
 
 
@@ -114,6 +122,10 @@ def cmd_repeat(args):
 
 
 def cmd_report(args):
+    from .shop.live import past_summary
+
+    if summary := past_summary(args.run_dir):
+        return print(summary)
     if args.run_dir.resolve().name.startswith(("live-shop-", "mock-shop-")):
         from .shop.score import write_shop_report as write_report
     else:
@@ -154,7 +166,8 @@ def main(argv=None):
     s = add("shop", cmd_shop, "simulated shop: will this order come back?", mock=True)
     s.add_argument("action", choices=["build", "plan", "eval", "report", "watch"])
     s.add_argument("--condition", action="append", help="no_history, product_only, raw, full, raw_stats, raw_xml or persona; repeatable")
-    s.add_argument("--limit", type=int, help="first N requests of each condition")
+    s.add_argument("--past", action="store_true", help="plan, eval: ask about 3,000 past purchases instead of the test orders")
+    s.add_argument("--limit", type=int, help="first N requests of each condition, or of --past")
     s.add_argument("--run-dir", type=Path, help="run folder: eval continues it, report and watch read it, finished or not")
     s.add_argument("--every", type=_seconds, default="15m", help="watch: time between reports, such as 90s, 15m or 1h (default: %(default)s)")
     s.add_argument("--to", type=Path, help="watch: folder that gets report.json as results.json")

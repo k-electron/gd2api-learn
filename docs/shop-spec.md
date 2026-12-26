@@ -394,6 +394,22 @@ Checkout questions: `returned` (noul), `return_risk` (score, 5 levels), `atypica
 `Item.expected` stays empty and `Item.meta` holds only `checkout_id` / `customer_id` and `condition`.
 Scoring joins truth afterwards.
 
+## Past purchases
+
+`gd2 shop eval --past` asks the `full` request about past purchases, so that a model can learn how to use the answers
+(the plan is in [shop-goals.md](shop-goals.md), "An extra test").
+
+- **Which:** order lines from the 365 days before the earliest checkout (2026-09-02T12:06:55) and at least 30 days old by then, so
+  that any return is on record: 4,059 lines. A seeded hash of order ID and line ID picks 3,000 and sets the order of
+  asking, so any first part of a run is a random sample. Neither returns nor hidden data play a part.
+- **What:** each line becomes a checkout at the moment it was ordered (`view.build_past`), worded by the same code as `full`. The
+  rules on time are the same too: nothing from that moment or later is shown. So the order itself, its other
+  lines and its returns are absent, and `product_stats` ends with the month before.
+- **Items:** suite `shop_past`, ID `past-<hash>`. `Item.meta` holds `condition` (`full`) and `order_line`
+  (`<order_id>/<line_id>`), which is the `key` of the same line in `baselines.lines_of`. `expected` stays empty.
+- **Run folder:** `runs/live-shop-past-<stamp>`, with `"past": true` in `meta.json`, continued with `--run-dir` like any shop
+  run. It has no report: `gd2 shop report` and `watch` only say how far it is. `live.items_of` rebuilds its requests.
+
 ## Yardsticks
 
 - **Ceiling:** the simulator's `p_return`. It uses hidden facts, so no one with store data can reach it.

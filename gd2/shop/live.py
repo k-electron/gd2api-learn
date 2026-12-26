@@ -11,14 +11,18 @@ import os
 import re
 import time
 from collections import defaultdict
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Sequence
 
 from gd2.run import new_folder, requests_hash, stream, write_atomic
 from gd2.schema import Item, read_items
-from gd2.shop import view
+from gd2.shop import baselines, view
 
 SEED = "order-1"
+PAST_SEED = "past-1"
+PAST_LINES = 3000
+PAST_PERIOD = timedelta(days=365)
 
 
 def requests(conditions: Sequence[str] | None = None, limit: int | None = None, store_dir: Path = view.STORE_DIR) -> list[Item]:
@@ -50,18 +54,38 @@ def requests(conditions: Sequence[str] | None = None, limit: int | None = None, 
     return [i for c in sorted(asked, key=lambda c: (_shuffled(product[c]), _shuffled(c))) for i in asked[c]] + alone
 
 
-def _shuffled(key: str) -> str:
-    return hashlib.sha256(f"{SEED} {key}".encode()).hexdigest()
+def _shuffled(key: str, seed: str = SEED) -> str:
+    return hashlib.sha256(f"{seed} {key}".encode()).hexdigest()
 
 
-def evaluate(client, *, run_dir: Path | None = None, conditions: Sequence[str] | None = None, limit: int | None = None) -> Path:
-    """Start a run, or continue the one in `run_dir`."""
-    if run_dir is None:
+def past_lines(store: view.Store) -> list[tuple[view.Record, view.Record]]:
+    """(order, line) for every line ordered in the year before the first checkout and settled by then, oldest first."""
+    cutoff = min(view.when(c["as_of"]) for c in store.checkouts)
+    return [(o, line) for o in store.orders
+            if cutoff - PAST_PERIOD <= view.when(o["ordered_at"]) <= cutoff - baselines.SETTLED for line in o["lines"]]
+
+
+def past_requests(limit: int | None = None, store_dir: Path = view.STORE_DIR) -> list[Item]:
+    """The `full` request about 3,000 past order lines, in random order: any first part is a random sample too.
+
+    `Item.meta["order_line"]` is the `key` that `baselines.lines_of` gives the line.
+    """
+    store = view.load_store(store_dir)
+    drawn = sorted(past_lines(store), key=lambda pair: _shuffled(view.line_key(*pair), PAST_SEED))[:PAST_LINES]
+    return [view.build_past(store, order, line) for order, line in drawn[:limit]]
+
+
+def evaluate(client, *, run_dir: Path | None = None, conditions: Sequence[str] | None = None, limit: int | None = None,
+             past: bool = False) -> Path:
+    """Start a run, about past purchases if `past`, or continue the one in `run_dir`."""
+    if run_dir is not None:
+        recipe = _recipe(run_dir)
+    elif past:
+        recipe, run_dir = {"past": True, "limit": limit}, new_folder(client, "shop-past-")
+    else:
         recipe = {"conditions": list(conditions) if conditions else None, "limit": limit}
         run_dir = new_folder(client, "shop-")
-    else:
-        recipe = _recipe(run_dir)
-    stream(client, requests(**recipe), run_dir, recipe)
+    stream(client, _requests_of(recipe), run_dir, recipe)
     return run_dir
 
 
@@ -70,14 +94,31 @@ def _recipe(run_dir: Path) -> dict[str, Any]:
     meta = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if "requests_hash" not in meta:
         raise SystemExit(f"{run_dir} is not a run that can be continued")
-    return {k: meta[k] for k in ("conditions", "limit")}
+    return {k: meta[k] for k in (("past", "limit") if meta.get("past") else ("conditions", "limit"))}
+
+
+def _requests_of(recipe: dict[str, Any], store_dir: Path = view.STORE_DIR) -> list[Item]:
+    if recipe.get("past"):
+        return past_requests(recipe["limit"], store_dir)
+    return requests(**recipe, store_dir=store_dir)
+
+
+def past_summary(run_dir: Path) -> str | None:
+    """What to say in place of a report about a run on past purchases. None for any other run."""
+    path = run_dir / "meta.json"
+    meta = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if not meta.get("past"):
+        return None
+    mock = "MOCK, made-up answers. " if meta["mock"] else ""
+    return (f"{mock}{run_dir} asks about past purchases: {meta['answered']} of {meta['planned_items']} answered, {meta['errors']} failed. "
+            "Such a run has no report. Its answers are in results.jsonl.")
 
 
 def items_of(run_dir: Path, meta: dict[str, Any], store_dir: Path = view.STORE_DIR) -> list[Item]:
     """What a run asked. Its folder does not hold the requests (35 MB for a full run), so they are built again."""
     if (saved := run_dir / "items.jsonl").exists():  # older runs
         return read_items(saved)
-    items = requests(**_recipe(run_dir), store_dir=store_dir)
+    items = _requests_of(_recipe(run_dir), store_dir)
     if requests_hash(items, meta["model"]) != meta["requests_hash"]:
         raise SystemExit(f"{run_dir} asked other requests than this shop and this code give. Check out the commit it came from.")
     return items

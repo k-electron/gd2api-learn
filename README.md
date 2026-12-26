@@ -44,6 +44,8 @@ gd2 shop eval            # everything: hours, within the free limits
 gd2 shop eval --run-dir runs/<folder>    # continue a stopped run in its folder
 gd2 shop report --run-dir runs/<folder>  # at any time, also while the run is going
 gd2 shop watch --run-dir runs/<folder> --every 15m --to docs/site  # keep the results page's data current
+gd2 shop plan --past     # the same for 3,000 past purchases, for a model that learns how to use the answers
+gd2 shop eval --past     # ask them, into runs/live-shop-past-<stamp>; continue with --run-dir as above; no report
 ```
 
 Add `--condition full` (repeatable) to pick what the model gets to see.
