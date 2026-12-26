@@ -17,6 +17,8 @@ rely on memory for API details; the API launched in November 2026.
 7. **Docs change in the same commit as the code.** Whoever changes behaviour updates every text that
    describes it: `docs/shop-spec.md` (contract), `docs/architecture.md` and its diagram sources,
    `README.md` (commands), docstrings and `--help`. Docs describe the code as it is; plans are marked as plans.
+8. **Before changing or publishing a site page, check it against every item of `docs/site/requirements.md`**, the owner's
+   collected requests. Add new feedback from the owner there in the same commit.
 
 ## Use subagents aggressively
 
