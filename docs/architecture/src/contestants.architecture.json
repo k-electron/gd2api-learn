@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#contestants",
+    "title": "Four contestants, one order",
+    "locale": "en",
+    "output": "contestants.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      308
+    ]
+  },
+  "components": [
+    {
+      "id": "order",
+      "type": "database",
+      "label": "Order",
+      "sublabel": "lamps",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        66,
+        280
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "reg",
+      "type": "backend",
+      "label": "Regression",
+      "sublabel": "says 23%",
+      "pos": [
+        102,
+        14
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "google",
+      "type": "external",
+      "label": "Google's API",
+      "sublabel": "says 15%",
+      "pos": [
+        102,
+        90
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "gbm",
+      "type": "backend",
+      "label": "GBM",
+      "sublabel": "says 28%",
+      "pos": [
+        102,
+        166
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "both",
+      "type": "backend",
+      "label": "GBM + Google",
+      "sublabel": "says 23%",
+      "pos": [
+        102,
+        242
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "odds",
+      "type": "database",
+      "label": "Truth",
+      "sublabel": "7%",
+      "pos": [
+        242,
+        14
+      ],
+      "size": [
+        66,
+        280
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "order-reg",
+      "from": "order",
+      "to": "reg",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "order-google",
+      "from": "order",
+      "to": "google",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "order-gbm",
+      "from": "order",
+      "to": "gbm",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "order-both",
+      "from": "order",
+      "to": "both",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "reg-odds",
+      "from": "reg",
+      "to": "odds",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "google-odds",
+      "from": "google",
+      "to": "odds",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "gbm-odds",
+      "from": "gbm",
+      "to": "odds",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "both-odds",
+      "from": "both",
+      "to": "odds",
+      "fromSide": "right",
+      "toSide": "left"
+    }
+  ]
+}

@@ -48,7 +48,7 @@
     },
     {
       "id": "shop",
-      "type": "backend",
+      "type": "database",
       "label": "Shop",
       "sublabel": "simulated",
       "pos": [
@@ -80,7 +80,7 @@
       "id": "runner",
       "type": "backend",
       "label": "Runner",
-      "sublabel": "gd2/run.py",
+      "sublabel": "sends all",
       "pos": [
         122,
         140
@@ -92,10 +92,10 @@
       "icon": "none"
     },
     {
-      "id": "runs",
-      "type": "database",
-      "label": "Reports",
-      "sublabel": "runs/",
+      "id": "gbm",
+      "type": "backend",
+      "label": "Models",
+      "sublabel": "trained",
       "pos": [
         224,
         140
@@ -110,13 +110,28 @@
       "id": "client",
       "type": "security",
       "label": "Client",
-      "sublabel": "gd2/client.py, the only way out",
+      "sublabel": "the only way out",
       "pos": [
         20,
         248
       ],
       "size": [
-        280,
+        178,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "runs",
+      "type": "frontend",
+      "label": "Reports",
+      "sublabel": "all four",
+      "pos": [
+        224,
+        248
+      ],
+      "size": [
+        76,
         52
       ],
       "icon": "none"
@@ -142,7 +157,7 @@
       "label": "Cache",
       "sublabel": "answers",
       "pos": [
-        224,
+        122,
         356
       ],
       "size": [
@@ -177,8 +192,9 @@
         "shop",
         "lessons",
         "runner",
-        "runs",
+        "gbm",
         "client",
+        "runs",
         "quota",
         "state"
       ],
@@ -189,7 +205,9 @@
     {
       "id": "cli-lessons",
       "from": "cli",
-      "to": "lessons"
+      "to": "lessons",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "cli-runner",
@@ -202,7 +220,6 @@
       "id": "suites-runner",
       "from": "suites",
       "to": "runner",
-      "variant": "emphasis",
       "fromSide": "bottom",
       "toSide": "top"
     },
@@ -210,6 +227,15 @@
       "id": "shop-runner",
       "from": "shop",
       "to": "runner",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "shop-gbm",
+      "from": "shop",
+      "to": "gbm",
+      "variant": "emphasis",
       "fromSide": "bottom",
       "toSide": "top"
     },
@@ -220,6 +246,14 @@
       "variant": "emphasis",
       "fromSide": "right",
       "toSide": "left"
+    },
+    {
+      "id": "gbm-runs",
+      "from": "gbm",
+      "to": "runs",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "lessons-client",

@@ -1,8 +1,20 @@
 # gd2api-learn
 
-Learn and evaluate Google's **Gemini Decisions API** (`gemini-decision-2`) without leaving the free tier.
+**Who predicts best which orders will be returned?** Four contestants rate the same 900 orders of an invented shop, where the true odds are known:
 
-The model takes an input and closed questions, and returns probabilities instead of text.
+1. **Regression:** a logistic regression, the version of linear regression for yes/no outcomes. Learned from 16,019 past purchases.
+2. **Google's API:** the Gemini Decisions API (`gemini-decision-2`). It takes an input and closed questions, and returns probabilities instead of text.
+   No training on this shop, but its requests hold figures we computed from the shop's history.
+3. **GBM:** gradient boosted trees, the usual first choice for tables. Learned from the same 16,019 purchases.
+4. **GBM + Google:** a small formula that learned how far to trust each, from 3,000 past purchases that Google rated too.
+
+A table with thousands of labelled past cases is home ground for trained models, so it is no surprise that Google does not come out ahead.
+Its strength is that it gets close without training on this shop: it did about as well as a GBM that had learned from several thousand of the shop's purchases.
+The planned comparisons are undecided. On ordinary orders, 97% of this shop's, the GBM caught up after 2,000 to 4,000 purchases, and with all 16,019 both trained models are clearly, but not far, ahead. Adding Google to the GBM brought no gain that we could measure, though a modest one is not excluded.
+
+[How it works](https://k-electron.github.io/gd2api-learn/site/) · [Results](https://k-electron.github.io/gd2api-learn/site/results.html) · [Findings](https://k-electron.github.io/gd2api-learn/site/findings.html)
+
+The repo also teaches the API, with guided lessons and small test suites. All of it stays on the free tier.
 
 ## Setup
 
@@ -33,25 +45,26 @@ Add `--mock` to `learn`, `eval`, `repeat` or `shop eval` to try them offline. Mo
 
 ### The simulated shop
 
-300 invented people shop in a made-up general store. The API sees only what the store would know, and
-must judge whether a new order fits the customer and how likely it is to come back.
+300 invented people shop in a made-up general store. The contestants see only what the store would know, and
+rate how likely each new order is to come back. Two runs ask Google: one about the test orders, one about past purchases.
 
 ```bash
 gd2 shop build           # rebuild the shop from the hidden source
-gd2 shop plan            # cost of all requests, sends nothing
+gd2 shop plan            # run 1, the test orders: cost of all requests, sends nothing
 gd2 shop eval --limit 5  # first 5 requests of each condition
 gd2 shop eval            # everything: hours, within the free limits
 gd2 shop eval --run-dir runs/<folder>    # continue a stopped run in its folder
 gd2 shop report --run-dir runs/<folder>  # at any time, also while the run is going
 gd2 shop watch --run-dir runs/<folder> --every 15m --to docs/site  # keep the results page's data current
-gd2 shop plan --past     # the same for 3,000 past purchases, for a model that learns how to use the answers
+gd2 shop plan --past     # run 2, 3,000 past purchases, from which GBM + Google learns how to use the answers
 gd2 shop eval --past     # ask them, into runs/live-shop-past-<stamp>; continue with --run-dir as above; no report of its own
-gd2 shop report --run-dir runs/<folder> --past-run runs/<past folder>  # add the comparison with the GBM, once both runs are finished
-python -m gd2.shop.gbm   # train the rival model (LightGBM) again: 2-3 minutes, needed only when the store changes
+gd2 shop report --run-dir runs/<folder> --past-run runs/<past folder>  # all four contestants, once both runs are finished
+python -m gd2.shop.gbm   # train the GBM (LightGBM) again: 2-3 minutes, needed only when the store changes
+python -m gd2.shop.curve --run-dir runs/<folder>   # how much history a trained model needs: 2 minutes, no requests, needs .[ml]
 ```
 
-Only that last command needs machine-learning libraries: `pip install -e '.[ml]'`, which `.[dev]` includes. Its estimates are kept
-in `data/shop/gbm.json`, so reports work without them.
+Only the last two commands need machine-learning libraries: `pip install -e '.[ml]'`, which `.[dev]` includes. What they find is saved
+in `data/shop/gbm.json` and in the run's folder, so reports work without them. The regression needs no library and is fitted for each report.
 
 Add `--condition full` (repeatable) to pick what the model gets to see.
 
@@ -71,13 +84,13 @@ Add `--condition full` (repeatable) to pick what the model gets to see.
 
 ## Where things are
 
-- [`docs/architecture.md`](docs/architecture.md): how the parts fit together, in diagrams
+- [`docs/architecture.md`](docs/architecture.md): the four contestants, the shop, the runs and the scoring, in diagrams
 - [`docs/shop-spec.md`](docs/shop-spec.md) and [`docs/shop-goals.md`](docs/shop-goals.md): the simulated shop, and its pass marks
 - [`docs/shop-reviews.md`](docs/shop-reviews.md): what independent reviews of the shop data found
 - [`docs/api-facts.md`](docs/api-facts.md): the API on one page, with sources
 - `gd2/suites/` → `data/`: synthetic datasets, labels true by construction
-- [Findings from the shop test](https://k-electron.github.io/gd2api-learn/site/findings.html) (`docs/site/findings.html`): 4,500 live requests, seven questions, on one page
-- [Google against a GBM](docs/shop-goals.md#outcome-2026-12-26): the outcome of the extra test, with 3,000 more live requests
+- [Findings from the shop test](https://k-electron.github.io/gd2api-learn/site/findings.html) (`docs/site/findings.html`): 7,500 requests answered in two live runs (7,435 sent, 65 from the cache), nine questions, on one page
+- [Outcome of the two later questions](docs/shop-goals.md#outcome-2026-12-26), about the GBM, and of the [test with less history](docs/shop-goals.md#outcome-of-the-second-extra-test-2026-12-26), in the dated record
 - [`docs/findings.md`](docs/findings.md): findings from the 14 small test suites that came first
 - [`docs/site/`](docs/site/): the [website](https://k-electron.github.io/gd2api-learn/) with diagrams and charts
 - `runs/`: saved results and reports

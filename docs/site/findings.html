@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>gd2api-learn findings</title>
-<meta name="description" content="What we found when we tested Google's Gemini Decisions API on an invented online shop: what is good, what is bad, what is undecided, and what it means if you want to build with it.">
+<meta name="description" content="Which orders will come back? What we found when a regression, Google's Gemini Decisions API, a GBM, and the GBM with Google's answers all tried to say, in an invented online shop.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap">
 <style>
-  /* The look of results.html: same colours, same meaning. */
+  /* The look of results.html: same colours, same shapes, same meaning. */
   :root {
     color-scheme: light dark;
     --ground: light-dark(#fff, #1a1a19);
@@ -15,17 +15,17 @@
     --soft: light-dark(#4a4a47, #d8d8d4);
     --line: light-dark(#d8d8d4, #4a4a47);
     --quiet: light-dark(#f3f3f0, #282826);
+    --reg: light-dark(#93359a, #b44fc4);
     --said: light-dark(#1f6fd0, #2f7fe6);
+    --gbm: light-dark(#e8602a, #e96a2c);
+    --odds: light-dark(#0fa37c, #12ab80);
     --plain: light-dark(#75756f, #9d9d97);
     --holds: #7ed957;
     --falls: light-dark(#c4104f, #d4205e);
-    --open: #c9b6ff;
+    --open: #bdbdb4;
   }
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
-  .holds_up { --v: var(--holds); --on: #000; }
-  .falls_short { --v: var(--falls); --on: #fff; }
-  .undecided { --v: var(--open); --on: #000; }
   * { box-sizing: border-box; }
   body {
     margin: 0 auto; max-width: 892px; padding: 20px 16px 64px;
@@ -34,9 +34,11 @@
   }
   h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.75rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
   h2 { font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.015em; margin: 0 0 12px; text-wrap: balance; }
-  h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.3; margin: 0 0 4px; text-wrap: balance; }
+  h3, h4 { font-size: 1.1875rem; font-weight: 700; line-height: 1.3; margin: 0 0 4px; text-wrap: balance; }
+  section > h3 { margin-top: 28px; }
   p { margin: 0 0 12px; max-width: 68ch; }
   a { color: inherit; text-underline-offset: 4px; }
+  small { font-size: 0.875rem; font-weight: 400; color: var(--soft); }
   :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   .icon { display: block; flex: none; }
   .icon path { fill: none; stroke: currentColor; stroke-width: 2.75; }
@@ -51,43 +53,137 @@
   }
   section { border-top: 4px solid var(--ink); margin-top: clamp(44px, 6vw, 64px); padding-top: 20px; scroll-margin-top: 8px; }
   main > section:first-child { margin-top: 24px; }
-
-  .tally { display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; margin: 0 0 20px; padding: 0; border: 2px solid var(--ink); }
-  .tally li { padding: 10px 12px 12px; background: var(--v); color: var(--on); font-weight: 700; line-height: 1.2; }
-  .tally li + li { border-left: 2px solid var(--ink); }
-  .tally li.none { background: none; color: var(--ink); box-shadow: inset 0 -8px var(--v); padding-bottom: 18px; }
-  .tally span { display: flex; align-items: center; gap: 10px; font-size: 2.5rem; font-weight: 800; line-height: 1.1; }
   .say { font-size: clamp(1.25rem, 1.1rem + 0.8vw, 1.5rem); font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; text-wrap: pretty; }
-  .ranks { width: 100%; border-collapse: collapse; margin: 16px 0; font-variant-numeric: tabular-nums; }
-  .ranks caption { text-align: left; font-weight: 700; line-height: 1.35; padding-bottom: 6px; }
-  .ranks caption span { display: block; font-size: 0.875rem; font-weight: 400; color: var(--soft); }
-  .ranks th { width: 42%; text-align: left; font-weight: 400; line-height: 1.25; padding: 7px 12px 7px 0; }
-  .ranks .api th { font-weight: 700; }
-  .ranks td { display: flex; align-items: center; gap: 8px; padding: 7px 44px 7px 0; }
-  .ranks i { flex: none; width: calc(var(--w) * 100%); height: 22px; background: var(--plain); }
-  .ranks .api i { background: var(--said); }
-  .ranks b { font-weight: 700; }
-
-  .news h2 { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 14px; background: var(--v); color: var(--on); }
-  .news { border-top: 0; padding-top: 0; }
-  .news ul { list-style: none; margin: 0; padding: 0; border: 2px solid var(--v); background: color-mix(in oklab, var(--v) 9%, var(--ground)); }
-  .news li { padding: 14px 14px 12px; }
-  .news li + li { border-top: 2px solid var(--v); }
-  .news p { margin-bottom: 8px; }
-  .news .figure { margin: 0 0 4px; font-size: 2.25rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-  .news .figure small { font-size: 1rem; font-weight: 700; letter-spacing: 0; }
-  .news .more { margin: -4px 0 -6px; }
+  .more { margin: 0; }
   .more a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
-  @media (min-width: 760px) {
-    .news li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 24px; padding: 18px 18px 14px; }
+
+  .both-sides { display: grid; gap: 12px; margin: 0 0 16px; }
+  .both-sides > div { border: 2px solid var(--ink); padding: 14px 14px 4px; }
+  @media (min-width: 760px) { .both-sides { grid-template-columns: 1fr 1fr; } }
+
+  /* Contestants: a colour and a shape each */
+  .mark { display: block; flex: none; }
+  .mark.reg { color: var(--reg); } .mark.api { color: var(--said); } .mark.gbm { color: var(--gbm); } .mark.odds { color: var(--odds); } .mark.plain { color: var(--plain); }
+  .who { display: flex; align-items: flex-start; gap: 8px; }
+  .who .mark { margin-top: 2px; }
+  .who small { display: block; line-height: 1.25; }
+
+  /* Bars, labelled directly */
+  .pair { display: grid; gap: 24px 40px; margin: 16px 0; }
+  @media (min-width: 760px) { .pair { grid-template-columns: 1fr 1fr; } }
+  section > .bars { max-width: 560px; }
+  .bars { margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
+  .bar { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 36px; padding: 3px 0; line-height: 1.25; }
+  .pair .bar { min-height: 60px; }
+  .track { display: flex; align-items: center; gap: 8px; padding-right: 64px; }
+  .track i { flex: none; width: calc(var(--w) * 100%); min-width: 2px; height: 22px; background: var(--plain); }
+  .track b { white-space: nowrap; }
+  i.reg { background: var(--reg); } i.api { background: var(--said); } i.gbm { background: var(--gbm); } i.odds { background: var(--odds); }
+  i.both { background: repeating-linear-gradient(-45deg, var(--said) 0 5px, var(--gbm) 5px 10px); }
+
+  /* Differences, with their plausible range */
+  .forest .mark { width: 14px; height: 14px; margin-top: 1px; }
+  .forest { margin: 12px 0 8px; max-width: 720px; font-variant-numeric: tabular-nums; }
+  .grp { margin: 0; padding: 10px 0 2px; font-weight: 700; border-top: 1px solid var(--line); }
+  .wh { display: grid; grid-template-columns: 104px minmax(0, 1fr) 84px; gap: 10px; align-items: center; min-height: 40px; line-height: 1.2; }
+  .wh .name { font-size: 0.9375rem; }
+  .val { font-weight: 700; }
+  .val small { display: block; line-height: 1.2; }
+  .plot { position: relative; height: 24px; }
+  .plot > i { position: absolute; top: 10px; height: 4px; background: var(--said); opacity: .45; }
+  .clear .plot > i { opacity: 1; }
+  .forest .plot::before { content: ""; position: absolute; left: var(--zero, 66.67%); top: -8px; bottom: -8px; width: 2px; margin-left: -1px; background: var(--ink); }
+  .at { position: absolute; top: 4px; transform: translateX(-50%); }
+  .at .mark { overflow: visible; }
+  .at use { stroke: var(--ground); stroke-width: 1.5; paint-order: stroke; }
+  .scale { display: grid; grid-template-columns: 2fr 1fr; margin: 6px 94px 0 114px; font-size: 0.875rem; line-height: 1.2; color: var(--soft); }
+  .scale span:first-child { text-align: right; padding-right: 8px; }
+  .scale span:last-child { padding-left: 8px; }
+  .news .forest { margin: 4px 0 12px; }
+  .news .wh { grid-template-columns: 104px minmax(0, 1fr) 62px !important; }
+  .one .wh { grid-template-columns: 116px minmax(0, 1fr) 96px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .one .plot > i { background: repeating-linear-gradient(90deg, var(--said) 0 6px, var(--gbm) 6px 12px); opacity: 1; }
+  .one .scale { margin: 6px 106px 0 126px; }
+  @media (min-width: 620px) {
+    .wh, .one .wh { grid-template-columns: 200px minmax(0, 1fr) 130px; gap: 16px; }
+    .scale, .one .scale { margin: 6px 146px 0 216px; }
   }
 
-  .advice { list-style: none; counter-reset: n; margin: 0; padding: 0; }
-  .advice li { counter-increment: n; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .advice li::before { content: counter(n); display: grid; place-items: center; width: 36px; height: 36px; background: var(--ink); color: var(--ground); font-size: 1.125rem; font-weight: 800; }
-  .advice p { margin: 0; }
-  .advice b { display: block; font-size: 1.0625rem; line-height: 1.35; }
-  .apart { display: grid; gap: 16px 20px; margin: 0; }
+  /* Two marks on one line: what was said and what it should have been */
+  .dumb { margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
+  .db { display: grid; grid-template-columns: 84px minmax(0, 1fr) 112px; gap: 14px; align-items: center; min-height: 34px; line-height: 1.2; }
+  .db .plot { border-bottom: 1px solid var(--line); height: 13px; margin-bottom: 11px; }
+  .db .plot .at { top: 5px; }
+  .db .plot > i { top: 11px; }
+  .db .val { white-space: nowrap; }
+  .db .val small { display: inline; }
+  .three .db { grid-template-columns: 74px minmax(0, 1fr) 38px 38px 38px; gap: 8px; }
+  .three .val { font-weight: 400; text-align: right; } .three .val.api { font-weight: 700; }
+  .three .head { align-items: end; font-size: 0.875rem; color: var(--soft); line-height: 1.15; min-height: 0; margin-bottom: 4px; }
+  .three .head span { white-space: normal; } .three .head .mark { margin: 0 0 3px auto; }
+  .three .at .mark { width: 14px; height: 14px; margin-top: 1px; }
+
+  /* The four on a magnified scale */
+  .zoom .bar { min-height: 40px; }
+  .zoom .plot { border-bottom: 1px solid var(--line); height: 13px; margin: 0 34px 11px 0; }
+  .zoom .plot b { position: absolute; left: 18px; top: -2px; padding: 0 4px; line-height: 20px; font-weight: 700; background: var(--ground); }
+  .zoom .at { top: 5px; }
+  .zoom .ends { display: flex; justify-content: space-between; margin: 0 34px 0 144px; font-size: 0.875rem; color: var(--soft); }
+  .mark.back { color: var(--ink); }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 4px; font-size: 0.9375rem; }
+  .key .who { gap: 6px; }
+  .mini { margin: 6px 0 0; font-weight: 700; }
+
+  .news { margin-top: 28px; scroll-margin-top: 8px; }
+  .news .bars { margin-top: 0; }
+  .holds_up { --v: var(--holds); --on: #000; }
+  .falls_short { --v: var(--falls); --on: #fff; }
+  .undecided { --v: var(--open); --on: #000; }
+  .news > h3 { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 14px; background: var(--v); color: var(--on); font-size: 1.375rem; font-weight: 800; }
+  .news > ul { list-style: none; margin: 0; padding: 0; border: 2px solid var(--v); }
+  .news li { padding: 16px 14px 6px; }
+  .news li + li { border-top: 2px solid var(--v); }
+  @media (min-width: 760px) {
+    .news li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; padding: 18px 18px 8px; }
+  }
+
+  @media (max-width: 379px) {
+    .bar { grid-template-columns: 112px minmax(0, 1fr); gap: 8px; }
+    .bars > .bar .who { gap: 6px; }
+    .track { gap: 6px; padding-right: 50px; }
+    .wh { grid-template-columns: 82px minmax(0, 1fr) 56px; }
+    .scale { margin: 6px 66px 0 92px; }
+    .one .wh { grid-template-columns: 96px minmax(0, 1fr) 84px; }
+    .one .scale { margin: 6px 94px 0 106px; }
+    .zoom .ends { margin-left: 120px; }
+    .three .db { grid-template-columns: 60px minmax(0, 1fr) 34px 34px 34px !important; gap: 6px !important; }
+    .db { grid-template-columns: 70px minmax(0, 1fr) 78px; gap: 12px; padding: 3px 0; }
+    .db .val small { display: block; }
+  }
+
+  /* The learning curve: percentages of a plane, so that the words keep their size on a phone */
+  .curve { margin: 20px 0 16px; max-width: 640px; font-size: 0.875rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .curve .plane { position: relative; height: 280px; margin-left: 30px; border-bottom: 2px solid var(--ink); }
+  .curve .plane > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .curve .grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .curve .grid span { position: absolute; right: calc(100% + 8px); top: -8px; color: var(--soft); }
+  .curve .at { transform: translate(-50%, -50%); }
+  .curve .at .mark { width: 12px; height: 12px; }
+  .curve .tag { position: absolute; font-size: 0.9375rem; font-weight: 700; }
+  .curve .tag.plain { font-weight: 400; font-size: 0.875rem; color: var(--soft); text-align: right; }
+  .curve .who { gap: 6px; } .curve .who .mark { width: 14px; height: 14px; }
+  .curve .sizes { position: relative; height: 20px; margin: 6px 0 0 30px; }
+  .curve .sizes span { position: absolute; transform: translateX(-50%); }
+  .curve .sizes span:first-child { transform: none; } .curve .sizes span:last-child { transform: translateX(-100%); }
+  .curve .axis { margin: 2px 0 0 30px; text-align: center; color: var(--soft); }
+
+  .rule { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 16px; padding: 0; max-width: 640px; border: 2px solid var(--ink); line-height: 1.25; }
+  .rule li { padding: 10px; }
+  .rule li + li { border-left: 2px solid var(--ink); }
+  .rule b { display: block; }
+  .rule .api { background: #1f6fd0; color: #fff; } .rule .gbm { background: var(--gbm); color: #000; }
+
+  .apart { display: grid; gap: 16px 20px; margin: 20px 0; }
   .apart div { border-top: 4px solid var(--ink); padding-top: 8px; }
   .apart dt { font-weight: 800; }
   .apart dd { margin: 0; }
@@ -103,262 +199,360 @@
   .scroll table { border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
   .scroll th, .scroll td { text-align: left; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; min-width: 84px; }
   .scroll tbody th { font-weight: 400; min-width: 170px; }
+  .scroll tbody th[colspan] { font-weight: 700; padding-top: 16px; }
   .scroll td { white-space: nowrap; }
   code { font: 0.875em ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
   footer { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 16px; font-size: 0.9375rem; color: var(--soft); }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="m-reg" viewBox="0 0 16 16"><path d="M8 1.5L15 14.5H1z" fill="currentColor"/></symbol>
+  <symbol id="m-api" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="currentColor"/></symbol>
+  <symbol id="m-gbm" viewBox="0 0 16 16"><path d="M2 2h12v12H2z" fill="currentColor"/></symbol>
+  <symbol id="m-both" viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 0 0 0 13z" style="fill:var(--said)"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" style="fill:var(--gbm)"/></symbol>
+  <symbol id="m-odds" viewBox="0 0 16 16"><path d="M8 .5L15.5 8 8 15.5.5 8z" fill="currentColor"/></symbol>
+  <symbol id="m-back" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="currentColor"/></symbol>
+  <symbol id="m-tick" viewBox="0 0 16 16"><path d="M6 1h4v14H6z" fill="currentColor"/></symbol>
+</svg>
 <header>
   <div class="top">
     <div>
-      <h1>What we found about Google’s Decisions API</h1>
-      <p class="lede">We asked <code>gemini-decision-2</code> how likely 900 orders in an invented online shop were to come back. We built the shop, so we know the true odds.</p>
+      <h1>Four ways to predict a return: what we found</h1>
+      <p class="lede">Which orders will come back? We asked a regression, Google’s Decisions API (<code>gemini-decision-2</code>), a GBM, and the GBM with Google’s answers added. The shop is invented, so we know the true odds of all 900 test orders.</p>
     </div>
-    <nav aria-label="Pages"><a href="results.html">See the results and charts</a><a href="index.html">See the architecture</a></nav>
+    <nav aria-label="Pages"><a href="results.html">See the results and charts</a><a href="index.html">How the test works</a></nav>
   </div>
 </header>
 <main>
 <section id="short">
-  <h2>The short version</h2>
-  <ul class="tally" aria-label="Verdicts on seven questions">
-    <li class="holds_up"><span>6<svg class="icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg></span>hold up</li>
-    <li class="undecided"><span>1<svg class="icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg></span>undecided</li>
-    <li class="falls_short none"><span>0<svg class="icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></span>fall short</li>
-  </ul>
-  <p class="say">With no training on this shop, the API ranks orders by risk about as well as a regression that learned from
-    16,000 of the shop’s past purchases. Not better. In an extra test it also came close to a GBM, the usual model for tables, but did not beat it. We found no solid evidence that adding the API to the GBM helps.</p>
-  <table class="ranks">
-    <caption>How well each one ranks orders by risk <span>0 is guessing, 1 is the exact order of the true odds</span></caption>
-    <tbody>
-      <tr><th scope="row">GBM (extra test)</th><td><i style="--w:0.75"></i><b>0.75</b></td></tr>
-      <tr><th scope="row">Regression</th><td><i style="--w:0.74"></i><b>0.74</b></td></tr>
-      <tr class="api"><th scope="row">The API</th><td><i style="--w:0.73"></i><b>0.73</b></td></tr>
-      <tr><th scope="row">Product’s past return rate</th><td><i style="--w:0.68"></i><b>0.68</b></td></tr>
-      <tr><th scope="row">Category’s past return rate</th><td><i style="--w:0.52"></i><b>0.52</b></td></tr>
-    </tbody>
-  </table>
-  <p>The product’s past return rate is simple arithmetic, steadied for products with few sales. The API ranks
-    clearly closer to the true odds than that, but at telling which orders really came back we saw no clear gain.</p>
-  <p><b>In practice:</b> of the tenth of orders that the API rated riskiest, 48% came back, against 18% of all orders. That
-    catches 27% of all returns; the regression catches 25%.</p>
-  <p class="more"><a href="results.html#verdicts">See all seven verdicts</a></p>
+  <h2>The short answer</h2>
+  <p class="say">Without training, Google ranks ordinary orders, about 97% of this shop’s, by risk about as well as a GBM that learned from 2,000 to 4,000 past purchases. With all 16,019, the GBM and the regression are both
+    clearly ahead there. Adding Google to the GBM brought no gain that we could measure.</p>
+  <div class="both-sides">
+    <div>
+      <h3>No surprise: Google is not ahead</h3>
+      <p>Predicting an outcome from a table, with thousands of past cases to learn from, is home ground for a GBM (gradient boosted decision trees). Even a regression, with one weight per column, does well.</p>
+    </div>
+    <div>
+      <h3>Google’s strength: it needs no training here</h3>
+      <p>No labelled past purchases, no training pipeline. With only 500 to learn from, both trained models ranked orders clearly worse. At telling which orders really came back, the lead was smaller.</p>
+    </div>
+  </div>
+  <p><b>“No training” is not “no data work”.</b> Our code put return rates and counts from the shop’s history into every request. Without the product’s record, Google falls well behind.</p>
+</section>
+<section id="contest">
+  <h2>The four side by side</h2>
+  <p>The <b>ranking score</b> says how well each one sorts orders from safe to risky: 0 is guessing, 1 is the exact order of the true odds.</p>
+<div class="pair">
+<div class="zoom"><h3>All 900 test orders</h3>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><span>Regression<small>learned from 16,019</small></span></span></span><span class="plot"><span class="at" style="left:44.5%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><b>0.74</b></span></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API<small>no training</small></span></span></span><span class="plot"><span class="at" style="left:37.3%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><b>0.73</b></span></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg><span>GBM<small>learned from 16,019</small></span></span></span><span class="plot"><span class="at" style="left:60.2%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg><b>0.75</b></span></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-both"/></svg><span>GBM + Google<small>3,000 more to combine</small></span></span></span><span class="plot"><span class="at" style="left:61.2%"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-both"/></svg><b>0.75</b></span></span></div>
+  <div class="ends" aria-hidden="true"><span>0.71</span><span>0.77</span></div>
+</div>
+<div class="zoom"><h3>The 603 ordinary ones</h3>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><span>Regression</span></span></span><span class="plot"><span class="at" style="left:52.5%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><b>0.86</b></span></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API</span></span></span><span class="plot"><span class="at" style="left:19.5%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><b>0.84</b></span></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg><span>GBM</span></span></span><span class="plot"><span class="at" style="left:67.2%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg><b>0.87</b></span></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-both"/></svg><span>GBM + Google</span></span></span><span class="plot"><span class="at" style="left:77.0%"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-both"/></svg><b>0.88</b></span></span></div>
+  <div class="ends" aria-hidden="true"><span>0.83</span><span>0.89</span></div>
+</div>
+</div>
+  <p><small>Magnified: each scale shows only a small part of 0 to 1. Differences this small can be luck; the next sections tell which are not.</small></p>
+  <p>The other 297 are <b>odd orders</b>: the product suits neither the customer nor anyone they buy for. They are a third of our test, but only about 3% of the shop’s orders.</p>
+  <p><b>In practice:</b> of the tenth of orders that Google rated riskiest, 48% came back, against 18% of all orders.</p>
+</section>
+<section id="curve">
+  <h2>How many past purchases does a trained model need?</h2>
+  <p>We trained both models again on smaller samples. By ranking score, Google was clearly ahead of the GBM up to 500 past purchases, and of the regression up to 1,000. On average the GBM caught up between 4,000 and
+    8,000, the regression between 8,000 and 16,019. On ordinary orders alone it took about half as many: 2,000 to 4,000 for the GBM, 4,000 to 8,000 for the regression.</p>
+  <div class="curve" role="img" aria-label="Ranking score by number of past purchases learned from. Regression: 0.41 with 100, 0.44 with 200, 0.56 with 500, 0.61 with 1,000, 0.68 with 2,000, 0.72 with 4,000, 0.73 with 8,000, 0.74 with 16,019. GBM: 0.54 with 100, 0.57 with 200, 0.66 with 500, 0.69 with 1,000, 0.71 with 2,000, 0.73 with 4,000, 0.74 with 8,000, 0.74 with 16,019. Google scores 0.73 with none. The product’s past return rate scores 0.68.">
+    <div class="plane">
+    <div class="grid" style="top:0%"><span>0.8</span></div><div class="grid" style="top:25%"><span>0.7</span></div><div class="grid" style="top:50%"><span>0.6</span></div><div class="grid" style="top:75%"><span>0.5</span></div><div class="grid" style="top:100%"><span>0.4</span></div>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><g fill="none" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"><path d="M0 30.22H100" style="stroke:var(--plain);stroke-width:1.5" vector-effect="non-scaling-stroke"/><path d="M0 16.90H100" style="stroke:var(--said)" vector-effect="non-scaling-stroke"/><polyline points="0.00,98.23 13.65,89.30 31.70,59.23 45.36,46.73 59.01,29.68 72.67,21.23 86.32,17.75 100.00,15.83" style="stroke:var(--reg)" vector-effect="non-scaling-stroke"/><polyline points="0.00,65.55 13.65,58.50 31.70,34.20 45.36,27.95 59.01,21.45 72.67,17.68 86.32,16.08 100.00,14.30" style="stroke:var(--gbm)" vector-effect="non-scaling-stroke"/></g></svg>
+    <span class="at" style="left:0.00%;top:98.23%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span><span class="at" style="left:13.65%;top:89.30%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span><span class="at" style="left:31.70%;top:59.23%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span><span class="at" style="left:45.36%;top:46.73%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span><span class="at" style="left:59.01%;top:29.68%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span><span class="at" style="left:72.67%;top:21.23%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span><span class="at" style="left:86.32%;top:17.75%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span><span class="at" style="left:100.00%;top:15.83%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg></span>
+    <span class="at" style="left:0.00%;top:65.55%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span><span class="at" style="left:13.65%;top:58.50%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span><span class="at" style="left:31.70%;top:34.20%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span><span class="at" style="left:45.36%;top:27.95%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span><span class="at" style="left:59.01%;top:21.45%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span><span class="at" style="left:72.67%;top:17.68%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span><span class="at" style="left:86.32%;top:16.08%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span><span class="at" style="left:100.00%;top:14.30%"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg></span>
+    <span class="tag" style="left:0;bottom:84.6%"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google, no past purchases: 0.73</span></span></span>
+    <span class="tag plain" style="right:0;top:31.7%">Product’s past<br>return rate: 0.68</span>
+    <span class="tag" style="left:0;top:39.3%"><span class="who"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg><span>GBM</span></span></span>
+    <span class="tag" style="left:50%;top:52.5%"><span class="who"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><span>Regression</span></span></span>
+    </div>
+    <div class="sizes"><span style="left:0.00%">100</span><span style="left:31.70%">500</span><span style="left:45.36%">1,000</span><span style="left:72.67%">4,000</span><span style="left:100.00%">16,019</span></div>
+    <p class="axis">Past purchases the models learned from</p>
+  </div>
+  <p>The product’s past return rate needs no training, and it scored higher than a GBM that had learned from 500. Beat that first; Google does.</p>
+  <p><b>What limits this:</b> Google and the models all had return rates from the shop’s full sales record, so this is not a shop without records. At telling which orders really came back, Google’s
+    clear lead over the GBM ends at 100. We added this last, with its plan fixed before the training. In another shop the lines will cross elsewhere.</p>
+  <p class="more"><a href="results.html#curve">Explore the curve</a></p>
 </section>
 <section id="gbm">
-  <h2>Extra test: the API against a GBM</h2>
-  <p>A GBM (gradient boosted decision trees) is the usual first choice for predicting from tables. We added this test after the
-    seven results were known, so it is not in the count above. Its two pass marks were fixed before the GBM scored any test order.
-    By those marks, both questions are undecided. In plain words:</p>
-  <ul class="limits">
-    <li><b>No evidence that the API beats the GBM.</b> It ranked orders slightly worse, 0.732 against 0.746, which could be luck.</li>
-    <li><b>No solid evidence that the API improves the GBM.</b> Adding its answers changed the ranking score by +0.0006, so we measured
-      practically no gain. But the combination learned from only 3,000 past purchases. With other purchases and test orders, the change could have been anything from about
-      −0.06 to +0.03. So this is inconclusive, not proof of no gain.</li>
-    <li><b>On real returns, we saw no clear difference.</b> The API scores 0.729, the GBM 0.730 and both together 0.732, where 0.5 is guessing.</li>
-    <li><b>On out-of-character orders alone, the API ranked clearly worse than the GBM</b>, by 0.04. But this is one of 20 side
-      comparisons, and one or two can look clear by luck.</li>
-  </ul>
-  <p><b>For balance:</b> the GBM learned from 16,019 past purchases, and the API came close without any training on this shop. But
-    our code had worked out counts and return rates from the shop’s history and put them in the request.</p>
-  <p><b>A hint, found in hindsight:</b> a plain average of the GBM’s and the API’s likelihoods ranked the orders slightly better than the GBM alone:
-    +0.010 in the ranking score. We did not plan this and tried it after seeing the results. On real returns the gain was not clear, and on the past purchases the
-    average did slightly worse. It is worth a fresh test, but it is not a finding.</p>
-  <p><b>What limits this test:</b> in our simulator the odds are mostly a sum of effects, which leaves a GBM little extra to find. It
-    barely beat the regression. And few past purchases were out of character, so there was little to learn from for those.</p>
-  <p class="more"><a href="results.html#gbm">See the charts</a></p>
+  <h2>Google against fully trained models</h2>
+  <p>On all orders together, Google scores slightly lower, and luck could explain it: both comparisons are undecided. On ordinary and on odd orders
+    taken separately, it is clearly behind both models. The gap is small.</p>
+<div class="forest">
+  <p class="grp">All 900 orders</p>
+  <div class="wh"><span class="name"><span class="who"><span>against the regression</span></span></span><span class="plot" aria-hidden="true"><i style="left:47.6%;width:31.8%"></i><span class="at" style="left:63.1%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.004<small>unclear</small></span></div>
+  <div class="wh"><span class="name"><span class="who"><span>against the GBM</span></span></span><span class="plot" aria-hidden="true"><i style="left:40.1%;width:30.1%"></i><span class="at" style="left:55.2%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.014<small>unclear</small></span></div>
+  <p class="grp">603 ordinary orders</p>
+  <div class="wh clear"><span class="name"><span class="who"><span>against the regression</span></span></span><span class="plot" aria-hidden="true"><i style="left:35.4%;width:28.5%"></i><span class="at" style="left:50.2%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.020<small>clear</small></span></div>
+  <div class="wh clear"><span class="name"><span class="who"><span>against the GBM</span></span></span><span class="plot" aria-hidden="true"><i style="left:25.9%;width:32.0%"></i><span class="at" style="left:42.8%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.029<small>clear</small></span></div>
+  <p class="grp">297 odd orders</p>
+  <div class="wh clear"><span class="name"><span class="who"><span>against the regression</span></span></span><span class="plot" aria-hidden="true"><i style="left:8.6%;width:49.1%"></i><span class="at" style="left:34.9%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.038<small>clear</small></span></div>
+  <div class="wh clear"><span class="name"><span class="who"><span>against the GBM</span></span></span><span class="plot" aria-hidden="true"><i style="left:7.4%;width:52.4%"></i><span class="at" style="left:34.4%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.039<small>clear</small></span></div>
+  <p class="grp">Which orders really came back *</p>
+  <div class="wh"><span class="name"><span class="who"><span>against the regression</span></span></span><span class="plot" aria-hidden="true"><i style="left:57.4%;width:25.7%"></i><span class="at" style="left:70.2%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">+0.004<small>unclear</small></span></div>
+  <div class="wh"><span class="name"><span class="who"><span>against the GBM</span></span></span><span class="plot" aria-hidden="true"><i style="left:52.2%;width:27.2%"></i><span class="at" style="left:65.4%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.001<small>unclear</small></span></div>
+  <div class="scale" aria-hidden="true"><span>← Google behind</span><span>ahead →</span></div>
+</div>
+  <p><small>The dot is Google’s score minus the other model’s. The line is the plausible range (95%); where it does not touch the upright line, the difference is clear. * Measured as how often a returned order is rated above a kept one.</small></p>
+  <h3>Why the total hides it</h3>
+  <p>On odd orders, the true odds of a return average about 40%, and all four say about 20%. All four underrate these orders equally, which blurs small differences.</p>
+<div class="bars ">
+  <div class="bar"><span class="name"><span class="who"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><span>Regression</span></span></span><span class="track"><i class="reg" style="--w:0.4421"></i><b>20%</b></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API</span></span></span><span class="track"><i class="api" style="--w:0.4541"></i><b>20%</b></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark gbm" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-gbm"/></svg><span>GBM</span></span></span><span class="track"><i class="gbm" style="--w:0.4512"></i><b>20%</b></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-both"/></svg><span>GBM + Google</span></span></span><span class="track"><i class="both" style="--w:0.4391"></i><b>20%</b></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg><span>True odds</span></span></span><span class="track"><i class="odds" style="--w:0.8833"></i><b>40%</b></span></div>
+</div>
+  <p>That they come back more often is our own rule in the simulator. No request states it, and past purchases hold few cases to learn it from.</p>
+  <h3>How firm is this?</h3>
+  <p>We set seven questions before the first run. Six hold up; the one about the regression is undecided. Two about the GBM were added later, with their marks fixed before
+    any GBM was trained; both are undecided. We split the orders after the planned test, and among many such comparisons a few can look clear by luck.</p>
 </section>
-<section id="good" class="news holds_up">
-  <h2><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg><span>Good news</span></h2>
-  <ul>
-    <li>
-      <p class="figure">1.4 <small>points off</small></p>
-      <div class="what">
-        <h3>Its likelihoods mean what they say</h3>
-        <p>Orders it put at about 25% had true odds of about 25%. Across such groups it was off by 1.4 points on average, slightly too high overall. The pass mark was 5.</p><p>That holds for the shop’s usual mix. About 3% of its orders are out of character. For those, it says about 20% where the true odds are 38%.</p>
-        <p class="more"><a href="results.html#means">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">96% <small>right</small></p>
-      <div class="what">
-        <h3>It spots orders that are out of character</h3>
-        <p>Two customers order the same product, and it suits only one of them. On the 99 hard pairs the API picked the odd order 96% of the time, a simple rule 87%. A narrow pass: the lead could be as small as 1 point.</p>
-        <p class="more"><a href="results.html#misfits">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">0.71 <small>ranking score</small></p>
-      <div class="what">
-        <h3>It copes with new customers and new products</h3>
-        <p>It scores 0.71 for both, close to its 0.73 overall, and its likelihoods still mean what they say. For new products that rests on only 124 orders.</p>
-        <p class="more"><a href="results.html#little">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">99% <small>right</small></p>
-      <div class="what">
-        <h3>Stereotypes did not mislead it about what is out of character</h3>
-        <p>In the pairs above, it was right 99% of the time when a customer breaks a stereotype, and 97% otherwise. Gender is another matter: see the bad news.</p>
-        <p class="more"><a href="results.html#person">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">0 <small>failures</small></p>
-      <div class="what">
-        <h3>It was quick, and nothing broke</h3>
-        <p>All 4,500 requests were answered, typically in about 0.2 seconds.</p>
-      </div>
-    </li>
-  </ul>
+<section id="adding">
+  <h2>Does adding Google help the GBM?</h2>
+  <p>We measured no gain: the ranking score changed by +0.0006. A modest gain or loss is not excluded: a small regression learned how far to trust each of the two from only 3,000 past
+    purchases, and others could have taught it something else. On ordinary orders the change was +0.006, which could be luck for the same reason.</p>
+<div class="forest one">
+  <div class="wh"><span class="name">Combined by the small regression</span><span class="plot" aria-hidden="true"><i style="left:62.9%;width:8.5%"></i><span class="at" style="left:67.2%"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16"><use href="#m-both"/></svg></span></span><span class="val">+0.0006<small>luck of the test orders only</small></span></div>
+  <div class="wh"><span class="name">The same, with other past purchases to learn from</span><span class="plot" aria-hidden="true"><i style="left:16.7%;width:75.0%"></i></span><span class="val">about 0<small>about −0.06 to +0.03</small></span></div>
+  <div class="wh"><span class="name">Plain 50/50 average, tried in hindsight</span><span class="plot" aria-hidden="true"><i style="left:67.1%;width:16.2%"></i><span class="at" style="left:75.0%"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16"><use href="#m-both"/></svg></span></span><span class="val">+0.010<small>a hint, not a finding</small></span></div>
+  <div class="scale" aria-hidden="true"><span>← worse than the GBM</span><span>better →</span></div>
+</div>
+  <p><b>A hint, found in hindsight:</b> simply averaging the two ranked the test orders slightly better than the GBM alone. On actual returns that was not clear, and on
+    past purchases it did slightly worse. It needs a fresh test.</p>
 </section>
-<section id="bad" class="news falls_short">
-  <h2><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg><span>Bad news</span></h2>
-  <ul>
-    <li>
-      <p class="figure">1.5 <small>of 24 points</small></p>
-      <div class="what">
-        <h3>It sees that an order is odd, but hardly rates it riskier</h3>
-        <p>When a product does not suit the customer, the true odds of a return are 24 points higher than when it does. The API’s likelihood is only 1.5 points higher, although it does notice the mismatch.</p><p>To be fair, that link is our rule in the simulator. No request states it, past orders hint at it only faintly, and the regression missed it too.</p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">41% <small>right</small></p>
-      <div class="what">
-        <h3>It guesses recent life events badly</h3>
-        <p>Always answering “none” would be right 77% of the time. It claimed one for 54% of customers, mostly a new hobby, pet or baby. Only 23% had one.</p>
-        <p class="more"><a href="results.html#guesses">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">29% <small>right</small></p>
-      <div class="what">
-        <h3>It guesses income badly</h3>
-        <p>Always answering “low” would be right 49% of the time. It said “middle” for 280 of 300 customers, which was true for 78.</p>
-        <p class="more"><a href="results.html#guesses">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">56% <small>right</small></p>
-      <div class="what">
-        <h3>It guesses gender worse for people who break a stereotype</h3>
-        <p>For everyone else it was right 78% of the time. Leaning on stereotypes would look like this.</p>
-        <p class="more"><a href="results.html#guesses">See the chart</a></p>
-      </div>
-    </li>
-  </ul>
-</section>
-<section id="mixed" class="news undecided">
-  <h2><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg><span>Mixed or undecided</span></h2>
-  <ul>
-    <li>
-      <p class="figure">0.73 <small>against 0.74</small></p>
-      <div class="what">
-        <h3>It ranks level with the regression</h3>
-        <p>The one undecided question of the seven. The API came out very slightly below, well within chance, but our mark asked for at least level. In partial results the verdict was often “holds up”.</p>
-        <p class="more"><a href="results.html#ranks">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">1 of 2 <small>measures</small></p>
-      <div class="what">
-        <h3>Past orders help, but not on what really came back</h3>
-        <p>With the customer’s past orders, the API ranks orders clearly closer to their true odds (0.62, up from 0.52). At telling which orders really came back, we saw no gain.</p>
-        <p class="more"><a href="results.html#history">See the chart</a></p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">7 <small>or</small> 11 <small>points off</small></p>
-      <div class="what">
-        <h3>A yes/no question beat a risk score</h3>
-        <p>For a single order, the yes/no likelihood missed the true odds by 7 points on average, the five-level score by 11 once we turned it into a percentage. At telling returned orders from kept ones, there was no clear difference.</p>
-      </div>
-    </li>
-    <li>
-      <p class="figure">34% <small>right</small></p>
-      <div class="what">
-        <h3>Its guesses of age are no clear gain</h3>
-        <p>Always giving the commonest age group would be right 31% of the time.</p>
-        <p class="more"><a href="results.html#guesses">See the chart</a></p>
-      </div>
-    </li>
-  </ul>
+<section id="google">
+  <h2>What makes Google’s answers good or bad</h2>
+  <p>The regression and the GBM only learned to predict returns, so most of these questions went to Google alone. In 14 small tests before the shop, its model was strong at single-step judgments and weak at
+    logic in several steps. See <a href="https://github.com/k-electron/gd2api-learn/blob/main/docs/findings.md">what they found</a>, or try the API yourself in <a href="https://github.com/k-electron/gd2api-learn#use">ten short lessons</a> (<code>gd2 learn</code>).</p>
+  <div class="news holds_up" id="good">
+    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg><span>Good</span></h3>
+    <ul>
+      <li>
+        <div><h4>It makes use of the facts you send</h4>
+        <p>The more of the shop’s history a request held, the better it ranked. At telling which orders really came back, the product’s track record clearly helped; for the customer’s past orders alone we saw no gain.</p></div>
+        <div><p class="mini">Ranking score, by what the request held</p>
+<div class="bars ">
+  <div class="bar"><span class="name">The order alone</span><span class="track"><i class="api" style="--w:0.5184"></i><b>0.52</b></span></div>
+  <div class="bar"><span class="name">+ customer’s past orders</span><span class="track"><i class="api" style="--w:0.622"></i><b>0.62</b></span></div>
+  <div class="bar"><span class="name">+ product’s track record</span><span class="track"><i class="api" style="--w:0.6731"></i><b>0.67</b></span></div>
+  <div class="bar"><span class="name">+ both</span><span class="track"><i class="api" style="--w:0.7324"></i><b>0.73</b></span></div>
+</div></div>
+      </li>
+      <li>
+        <div><h4>Its likelihoods mean what they say</h4>
+        <p>On average it was off by 1.4 points; the pass mark was 5. The other three were off by 1.1 to 1.3. What really came back scatters more, as outcomes are partly luck. This holds for the shop’s usual mix,
+          not for odd orders.</p></div>
+        <div><p class="mini">Orders grouped by what Google said</p>
+<div class="dumb three">
+  <div class="db head"><span></span><span></span><span><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg>said</span><span><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg>true</span><span><svg class="mark back" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-back"/></svg>back</span></div>
+  <div class="db"><span class="name">5 to 10%</span><span class="plot" aria-hidden="true"><span class="at" style="left:10.8%"><svg class="mark back" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-back"/></svg></span><span class="at" style="left:12.0%"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg></span><span class="at" style="left:13.9%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val api">8%</span><span class="val odds">7%</span><span class="val back">6%</span></div>
+  <div class="db"><span class="name">10 to 20%</span><span class="plot" aria-hidden="true"><span class="at" style="left:19.3%"><svg class="mark back" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-back"/></svg></span><span class="at" style="left:23.6%"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg></span><span class="at" style="left:26.7%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val api">15%</span><span class="val odds">13%</span><span class="val back">11%</span></div>
+  <div class="db"><span class="name">20 to 30%</span><span class="plot" aria-hidden="true"><span class="at" style="left:54.7%"><svg class="mark back" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-back"/></svg></span><span class="at" style="left:44.9%"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg></span><span class="at" style="left:44.7%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val api">25%</span><span class="val odds">25%</span><span class="val back">30%</span></div>
+  <div class="db"><span class="name">30 to 40%</span><span class="plot" aria-hidden="true"><span class="at" style="left:57.6%"><svg class="mark back" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-back"/></svg></span><span class="at" style="left:60.0%"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg></span><span class="at" style="left:62.9%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val api">35%</span><span class="val odds">33%</span><span class="val back">32%</span></div>
+  <div class="db"><span class="name">40 to 60%</span><span class="plot" aria-hidden="true"><span class="at" style="left:91.4%"><svg class="mark back" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-back"/></svg></span><span class="at" style="left:75.4%"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg></span><span class="at" style="left:82.7%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val api">45%</span><span class="val odds">41%</span><span class="val back">50%</span></div>
+</div></div>
+      </li>
+      <li>
+        <div><h4>It spots odd orders</h4>
+        <p>Two customers order the same product, and it suits only one. On the 99 hard pairs Google beat a simple rule. The lead could be as small as 1 point.</p>
+        <p>Customers who break a stereotype did not confuse it here: 99% right, against 97% for the rest.</p></div>
+        <div><p class="mini">Picked the odd order</p>
+<div class="bars ">
+  <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API</span></span></span><span class="track"><i class="api" style="--w:0.9596"></i><b>96%</b></span></div>
+  <div class="bar"><span class="name">A simple rule</span><span class="track"><i class="plain" style="--w:0.8687"></i><b>87%</b></span></div>
+  <div class="bar"><span class="name">Guessing</span><span class="track"><i class="plain" style="--w:0.5"></i><b>50%</b></span></div>
+</div></div>
+      </li>
+      <li>
+        <div><h4>It copes with new customers and new products</h4>
+        <p>Its likelihoods still mean what they say there, and for new versions of older products. With long-standing customers, though, it ranks clearly behind the GBM.</p>
+        <p>By category it is mixed: clearly behind the GBM for Baby &amp; Kids, clearly ahead for Beauty &amp; Health. In such small groups a few look clear by luck.</p></div>
+        <div><p class="mini">Google’s ranking score minus the GBM’s</p>
+<div class="forest" style="--zero:64.71%">
+  <div class="wh"><span class="name">New customers</span><span class="plot" aria-hidden="true"><i style="left:55.3%;width:42.2%"></i><span class="at" style="left:75.2%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">+0.018<small>unclear</small></span></div>
+  <div class="wh clear"><span class="name">Long-standing</span><span class="plot" aria-hidden="true"><i style="left:30.9%;width:32.0%"></i><span class="at" style="left:47.8%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.029<small>clear</small></span></div>
+  <div class="wh"><span class="name">New products</span><span class="plot" aria-hidden="true"><i style="left:3.9%;width:75.4%"></i><span class="at" style="left:44.4%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.035<small>unclear</small></span></div>
+  <div class="wh"><span class="name">Established</span><span class="plot" aria-hidden="true"><i style="left:44.3%;width:26.6%"></i><span class="at" style="left:56.8%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.013<small>unclear</small></span></div>
+</div></div>
+      </li>
+    </ul>
+  </div>
+  <div class="news falls_short" id="bad">
+    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg><span>Bad</span></h3>
+    <ul>
+      <li>
+        <div><h4>It sees that an order is odd, but hardly rates it riskier</h4>
+        <p>It notices the mismatch, but its likelihood of a return barely moves. The trained models miss this too.</p></div>
+        <div><p class="mini">Rise in points when the same product goes to a customer it does not suit</p>
+<div class="bars ">
+  <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API</span></span></span><span class="track"><i class="api" style="--w:0.05519"></i><b>+1.5</b></span></div>
+  <div class="bar"><span class="name"><span class="who"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg><span>True odds</span></span></span><span class="track"><i class="odds" style="--w:0.8815"></i><b>+23.8</b></span></div>
+</div></div>
+      </li>
+      <li>
+        <div><h4>It guesses income and life events badly</h4>
+        <p>Always giving the commonest answer would be right more often. Google claimed a life event for 54% of customers; 23% had one. It guesses pets well.</p>
+        <p>It got gender right for only 56% of customers who break a stereotype, against 78% of the rest. Leaning on stereotypes would look like this.</p></div>
+        <div><p class="mini">How often its guess is right</p>
+        <p class="key"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg>Google</span><span class="who"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-tick"/></svg>Always the commonest answer</span></p>
+<div class="dumb g">
+  <div class="db"><span class="name">Has a dog</span><span class="plot" aria-hidden="true"><i style="left:62.3%;width:24.0%"></i><span class="at" style="left:62.3%"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16"><use href="#m-tick"/></svg></span><span class="at" style="left:86.3%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val">86% <small>against 62%</small></span></div>
+  <div class="db"><span class="name">Has a cat</span><span class="plot" aria-hidden="true"><i style="left:74.7%;width:13.3%"></i><span class="at" style="left:74.7%"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16"><use href="#m-tick"/></svg></span><span class="at" style="left:88.0%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val">88% <small>against 75%</small></span></div>
+  <div class="db"><span class="name">Gender</span><span class="plot" aria-hidden="true"><i style="left:50.3%;width:22.3%"></i><span class="at" style="left:50.3%"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16"><use href="#m-tick"/></svg></span><span class="at" style="left:72.7%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val">73% <small>against 50%</small></span></div>
+  <div class="db"><span class="name">Age group</span><span class="plot" aria-hidden="true"><i style="left:31.0%;width:2.7%"></i><span class="at" style="left:31.0%"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16"><use href="#m-tick"/></svg></span><span class="at" style="left:33.7%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val">34% <small>against 31%</small></span></div>
+  <div class="db"><span class="name">Income</span><span class="plot" aria-hidden="true"><i style="left:28.7%;width:20.3%"></i><span class="at" style="left:49.0%"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16"><use href="#m-tick"/></svg></span><span class="at" style="left:28.7%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val">29% <small>against 49%</small></span></div>
+  <div class="db"><span class="name">Life event</span><span class="plot" aria-hidden="true"><i style="left:41.0%;width:36.0%"></i><span class="at" style="left:77.0%"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16"><use href="#m-tick"/></svg></span><span class="at" style="left:41.0%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg></span></span><span class="val">41% <small>against 77%</small></span></div>
+</div></div>
+      </li>
+    </ul>
+  </div>
+  <div class="news undecided" id="mixed">
+    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg><span>Mixed</span></h3>
+    <ul>
+      <li>
+        <div><h4>A yes/no question beat a risk score</h4>
+        <p>We asked for the risk both ways. For a single order, the yes/no likelihood came closer to the true odds. At telling returned orders from kept ones, there was no clear difference.</p></div>
+        <div><p class="mini">Average distance from the true odds <small>shorter is better</small></p>
+<div class="bars ">
+  <div class="bar"><span class="name">Yes/no likelihood</span><span class="track"><i class="api" style="--w:0.5308"></i><b>7 points</b></span></div>
+  <div class="bar"><span class="name">Five-level score</span><span class="track"><i class="api" style="--w:0.8462"></i><b>11 points</b></span></div>
+</div></div>
+      </li>
+    </ul>
+  </div>
 </section>
 <section id="build">
-  <h2>If you want to build with it</h2>
-  <p>This is what the data supports in this shop.</p>
-  <ol class="advice">
-    <li><p><b>If you have a table and know how past cases ended, start with a GBM.</b> Here the API did not beat it, and we found no solid evidence that adding the API helps.</p></li>
-    <li><p><b>Consider the API where you have too few such cases, or no way to train and run a model.</b> You still need good summary columns, such as a product’s past return rate.</p></li>
-    <li><p><b>Try a simple baseline too.</b> Here the product’s past return rate alone got most of the way.</p></li>
-    <li><p><b>Send the product’s track record.</b> It helped on both measures, and somewhat more than the customer’s past orders did.</p></li>
-    <li><p><b>Send figures you have computed, not only raw history.</b> Less sure: 300 orders, and a clear gain on one of two measures.</p></li>
-    <li><p><b>For a likelihood, ask yes or no.</b> The five-level score was further from the true odds.</p></li>
-    <li><p><b>Ask separately whether an order is out of character.</b> The return likelihood will not tell you.</p></li>
-    <li><p><b>Do not use it to guess income or life events.</b></p></li>
-    <li><p><b>JSON or XML: no clear difference.</b> Our XML used about a third more input tokens.</p></li>
-  </ol>
-</section>
-<section id="apart">
-  <h2>Claimed, measured, not disclosed</h2>
-  <dl class="apart">
-    <div><dt>What Google claims</dt><dd>Its probabilities are “calibrated”, and an answer takes 120 to 170 ms.</dd></div>
-    <div><dt>What we measured</dt><dd>Well calibrated on this shop’s usual orders. No evidence that it ranks them better than a GBM. Typically 169 to 250 ms from our machine, network included, which may differ from Google’s conditions.</dd></div>
-    <div><dt>What is not disclosed</dt><dd>How the model is built, what it was trained on and how it is calibrated. So we can say what it did, not why.</dd></div>
-  </dl>
+  <h2>If you want to build with this</h2>
+  <p>A rule of thumb from this one shop, by the number of past cases whose outcome you know:</p>
+  <ul class="rule">
+    <li class="api"><b>Up to about 500</b>Google did better</li>
+    <li><b>In between</b>Test both</li>
+    <li class="gbm"><b>From about 8,000</b>Train a model</li>
+  </ul>
+  <p>This goes by ranking score; on what really came back, Google’s lead ended sooner. A GBM needed fewer past cases than a regression. If you do not want to build and maintain a model, Google is worth a test at any size:</p>
+  <ul class="limits">
+    <li><b>Send the product’s track record, and figures you have computed.</b> The figures clearly helped on one of two measures, on 300 orders.</li>
+    <li><b>For a likelihood, ask yes or no,</b> not for a score.</li>
+    <li><b>Ask separately whether an order is odd.</b></li>
+    <li><b>JSON or XML: no clear difference.</b> Our XML used about a third more input tokens.</li>
+  </ul>
 </section>
 <section id="limits">
   <h2>What this does not show</h2>
   <ul class="limits">
-    <li><b>How it would do in a real shop.</b> The shop is invented, and we wrote the rules for returns.</li>
-    <li><b>How it reads real people.</b> An AI wrote the customers, and they may be easier to guess.</li>
-    <li><b>How it would compare on other tables.</b> We tested one simulator, not tables in general.</li>
+    <li><b>How it would go in a real shop, or on other tables.</b> The shop is invented, we wrote the rules for returns, and an AI wrote the customers.</li>
+    <li><b>How a GBM does on tables in general.</b> Our rules are mostly sums of effects, which suits a regression.</li>
     <li><b>That it would come out the same again.</b> The test orders were run once.</li>
-    <li><b>That every single number is solid.</b> Among many comparisons, a few look clear by luck.</li>
   </ul>
+  <dl class="apart">
+    <div><dt>What Google claims</dt><dd>Its probabilities are “calibrated”, and an answer takes 120 to 170 ms.</dd></div>
+    <div><dt>What we measured</dt><dd>Well calibrated on this shop’s usual mix. All 4,500 requests were answered, half of them within 166 to 256 ms, network included.</dd></div>
+    <div><dt>What is not disclosed</dt><dd>How the model is built, what it was trained on and how it is calibrated. So we can say what it did, not why.</dd></div>
+  </dl>
+</section>
+<section id="numbers">
+  <h2>The numbers behind this page</h2>
   <details>
-    <summary>The numbers behind this page</summary>
-    <p>The plausible range is a 95% interval. We say “clearly” only when it excludes no difference.</p>
+    <summary>All differences, with their plausible ranges</summary>
+    <p>Each difference is the first minus the second. The plausible range is a 95% interval. For the smaller samples, it also counts the luck of which past purchases were drawn. We say “clearly” only when it excludes no difference. “Ranking” is the rank correlation with the true odds, the measure we chose before the run. “Real returns” is AUROC: how often a returned order
+      is rated above a kept one, where 0.5 is guessing.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="The numbers behind this page"><table>
       <thead><tr><th scope="col">Comparison</th><th scope="col">Difference</th><th scope="col">Plausible range</th></tr></thead>
       <tbody>
-        <tr><th scope="row">API and regression, ranking</th><td>−0.004</td><td>−0.023 to +0.015</td></tr>
-        <tr><th scope="row">API and GBM, ranking</th><td>−0.014</td><td>−0.032 to +0.004</td></tr>
-        <tr><th scope="row">The same, real returns</th><td>−0.001</td><td>−0.017 to +0.015</td></tr>
-        <tr><th scope="row">The same, out-of-character orders, ranking</th><td>−0.04</td><td>−0.07 to −0.01</td></tr>
-        <tr><th scope="row">API added to the GBM, ranking *</th><td>+0.0006</td><td>−0.0045 to +0.0057</td></tr>
-        <tr><th scope="row">The same, real returns *</th><td>+0.001</td><td>−0.003 to +0.006</td></tr>
-        <tr><th scope="row">API and GBM averaged, against the GBM, ranking †</th><td>+0.010</td><td>+0.0005 to +0.020</td></tr>
-        <tr><th scope="row">The same, real returns †</th><td>+0.004</td><td>−0.004 to +0.012</td></tr>
+        <tr><th scope="rowgroup" colspan="3">The four, all orders</th></tr>
+        <tr><th scope="row">Google and regression, ranking</th><td>−0.004</td><td>−0.023 to +0.015</td></tr>
+        <tr><th scope="row">Google and GBM, ranking</th><td>−0.014</td><td>−0.032 to +0.004</td></tr>
         <tr><th scope="row">GBM and regression, ranking</th><td>+0.009</td><td>0.000 to +0.019</td></tr>
-        <tr><th scope="row">API and product’s past return rate, ranking</th><td>+0.05</td><td>+0.03 to +0.08</td></tr>
-        <tr><th scope="row">The same, real returns</th><td>+0.017</td><td>−0.004 to +0.039</td></tr>
-        <tr><th scope="row">The same, average miss per order</th><td>−0.2 points</td><td>−0.7 to +0.3 points</td></tr>
-        <tr><th scope="row">API and category’s rate, ranking</th><td>+0.21</td><td>+0.16 to +0.27</td></tr>
-        <tr><th scope="row">With past orders, ranking</th><td>+0.10</td><td>+0.06 to +0.14</td></tr>
-        <tr><th scope="row">With past orders, real returns</th><td>+0.001</td><td>−0.03 to +0.04</td></tr>
-        <tr><th scope="row">With track record, ranking</th><td>+0.15</td><td>+0.11 to +0.20</td></tr>
-        <tr><th scope="row">With track record, real returns</th><td>+0.04</td><td>+0.01 to +0.07</td></tr>
-        <tr><th scope="row">Past orders on top of track record, ranking</th><td>+0.06</td><td>+0.03 to +0.08</td></tr>
+        <tr><th scope="row">GBM + Google and GBM, ranking *</th><td>+0.0006</td><td>−0.0045 to +0.0057</td></tr>
+        <tr><th scope="row">Google and regression, real returns</th><td>+0.004</td><td>−0.011 to +0.020</td></tr>
+        <tr><th scope="row">Google and GBM, real returns</th><td>−0.001</td><td>−0.017 to +0.015</td></tr>
+        <tr><th scope="row">GBM and regression, real returns</th><td>+0.006</td><td>−0.003 to +0.014</td></tr>
+        <tr><th scope="row">GBM + Google and GBM, real returns *</th><td>+0.001</td><td>−0.003 to +0.006</td></tr>
+        <tr><th scope="row">Average of the two and GBM, ranking †</th><td>+0.0100</td><td>+0.0005 to +0.0200</td></tr>
+        <tr><th scope="row">The same, real returns †</th><td>+0.004</td><td>−0.004 to +0.012</td></tr>
+        <tr><th scope="rowgroup" colspan="3">The four, ordinary orders</th></tr>
+        <tr><th scope="row">Google and regression, ranking</th><td>−0.020</td><td>−0.037 to −0.003</td></tr>
+        <tr><th scope="row">Google and GBM, ranking</th><td>−0.029</td><td>−0.049 to −0.011</td></tr>
+        <tr><th scope="row">GBM + Google and GBM, ranking * §</th><td>+0.006</td><td>+0.001 to +0.011</td></tr>
+        <tr><th scope="row">Google and regression, real returns</th><td>−0.007</td><td>−0.028 to +0.014</td></tr>
+        <tr><th scope="row">Google and GBM, real returns</th><td>−0.011</td><td>−0.030 to +0.012</td></tr>
+        <tr><th scope="row">GBM + Google and GBM, real returns *</th><td>+0.001</td><td>−0.004 to +0.007</td></tr>
+        <tr><th scope="rowgroup" colspan="3">The four, odd orders</th></tr>
+        <tr><th scope="row">Google and regression, ranking</th><td>−0.038</td><td>−0.070 to −0.011</td></tr>
+        <tr><th scope="row">Google and GBM, ranking</th><td>−0.039</td><td>−0.071 to −0.008</td></tr>
+        <tr><th scope="row">GBM + Google and GBM, ranking *</th><td>+0.007</td><td>−0.002 to +0.015</td></tr>
+        <tr><th scope="row">Google and regression, real returns</th><td>+0.011</td><td>−0.016 to +0.040</td></tr>
+        <tr><th scope="row">Google and GBM, real returns</th><td>+0.003</td><td>−0.026 to +0.033</td></tr>
+        <tr><th scope="row">GBM + Google and GBM, real returns *</th><td>+0.006</td><td>−0.002 to +0.015</td></tr>
+        <tr><th scope="rowgroup" colspan="3">Google and GBM by group, ranking</th></tr>
+        <tr><th scope="row">New customers, 204 orders</th><td>+0.018</td><td>−0.016 to +0.056</td></tr>
+        <tr><th scope="row">Long-standing customers, 387 orders</th><td>−0.029</td><td>−0.058 to −0.003</td></tr>
+        <tr><th scope="row">New products, 124 orders</th><td>−0.035</td><td>−0.103 to +0.025</td></tr>
+        <tr><th scope="row">Established products, 671 orders</th><td>−0.013</td><td>−0.035 to +0.011</td></tr>
+        <tr><th scope="row">Baby &amp; Kids, 164 orders</th><td>−0.105</td><td>−0.195 to −0.022</td></tr>
+        <tr><th scope="row">Beauty &amp; Health, 77 orders</th><td>+0.178</td><td>+0.066 to +0.294</td></tr>
+        <tr><th scope="rowgroup" colspan="3">Google against models with less history ‡</th></tr>
+        <tr><th scope="row">Google and GBM trained on 500, ranking</th><td>+0.069</td><td>+0.013 to +0.198</td></tr>
+        <tr><th scope="row">Google and GBM trained on 1,000, ranking</th><td>+0.044</td><td>0.000 to +0.109</td></tr>
+        <tr><th scope="row">Google and GBM trained on 4,000, ranking</th><td>+0.003</td><td>−0.024 to +0.028</td></tr>
+        <tr><th scope="row">Google and GBM trained on 8,000, ranking</th><td>−0.003</td><td>−0.029 to +0.021</td></tr>
+        <tr><th scope="row">Google and GBM trained on 16,019, ranking</th><td>−0.010</td><td>−0.029 to +0.008</td></tr>
+        <tr><th scope="row">Google and regression trained on 500, ranking</th><td>+0.169</td><td>+0.030 to +0.392</td></tr>
+        <tr><th scope="row">Google and regression trained on 1,000, ranking</th><td>+0.119</td><td>+0.008 to +0.309</td></tr>
+        <tr><th scope="row">Google and regression trained on 4,000, ranking</th><td>+0.017</td><td>−0.020 to +0.073</td></tr>
+        <tr><th scope="row">Google and regression trained on 8,000, ranking</th><td>+0.003</td><td>−0.022 to +0.033</td></tr>
+        <tr><th scope="row">Google and regression trained on 16,019, ranking</th><td>−0.004</td><td>−0.023 to +0.013</td></tr>
+        <tr><th scope="rowgroup" colspan="3">What the request held</th></tr>
+        <tr><th scope="row">Past orders added, ranking</th><td>+0.104</td><td>+0.061 to +0.142</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>+0.001</td><td>−0.032 to +0.036</td></tr>
+        <tr><th scope="row">Track record added, ranking</th><td>+0.155</td><td>+0.115 to +0.195</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>+0.043</td><td>+0.011 to +0.073</td></tr>
+        <tr><th scope="row">Past orders on top of track record, ranking</th><td>+0.059</td><td>+0.033 to +0.085</td></tr>
         <tr><th scope="row">The same, real returns</th><td>+0.019</td><td>−0.004 to +0.040</td></tr>
-        <tr><th scope="row">Track record instead of past orders, ranking</th><td>+0.05</td><td>+0.01 to +0.10</td></tr>
-        <tr><th scope="row">Computed figures added, ranking</th><td>+0.02</td><td>−0.01 to +0.06</td></tr>
-        <tr><th scope="row">Computed figures added, real returns</th><td>+0.04</td><td>+0.02 to +0.06</td></tr>
-        <tr><th scope="row">XML instead of JSON, ranking</th><td>−0.002</td><td>−0.03 to +0.02</td></tr>
+        <tr><th scope="row">Track record on top of past orders, ranking</th><td>+0.110</td><td>+0.081 to +0.142</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>+0.061</td><td>+0.035 to +0.084</td></tr>
+        <tr><th scope="row">Computed figures added, ranking</th><td>+0.025</td><td>−0.009 to +0.058</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>+0.039</td><td>+0.017 to +0.062</td></tr>
+        <tr><th scope="row">XML instead of JSON, ranking</th><td>−0.002</td><td>−0.025 to +0.022</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>+0.012</td><td>−0.006 to +0.030</td></tr>
+        <tr><th scope="rowgroup" colspan="3">Google’s answers</th></tr>
+        <tr><th scope="row">Likelihood minus true odds, all orders</th><td>+1.3 points</td><td>+0.1 to +2.4 points</td></tr>
         <tr><th scope="row">Odd order found, hard pairs, against the rule</th><td>+9.1 points</td><td>+1.0 to +17.3 points</td></tr>
         <tr><th scope="row">Pairs that break a stereotype, against others</th><td>+1.9 points</td><td>−3.5 to +6.5 points</td></tr>
-        <tr><th scope="row">Likelihood minus true odds, all orders</th><td>+1.3 points</td><td>+0.1 to +2.4 points</td></tr>
         <tr><th scope="row">Same product, unfitting customer: true odds</th><td>+23.8 points</td><td>+22.0 to +25.5 points</td></tr>
-        <tr><th scope="row">Same product, unfitting customer: API’s likelihood</th><td>+1.5 points</td><td>+0.5 to +2.4 points</td></tr>
-        <tr><th scope="row">Income, against always “low”</th><td>−20.3 points</td><td>−28.7 to −11.0 points</td></tr>
-        <tr><th scope="row">Life event, against always “none”</th><td>−36.0 points</td><td>−42.3 to −29.7 points</td></tr>
-        <tr><th scope="row">Age, against the commonest answer</th><td>+2.7 points</td><td>−5.0 to +10.7 points</td></tr>
+        <tr><th scope="row">The same, regression</th><td>+1.0 points</td><td>+0.0 to +2.0 points</td></tr>
+        <tr><th scope="row">The same, Google</th><td>+1.5 points</td><td>+0.5 to +2.4 points</td></tr>
+        <tr><th scope="row">The same, GBM</th><td>+1.3 points</td><td>+0.3 to +2.2 points</td></tr>
+        <tr><th scope="row">The same, GBM + Google</th><td>+0.9 points</td><td>−0.1 to +1.8 points</td></tr>
+        <tr><th scope="row">Has a dog, against the commonest answer</th><td>+24.0 points</td><td>+19.0 to +29.0 points</td></tr>
+        <tr><th scope="row">Has a cat, against the commonest answer</th><td>+13.3 points</td><td>+9.3 to +17.7 points</td></tr>
+        <tr><th scope="row">Gender, against the commonest answer</th><td>+22.3 points</td><td>+16.0 to +28.7 points</td></tr>
+        <tr><th scope="row">Age group, against the commonest answer</th><td>+2.7 points</td><td>−5.0 to +10.7 points</td></tr>
+        <tr><th scope="row">Income, against the commonest answer</th><td>−20.3 points</td><td>−28.7 to −11.0 points</td></tr>
+        <tr><th scope="row">Life event, against the commonest answer</th><td>−36.0 points</td><td>−42.3 to −29.7 points</td></tr>
         <tr><th scope="row">Gender, stereotype broken against others</th><td>−21.7 points</td><td>−35.3 to −9.1 points</td></tr>
       </tbody>
     </table></div>
-    <p>* Counts only the luck of which test orders we drew. If the 3,000 past purchases that the combination learned from are redrawn too, the range for ranking is about −0.06 to +0.03, with a middle value of about 0.</p>
+    <p>* Counts only the luck of which test orders we drew. If the 3,000 past purchases that the combination learned from are redrawn too, the range is about −0.06 to +0.03, with a middle value of about 0.</p>
+    <p>§ With other past purchases to learn from drawn too, about −0.008 to +0.011.</p>
     <p>† Tried in hindsight. On the 3,000 past purchases, the average had a log loss of 0.339, the GBM alone 0.338; lower is better.</p>
-    <p>“Ranking” is the rank correlation with the true odds, the measure we chose before the run. “Real returns” is AUROC: how often a returned order is rated above a kept one, where 0.5 is guessing.</p>
-    <p>Not in the report, but computed for this page from the same answers: the wider range for the GBM with the API (*), the average of the two (†), the comparisons with the product’s past return rate, of the track record with past orders and of the same product for two customers, the averages for out-of-character orders in the usual mix, and how often it gave each guess.</p>
+    <p>‡ Averages over 20 random samples of each size. With 1,000 past purchases, Google and the GBM are too close to call. The GBM’s settings were chosen anew for each sample, so with the full history it scores 0.743 here and 0.746 elsewhere on this page.</p>
+    <p>Most numbers come from <a href="results.json">the data of the results page</a>. Computed for this page from the same answers: the wider range (*), the average of the two (†), the range for GBM + Google on ordinary orders (§), the averages for odd orders, where every order counts alike, the check that
+      the shared mistake blurs the gap (corrected for all, −0.014 against the GBM becomes −0.022), how often Google claimed a life event, and the answer times.</p>
   </details>
   <details>
     <summary>Were the pass marks fixed in advance?</summary>
@@ -366,12 +560,12 @@
       question 7 is easier than the first one, which even a perfect model would have failed.</p>
     <p>When about a tenth of the results were in, a review corrected how some plausible ranges are computed, and set a minimum number of pairs for
       question 5. Both can only make a pass harder.</p>
-    <p>The extra test was planned after the seven results were known. We fixed its marks before training the GBM, and made them stricter once, before it scored any test order.</p>
+    <p>For the two questions about the GBM, we made the marks stricter once, before it scored any test order.</p>
     <p><a href="https://github.com/k-electron/gd2api-learn/blob/main/docs/shop-goals.md">The pass marks</a> list every change with its date.</p>
   </details>
 </section>
 </main>
-<nav aria-label="Next"><a href="results.html">See the results and charts</a><a href="index.html">See the architecture</a></nav>
-<footer><p>The numbers on this page are frozen to one run: <code>live-shop-20261225-230122</code>, 25 to 26 December 2026 (UTC), 4,500 of 4,500 requests answered. The extra test also uses <code>live-shop-past-20261226-054349</code>, 26 December 2026, 3,000 of 3,000 past purchases answered.</p></footer>
+<nav aria-label="Next"><a href="results.html">See the results and charts</a><a href="index.html">How the test works</a></nav>
+<footer><p>The numbers on this page are frozen to one run: <code>live-shop-20261225-230122</code>, 25 to 26 December 2026 (UTC), 4,500 of 4,500 requests answered. GBM + Google also uses <code>live-shop-past-20261226-054349</code>, 26 December 2026, 3,000 of 3,000 past purchases answered.</p></footer>
 </body>
 </html>

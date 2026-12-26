@@ -185,9 +185,14 @@ were known. So it has its own section in the report and its own key `gbm` in the
 - **Mock and live do not mix**, and both runs must be of the same model. In a mock report the GBM's estimates are shuffled among the test orders,
   because the real ones on the real orders would give the answer away.
 - **What it adds:** `gbm`, `gbm_control` and `gbm_google` as sources in the table of all measures, in `scores` and as columns of
-  `checkouts`. The section compares them with `full` and with the regression on the same orders, in all and for out-of-character orders,
+  `checkouts`. In the JSON, `gbm` and `gbm_google` are also in `calibration`, `distributions`, `caught` and `splits`. The section compares them with `full` and with the regression on the same orders, in all and for out-of-character orders,
   new customers and new products, and shows how much likelier each source rates a return for the unfitting customer of a pair.
   It also gives the learned weights and how the GBM did on past purchases.
+- **Only for charts:** the key `contest` (null while waiting) sets the regression, Google, the GBM, GBM + Google and the true odds side by side on
+  the same orders, with the definitions and intervals used everywhere else, and gives the differences between any two of the four: `groups` for all orders, by fit, by how much the customer has
+  bought, by how long the product has been on sale, and for each category with 30 test orders or more; `odds_bands` for what each says on
+  average about orders of low to high true odds, every test order counting equally. It decides nothing. With so many groups, some
+  differences look clear by luck.
 - **Marks** are those of the plan. As for the other questions, one can hold up only if the model (for G2, GBM + Google) is also clearly
   better than guessing. Past purchases without all three answers are left out and counted.
 - **Outcome:** both undecided. The numbers are in [shop-goals.md](shop-goals.md#outcome-2026-12-26).
@@ -542,6 +547,30 @@ need no LightGBM; a changed store makes it invalid.
   control ranks orders exactly as the GBM does. Chances enter as logits, columns are standardised, and the penalty is 10 (`baselines.RIDGE`), as for the
   other regressions. Intervals in the report keep the learned weights fixed.
 - **Repeatable:** fixed seeds, one thread. The file names the LightGBM version that made it; another may differ.
+
+## Learning curve
+
+From how many past purchases on does a trained model do better than Google, whose API had no training on this shop? The plan is in
+[shop-goals.md](shop-goals.md), "A second extra test". It is an exploration without a verdict, planned after the other results were known.
+Code: `curve.py`. `python -m gd2.shop.curve --run-dir runs/<run>` needs a finished live run and the extra `ml`, takes about two minutes
+with three processes, sends no requests, and writes `learning_curve.json` into the run's folder. The same input gives the same file.
+
+- **Samples:** 50 to 8,000 of the 16,019 past purchases, 20 random draws per size, the same for both models, and once all of them. A draw with fewer than
+  2 returned or 2 kept purchases is drawn again.
+- **Models:** the regression `logistic_full`, unchanged, and the GBM with its `present` columns. The GBM's settings are chosen anew within each sample, by
+  cross-validation over five folds by customer: 2, 4 or 8 leaves, at least 5, 20 or 60 rows per leaf, and the number of trees by early stopping (at most 1,000,
+  learning rate 0.05). With all purchases it therefore differs a little from the GBM above: rank correlation 0.743 instead of 0.746.
+- **What even a small sample gets for free:** columns that count the product's and the customer's past from the shop's full records, and the store-wide return rate that
+  steadies them. So this is about few labelled orders to learn from, not about a new shop.
+- **Measures:** rank correlation with the true odds on all 900 test orders and on the 603 ordinary ones, and AUROC on actual returns. The truth is used only here. Each is
+  averaged over the draws, with the 10th to 90th percentile, and compared with Google's `full`.
+- **Interval (`ci`):** the test customers are redrawn 1,000 times, as everywhere else, and each time the model is scored as trained on every one of the 20 samples. The middle 95% of all
+  these differences then says what another set of customers and one other sample could give. `ci_of_average` is narrower and covers only the average over samples. Products shared
+  by test orders do not widen these intervals; at full size they agree with those of the report to about 0.002.
+- **Reading:** Google is clearly ahead *up to* a size if it is so at every smaller size too, and a model *from* a size if at every larger one too. An interval that
+  ends within 0.002 of zero is noted as too close to call, because other random numbers could move it across.
+- **In the report:** a section of its own in `report.md` and the key `learning_curve` in `report.json`, if the file was made from the same run, requests and store; otherwise
+  null and no section. Nothing else in the report depends on it.
 
 ## What this can and cannot show
 

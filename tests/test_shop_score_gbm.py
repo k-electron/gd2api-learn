@@ -102,6 +102,55 @@ def test_the_section_and_its_data():
     assert "New products (too few to tell)" in text and "new products, " not in text  # no word on whether that is clear
 
 
+def test_contest():
+    report = planted(noisy(0.05), noisy(0.2))
+    for i, c in enumerate(report.cases.values()):
+        c.tenure, c.age = ("new", "medium", "established")[i % 3], ("launch", "young", "established")[i % 5 % 3]
+        c.category = "Rare" if i < 29 else "Books" if i < 59 else "Pets"
+    got = report.contest()
+    assert got["sources"] == ("logistic_full", "full", "gbm", "gbm_google", CEILING)
+    assert [g["key"] for g in got["groups"]] == ["all", "usual", "out_of_character", "new_customers", "medium_customers", "established_customers",
+                                                  "new_products", "young_products", "established_products", "category:Books", "category:Pets"]
+    groups = {g["key"]: g for g in got["groups"]}
+    assert groups["usual"]["n"] == groups["out_of_character"]["n"] == 400 and groups["category:Books"]["n"] == 30 and groups["category:Books"]["title"] == "Books"
+    for g in got["groups"]:
+        assert list(g) == ["key", "title", "n", "customers", "enough", "sources", "minus_gbm", "minus_full", "minus_regression"] and g["title"] and g["enough"]
+        assert tuple(g["sources"]) == got["sources"] and list(g["minus_gbm"]) == ["logistic_full", "full", "gbm_google"]
+        assert list(g["minus_full"]) == ["gbm_google"] and list(g["minus_regression"]) == ["full", "gbm", "gbm_google"]
+        for x in g["sources"].values():
+            assert x.keys() == {"rank", "auroc", "gap", "bias", "brier", "skill", "caught_10"} and all(isinstance(e, score.Estimate) for e in x.values())
+        for diff in (*g["minus_gbm"].values(), *g["minus_full"].values(), *g["minus_regression"].values()):
+            assert list(diff) == ["rank", "auroc", "gap"]
+        there, back = g["minus_gbm"]["logistic_full"], g["minus_regression"]["gbm"]
+        for k in there:
+            assert (-there[k].value, -there[k].ci[1], -there[k].ci[0]) == pytest.approx((back[k].value, *back[k].ci))
+        assert [g["sources"][CEILING][k].value for k in ("rank", "gap", "bias")] == [1, 0, 0]
+
+    # the same figures as elsewhere in the report
+    for x, own in groups["all"]["sources"].items():
+        assert {k: own[k] for k in (*score.MEASURES, "caught_10")} == {k: v for k, v in report.gbm_sources()[x].items() if k != "n"}
+        assert own["bias"] == report.scores(x)["bias"]
+    for key, found in report.gbm_differences().items():
+        rows = {(d["a"], d["b"]): {k: d[k] for k in ("rank", "auroc", "gap")} for d in found["rows"]}
+        got = groups[key]
+        assert {x: got["minus_gbm"][x] for x in ("full", "gbm_google")} == {x: rows[x, "gbm"] for x in ("full", "gbm_google")}
+        assert got["minus_full"] == {"gbm_google": rows["gbm_google", "full"]} and got["minus_regression"]["gbm"] == rows["gbm", "logistic_full"]
+    for key, split, want in (("medium_customers", "tenure", "medium"), ("young_products", "product_age", "young")):
+        assert all(groups[key]["sources"][x][k] == report.group(x, split, want)[k] for x in ("full", "gbm") for k in ("rank", "auroc", "bias"))
+
+
+def test_odds_bands_by_hand():
+    report = planted(noisy(0.05), noisy(0.2), n=8)
+    for c, odds in zip(report.cases.values(), (0, 0.05, 0.07, 0.2, 0.3, 0.49, 0.5, 1)):
+        c.odds, c.weight = odds, 1 + odds
+        c.values["returned"] |= {"full": odds / 2, CEILING: odds}
+    bands = report.contest()["odds_bands"]
+    assert [(b["from"], b["to"], b["n"]) for b in bands] == [(0, 0.05, 1), (0.05, 0.1, 2), (0.1, 0.2, 0), (0.2, 0.3, 1), (0.3, 0.5, 2), (0.5, 1, 2)]
+    assert bands[1]["true_odds"] == pytest.approx(0.06) and bands[1]["said"]["full"] == pytest.approx(0.03) and bands[5]["said"]["full"] == 0.375
+    assert bands[2]["true_odds"] is None and set(bands[2]["said"].values()) == {None}
+    assert all(b["said"][CEILING] == b["true_odds"] for b in bands)
+
+
 def test_lift_by_hand():
     report = planted(noisy(0.05), noisy(0.2), n=40)
     for c in report.cases.values():
@@ -176,7 +225,8 @@ def is_waiting(run, because):
     body = section(text, "An extra test: Google against a GBM").splitlines()
     assert [x for x in body if x] == [f"The comparison with a GBM (gradient boosted decision trees) is waiting: {data['gbm']['why']}."]
     assert because in data["gbm"]["why"] and data["gbm"].keys() == {"status", "why"} and data["gbm"]["status"] == "waiting"
-    assert not set(GBM) & {*data["scores"], *data["checkouts"]["columns"]}
+    assert not set(GBM) & {*data["scores"], *data["checkouts"]["columns"], *data["calibration"], *data["distributions"], *data["caught"]["sources"]}
+    assert not any(set(GBM) & {*sources} for groups in data["splits"].values() for sources in groups.values()) and data["contest"] is None
     assert "| GBM" not in text
     return True
 
@@ -211,8 +261,15 @@ def test_a_finished_past_run_is_used_and_remembered(shop, main_run, tmp_path):
     text, data = read(main_run)
     assert json.dumps(data["verdicts"]) == json.dumps(before["verdicts"]) and len(data["verdicts"]) == 7
     changed = {k for k in data if data[k] != before[k]}
-    assert changed == {"scores", "checkouts", "gbm", "sections"}
-    assert {k: v for k, v in data["scores"].items() if k not in GBM} == before["scores"]
+    assert changed == {"scores", "checkouts", "gbm", "sections", "calibration", "distributions", "caught", "splits", "contest"}
+    joined = [(data["distributions"], before["distributions"], {"gbm", "gbm_google"}), (data["caught"]["sources"], before["caught"]["sources"], {"gbm", "gbm_google"})]
+    joined += [(data["scores"], before["scores"], set(GBM)), (data["calibration"], before["calibration"], {"gbm", "gbm_google", "logistic_full"})]
+    joined += [(sources, before["splits"][split][want], {"gbm", "gbm_google"}) for split, groups in data["splits"].items() for want, sources in groups.items()]
+    assert all("logistic_full" in now for now, _, _ in joined)
+    for now, then, new in joined:  # nothing that was there changed
+        assert now.keys() - then.keys() == new and {k: v for k, v in now.items() if k in then} == then
+        assert "full" not in now or all(now[x].keys() == now["full"].keys() for x in new if isinstance(now[x], dict))
+    assert data["contest"]["groups"][0]["sources"]["gbm"]["rank"] == data["scores"]["gbm"]["rank"]
     width = len(before["checkouts"]["columns"])
     assert data["checkouts"]["columns"][width:] == list(GBM) and [r[:width] for r in data["checkouts"]["rows"]] == before["checkouts"]["rows"]
     for title, same in ((b["title"], a == b) for a, b in zip(data["sections"], before["sections"])):
@@ -256,6 +313,7 @@ def test_mock_goes_with_mock(shop, tmp_path):
     text, data = read(run)
     assert data["gbm"]["shuffled"] and "are shuffled in this mock run" in text
     assert abs(data["scores"]["gbm"]["rank"]["value"]) < 0.3  # planted as the true odds
+    assert data["mock"] and data["contest"]["groups"][0]["sources"]["gbm"]["rank"] == data["scores"]["gbm"]["rank"]
 
 
 def test_command_line(shop, main_run, tmp_path, monkeypatch, capsys):

@@ -470,6 +470,39 @@ GBM minus regression, log loss: -0.0002 (-0.002 to +0.002).
 
 **Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there was little to learn from for just the orders where Google may see something the GBM does not. And the simulator's rules are mostly sums of effects, which suits a regression.
 
+## A second extra test: how much history does a trained model need?
+
+**Exploration, not a verdict.** Planned after all other results were known, on the same test orders. Google's API had no training on this shop. Here the GBM and the regression learn from fewer past purchases, 20 random samples of each size, and the GBM's settings are chosen anew within each sample.
+
+Google's rank correlation with the true odds is 0.73. The trained models, averaged over the samples:
+
+| Past purchases | Returned | GBM | GBM, minus Google | regression, ledger and track record | regression, ledger and track record, minus Google |
+|---|---|---|---|---|---|
+| 50 | 8 | 0.45 (0.19 to 0.61) | -0.29 (-0.71 to -0.07) | 0.32 (0.04 to 0.49) | -0.42 (-1.04 to -0.16) |
+| 100 | 14 | 0.54 (0.42 to 0.65) | -0.19 (-0.64 to -0.06) | 0.41 (0.31 to 0.56) | -0.33 (-0.64 to -0.15) |
+| 200 | 28 | 0.57 (0.46 to 0.67) | -0.17 (-0.41 to -0.02) | 0.44 (0.31 to 0.62) | -0.29 (-0.54 to -0.09) |
+| 500 | 69 | 0.66 (0.60 to 0.70) | -0.07 (-0.20 to -0.01) | 0.56 (0.51 to 0.64) | -0.17 (-0.39 to -0.03) |
+| 1,000 | 141 | 0.69 (0.65 to 0.72) | -0.04 (-0.11 to +0.00) | 0.61 (0.50 to 0.70) | -0.12 (-0.31 to -0.01) |
+| 2,000 | 285 | 0.71 (0.69 to 0.73) | -0.02 (-0.06 to +0.02) | 0.68 (0.64 to 0.72) | -0.05 (-0.12 to +0.02) |
+| 4,000 | 577 | 0.73 (0.72 to 0.74) | -0.003 (-0.03 to +0.02) | 0.72 (0.70 to 0.73) | -0.02 (-0.07 to +0.02) |
+| 8,000 | 1,145 | 0.74 (0.73 to 0.74) | +0.003 (-0.02 to +0.03) | 0.73 (0.72 to 0.74) | -0.003 (-0.03 to +0.02) |
+| 16,019 | 2,292 | 0.74 (0.74 to 0.74) | +0.01 (-0.01 to +0.03) | 0.74 (0.74 to 0.74) | +0.004 (-0.01 to +0.02) |
+
+The range beside an average holds the middle 80% of the samples. The 95% interval of a difference allows for other test customers and another sample.
+
+**Who is clearly ahead, and with how many past purchases?**
+
+| Model | Measure | Google up to | Averages cross | Model from | Note |
+|---|---|---|---|---|---|
+| GBM | Rank correlation, all test orders | 500 | 4,000 to 8,000 | at no size | too close to call at 1,000: the interval ends within 0.002 of zero |
+| GBM | Rank correlation, ordinary orders | 200 | 2,000 to 4,000 | 16,019 | - |
+| GBM | AUROC on actual returns | 100 | 8,000 to 16,019 | at no size | too close to call at 200: the interval ends within 0.002 of zero |
+| regression, ledger and track record | Rank correlation, all test orders | 1,000 | 8,000 to 16,019 | at no size | - |
+| regression, ledger and track record | Rank correlation, ordinary orders | 1,000 | 4,000 to 8,000 | 16,019 | - |
+| regression, ledger and track record | AUROC on actual returns | 500 | never | at no size | - |
+
+**Limits.** The columns, like Google's requests, hold return rates from the shop's full sales record. So this is about few labelled orders to learn from, not about a shop without a record. Product's rate, steadied, which needs no trained model, reaches 0.68. The simulator's odds are mostly sums of effects, which suits the regression.
+
 ## Errors, speed and tokens
 
 | Condition | Requests | Answered | Failed | Not run | Latency, median / 95th percentile | Input tokens, average |

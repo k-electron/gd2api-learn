@@ -12,21 +12,21 @@
     },
     "viewBox": [
       320,
-      668
+      672
     ]
   },
   "components": [
     {
       "id": "source",
       "type": "database",
-      "label": "People, goods",
-      "sublabel": "written source",
+      "label": "Source",
+      "sublabel": "people, goods",
       "pos": [
-        180,
+        214,
         30
       ],
       "size": [
-        120,
+        92,
         52
       ],
       "icon": "none"
@@ -35,13 +35,13 @@
       "id": "sim",
       "type": "backend",
       "label": "Simulator",
-      "sublabel": "lives, odds, dice",
+      "sublabel": "lives, odds",
       "pos": [
-        180,
-        130
+        214,
+        122
       ],
       "size": [
-        120,
+        92,
         52
       ],
       "icon": "none"
@@ -50,13 +50,13 @@
       "id": "store",
       "type": "database",
       "label": "Shop records",
-      "sublabel": "what it can see",
+      "sublabel": "what a shop would know",
       "pos": [
-        34,
-        240
+        14,
+        226
       ],
       "size": [
-        118,
+        176,
         52
       ],
       "icon": "none"
@@ -65,13 +65,13 @@
       "id": "truth",
       "type": "database",
       "label": "Truth",
-      "sublabel": "odds, outcome",
+      "sublabel": "odds, results",
       "pos": [
-        180,
-        240
+        214,
+        226
       ],
       "size": [
-        120,
+        92,
         52
       ],
       "icon": "none"
@@ -79,14 +79,29 @@
     {
       "id": "view",
       "type": "security",
-      "label": "Requests",
-      "sublabel": "built from it",
+      "label": "Request",
+      "sublabel": "as text",
       "pos": [
-        34,
-        340
+        14,
+        318
       ],
       "size": [
-        118,
+        70,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "rows",
+      "type": "security",
+      "label": "Row",
+      "sublabel": "of a table",
+      "pos": [
+        92,
+        318
+      ],
+      "size": [
+        98,
         52
       ],
       "icon": "none"
@@ -94,29 +109,44 @@
     {
       "id": "api",
       "type": "external",
-      "label": "Google's API",
+      "label": "Google",
       "sublabel": "answers",
       "pos": [
-        34,
-        440
+        14,
+        410
       ],
       "size": [
-        118,
+        70,
         52
       ],
       "icon": "none"
     },
     {
-      "id": "base",
+      "id": "gbm",
       "type": "backend",
-      "label": "Rivals",
-      "sublabel": "simple, and GBM",
+      "label": "Regression",
+      "sublabel": "and GBM",
       "pos": [
-        34,
-        540
+        92,
+        410
       ],
       "size": [
-        118,
+        98,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "all",
+      "type": "database",
+      "label": "Four ratings",
+      "sublabel": "the fourth combines two",
+      "pos": [
+        14,
+        502
+      ],
+      "size": [
+        176,
         52
       ],
       "icon": "none"
@@ -125,13 +155,13 @@
       "id": "score",
       "type": "backend",
       "label": "Scoring",
-      "sublabel": "first meeting",
+      "sublabel": "they meet",
       "pos": [
-        180,
-        490
+        214,
+        502
       ],
       "size": [
-        120,
+        92,
         52
       ],
       "icon": "none"
@@ -140,13 +170,13 @@
       "id": "report",
       "type": "frontend",
       "label": "Report",
-      "sublabel": "text and charts",
+      "sublabel": "and charts",
       "pos": [
-        180,
-        590
+        214,
+        594
       ],
       "size": [
-        120,
+        92,
         52
       ],
       "icon": "none"
@@ -159,8 +189,10 @@
       "wraps": [
         "store",
         "view",
+        "rows",
         "api",
-        "base"
+        "gbm",
+        "all"
       ],
       "pad": 8
     },
@@ -182,7 +214,9 @@
       "id": "source-sim",
       "from": "source",
       "to": "sim",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "sim-store",
@@ -196,24 +230,61 @@
       "id": "sim-truth",
       "from": "sim",
       "to": "truth",
-      "label": "truth"
+      "label": "truth",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "store-view",
       "from": "store",
       "to": "view",
-      "label": "only this",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "store-rows",
+      "from": "store",
+      "to": "rows",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "view-api",
       "from": "view",
       "to": "api",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "api-score",
+      "id": "rows-gbm",
+      "from": "rows",
+      "to": "gbm",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "api-all",
       "from": "api",
+      "to": "all",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "gbm-all",
+      "from": "gbm",
+      "to": "all",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "all-score",
+      "from": "all",
       "to": "score",
       "variant": "emphasis",
       "fromSide": "right",
@@ -222,27 +293,17 @@
     {
       "id": "truth-score",
       "from": "truth",
-      "to": "score"
-    },
-    {
-      "id": "store-base",
-      "from": "store",
-      "to": "base",
-      "fromSide": "left",
-      "toSide": "left"
-    },
-    {
-      "id": "base-score",
-      "from": "base",
       "to": "score",
-      "fromSide": "right",
-      "toSide": "left"
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "score-report",
       "from": "score",
       "to": "report",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     }
   ]
 }

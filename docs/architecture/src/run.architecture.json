@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "parentHref": "index.html#run",
-    "title": "A run, start to report",
+    "title": "Two runs, one report",
     "locale": "en",
     "output": "run.html",
     "quality_profile": "showcase",
@@ -17,76 +17,76 @@
   },
   "components": [
     {
-      "id": "load",
-      "type": "backend",
-      "label": "Load the items",
-      "sublabel": "requests to send",
+      "id": "r1",
+      "type": "database",
+      "label": "Test orders",
+      "sublabel": "run 1: 4,500",
       "pos": [
         12,
         14
       ],
       "size": [
-        160,
+        126,
         52
       ],
       "icon": "none"
     },
     {
-      "id": "pool",
-      "type": "backend",
-      "label": "Four workers",
-      "sublabel": "one shared client",
+      "id": "r2",
+      "type": "database",
+      "label": "Past purchases",
+      "sublabel": "run 2: 3,000",
+      "pos": [
+        158,
+        14
+      ],
+      "size": [
+        126,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "work",
+      "type": "security",
+      "label": "Four workers, one client",
+      "sublabel": "keeps the limits, saves answers",
       "pos": [
         12,
         106
       ],
       "size": [
-        160,
+        272,
         52
       ],
       "icon": "none"
     },
     {
-      "id": "ask",
-      "type": "security",
-      "label": "Client",
-      "sublabel": "cache, quota, send",
+      "id": "a1",
+      "type": "database",
+      "label": "Run 1",
+      "sublabel": "answers",
       "pos": [
         12,
         198
       ],
       "size": [
-        160,
+        84,
         52
       ],
       "icon": "none"
     },
     {
-      "id": "save",
+      "id": "a2",
       "type": "database",
-      "label": "Run folder",
-      "sublabel": "every answer",
+      "label": "Run 2",
+      "sublabel": "answers",
       "pos": [
-        12,
-        290
+        106,
+        198
       ],
       "size": [
-        160,
-        52
-      ],
-      "icon": "none"
-    },
-    {
-      "id": "report",
-      "type": "frontend",
-      "label": "Report",
-      "sublabel": "can be rebuilt",
-      "pos": [
-        12,
-        382
-      ],
-      "size": [
-        160,
+        84,
         52
       ],
       "icon": "none"
@@ -97,26 +97,56 @@
       "label": "Stopped",
       "sublabel": "quota, crash",
       "pos": [
-        204,
+        200,
         198
       ],
       "size": [
-        104,
+        84,
         52
       ],
       "icon": "none"
     },
     {
-      "id": "again",
-      "type": "frontend",
-      "label": "Continue",
-      "sublabel": "only the rest",
+      "id": "learn",
+      "type": "backend",
+      "label": "Combine",
+      "sublabel": "GBM + Google",
       "pos": [
-        204,
-        106
+        78,
+        290
       ],
       "size": [
-        104,
+        84,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "gbm",
+      "type": "backend",
+      "label": "Regression",
+      "sublabel": "and GBM",
+      "pos": [
+        186,
+        290
+      ],
+      "size": [
+        98,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "report",
+      "type": "frontend",
+      "label": "One report",
+      "sublabel": "scores all four contestants",
+      "pos": [
+        12,
+        382
+      ],
+      "size": [
+        272,
         52
       ],
       "icon": "none"
@@ -124,53 +154,89 @@
   ],
   "connections": [
     {
-      "id": "load-pool",
-      "from": "load",
-      "to": "pool",
-      "label": "all",
-      "variant": "emphasis"
+      "id": "r1-work",
+      "from": "r1",
+      "to": "work",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "pool-ask",
-      "from": "pool",
-      "to": "ask",
-      "label": "one each",
-      "variant": "emphasis"
+      "id": "r2-work",
+      "from": "r2",
+      "to": "work",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "ask-save",
-      "from": "ask",
-      "to": "save",
-      "label": "answer",
-      "variant": "emphasis"
+      "id": "work-a1",
+      "from": "work",
+      "to": "a1",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "save-report",
-      "from": "save",
-      "to": "report",
-      "label": "score",
-      "variant": "emphasis"
+      "id": "work-a2",
+      "from": "work",
+      "to": "a2",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "ask-stop",
-      "from": "ask",
+      "id": "work-stop",
+      "from": "work",
       "to": "stop",
-      "fromSide": "right",
-      "toSide": "left"
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "stop-again",
+      "id": "stop-work",
       "from": "stop",
-      "to": "again",
-      "variant": "dashed"
+      "to": "work",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "right"
     },
     {
-      "id": "again-pool",
-      "from": "again",
-      "to": "pool",
-      "variant": "dashed",
+      "id": "a2-learn",
+      "from": "a2",
+      "to": "learn",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "gbm-learn",
+      "from": "gbm",
+      "to": "learn",
       "fromSide": "left",
       "toSide": "right"
+    },
+    {
+      "id": "a1-report",
+      "from": "a1",
+      "to": "report",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "learn-report",
+      "from": "learn",
+      "to": "report",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "gbm-report",
+      "from": "gbm",
+      "to": "report",
+      "fromSide": "bottom",
+      "toSide": "top"
     }
   ]
 }

@@ -20,7 +20,7 @@ number cannot be computed. A source is a condition (`full`, `raw`, ...) or a sim
                  mark was met and only this check kept the verdict at undecided. null when nothing could be judged
   scores         {source: n, likelihood (average), auroc, rank, skill, brier, gap, bias}
   effects        condition a minus condition b on the same orders: rank, auroc, gap
-  calibration    {condition: totals, buckets by likelihood: n, likelihood, true_odds, came_back, miss}
+  calibration    {source: totals, buckets by likelihood: n, likelihood, true_odds, came_back, miss}
   distributions  {source: {came_back, kept: n, quantiles, histogram (share of weight in 20 equal bins)}}
   caught         {share: 0.01 to 1, sources: {source: share of all returns among the riskiest orders}}
   pairs          {source: {main, hinted, clean, both, none: n, rate, ci, minus_rule}}: unfitting customer rated
@@ -33,7 +33,8 @@ number cannot be computed. A source is a condition (`full`, `raw`, ...) or a sim
                  `steady` is 1 or -1 when likelihoods are steadily too high or too low
   gbm            the extra test of docs/shop-goals.md, added after the first results were known and apart from `verdicts`. {status: "waiting",
                  why} until a finished run on past purchases is given; then no figure of a GBM is anywhere in the file. Once
-                 {status: "ready"}: `gbm`, `gbm_control` and `gbm_google` also join `scores` and the columns of `checkouts`, and here are
+                 {status: "ready"}: `gbm`, `gbm_control` and `gbm_google` also join `scores` and the columns of `checkouts`; `gbm` and
+                 `gbm_google` join `calibration` (with `logistic_full`), `distributions`, `caught` and `splits`; and here are
                    shuffled     true in a mock run: the GBM's estimates are swapped among the orders, so its scores mean nothing
                    verdicts     G1 and G2, shaped like `verdicts`
                    learned      from past purchases: planned, complete (answers used), returns, gbm_lines (what the GBM itself learned from)
@@ -45,6 +46,21 @@ number cannot be computed. A source is a condition (`full`, `raw`, ...) or a sim
                                 [{a, b, rank, auroc, skill, brier, gap}]}: a minus b on the same orders
                    lift         {pairs, sources: {source: {lift, minus_true}}}: by how much the chance of a return is rated higher for the
                                 unfitting customer than for the fitting customer of the same product; `ceiling` holds the true lift
+  contest        for charts that compare the regression, Google (`full`), the GBM and GBM + Google; decides nothing. null while `gbm` is waiting. `gbm.shuffled` holds here too
+                   sources      the order to show them in: the four contestants, then the true odds
+                   groups       [{key, title, n, customers, enough (30 orders or more), sources: {source: rank, auroc, gap, bias, brier, skill,
+                                caught_10}, minus_gbm: {logistic_full, full, gbm_google: rank, auroc, gap}, minus_full: {gbm_google: the same},
+                                minus_regression: {full, gbm, gbm_google: the same}}]: all orders, then by fit, customer, product, and `category:<name>` for each category with 30 orders or more
+                   odds_bands   [{from, to, n, true_odds, said: {source: average likelihood}}]: orders by true odds, `to` not included except
+                                at 1; every order counts equally, and averages of an empty band are null
+  learning_curve the second extra test of docs/shop-goals.md, made by curve.py; decides nothing. null unless learning_curve.json in the run's folder was
+                 made from this run's answers and this store. For models trained on `sizes` past purchases, `draws` random samples each:
+                   google       {measure: value} of `full`; `measures`: rank, rank_usual (on ordinary orders), auroc
+                   returns      average number of returned purchases in a sample, by size
+                   models       {gbm, logistic_full: {measure: [by size: mean, low, high (10th and 90th percentile over the samples),
+                                minus_google: {value, ci (test customers and sample vary), ci_of_average (of the average over samples)}]}}
+                   reading      {model: {measure: {google_clearly_ahead_up_to, averages_cross_between, model_clearly_ahead_from, note?}}}
+                   gbm_settings {grid, chosen: [by size: how often each setting won, middle number of trees]}
   checkouts      {columns, rows}: one row per checkout, for scatter plots; `weight` restores the shop's usual mix of orders
   sections       all of report.md: blocks of {text} or {columns, rows}, whose cells hold the raw numbers
 """
@@ -59,7 +75,7 @@ import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from functools import cache, lru_cache, wraps
+from functools import cache, lru_cache, partial, wraps
 from itertools import accumulate, groupby, islice
 from operator import add, itemgetter, mul
 from pathlib import Path
@@ -918,6 +934,7 @@ class Report:
         self.memo: dict[Any, Any] = {}
         self.waiting: str | None = "it needs a finished run on past purchases, given with `--past-run`"  # why there is no GBM yet
         self.learned: dict[str, Any] = {}
+        self.learning_curve: dict[str, Any] | None = None
 
     def join_gbm(self, saved: dict[str, Any], past: dict[str, gbm.Answer], planned: int) -> None:
         """Add the GBM, alone and with Google's answers, to the orders that `full` answered. Call it before anything is computed.
@@ -1581,6 +1598,29 @@ class Report:
         return {"status": "ready", "shuffled": bool(self.meta.get("mock")), "verdicts": self.gbm_verdicts(), **self.learned,
                 "sources": self.gbm_sources(), "differences": self.gbm_differences(), "lift": self.gbm_lift()}
 
+    @once
+    def contest(self) -> dict[str, Any] | None:
+        """The contestants and their yardsticks side by side, group by group. Only shown in charts; no verdict reads it."""
+        if self.waiting:
+            return None
+        cs, groups = self.with_gbm(), []
+        held = Counter(c.category for c in cs)
+        kinds = {f"category:{k}": (k, lambda c, k=k: c.category == k) for k, n in sorted(held.items()) if n >= MIN_ORDERS}
+        for key, (title, keep) in (CONTEST_GROUPS | kinds).items():
+            part = [c for c in cs if keep(c)]
+            less = lambda a, b: {what: estimate(part, minus(MEASURES[what](a), MEASURES[what](b))) for what in ("rank", "auroc", "gap")}  # noqa: B023, E731
+            groups.append({"key": key, "title": title, "n": len(part), "customers": len({c.customer for c in part}), "enough": len(part) >= MIN_ORDERS,
+                           "sources": {x: {what: BY_DEFINITION[what] if x == CEILING and what in BY_DEFINITION else estimate(part, stat(x))
+                                           for what, stat in CONTEST_MEASURES.items()} for x in CONTEST},
+                           "minus_gbm": {x: less(x, "gbm") for x in ("logistic_full", "full", "gbm_google")}, "minus_full": {"gbm_google": less("gbm_google", "full")},
+                           "minus_regression": {x: less(x, "logistic_full") for x in ("full", "gbm", "gbm_google")}})
+        bands = []
+        for i, (low, high) in enumerate(zip(ODDS_BANDS, ODDS_BANDS[1:]), 1):
+            part = [c for c in cs if bisect_right(ODDS_BANDS, c.odds, hi=len(ODDS_BANDS) - 1) == i]
+            bands.append({"from": low, "to": high, "n": len(part), "true_odds": m.mean([c.odds for c in part]),
+                          "said": {x: m.mean([c.values["returned"][x] for c in part]) for x in CONTEST}})
+        return {"sources": CONTEST, "groups": groups, "odds_bands": bands}
+
     def against_gbm(self) -> list[str]:
         if self.waiting:
             return [f"The comparison with a GBM (gradient boosted decision trees) is waiting: {self.waiting}."]
@@ -1635,6 +1675,29 @@ class Report:
         return out + ["**Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there was little to "
                       "learn from for just the orders where Google may see something the GBM does not. And the simulator's rules are mostly sums of effects, which "
                       "suits a regression."]
+
+    def needed_history(self) -> list[str]:
+        got = self.learning_curve
+        out = ["**Exploration, not a verdict.** Planned after all other results were known, on the same test orders. Google's API had no training on this shop. "
+               f"Here the GBM and the regression learn from fewer past purchases, {got['draws']} random samples of each size, and the GBM's settings are "
+               "chosen anew within each sample.", "",
+               f"Google's rank correlation with the true odds is {two(got['google']['rank'])}. The trained models, averaged over the samples:"]
+        rows = [[f"{size:,}", Shown(f"{back:,.0f}", back), *(x for name in got["models"] for r in [got["models"][name]["rank"][i]] for x in (
+                    mix("{mean} ({low} to {high})", **{k: two(r[k]) for k in ("mean", "low", "high")}), cell(r["minus_google"]["value"], r["minus_google"]["ci"], signed)))]
+                for i, (size, back) in enumerate(zip(got["sizes"], got["returns"]))]
+        out += table(["Past purchases", "Returned", *(x for s in got["models"] for x in (name(s), f"{name(s)}, minus Google"))], rows)
+        out += ["The range beside an average holds the middle 80% of the samples. The 95% interval of a difference allows for other test customers and another sample.", "",
+                "**Who is clearly ahead, and with how many past purchases?**"]
+        at = lambda x: "at no size" if x is None else f"{x:,}"  # noqa: E731
+        crossing = lambda r: " to ".join(map(at, r["averages_cross_between"])) if r["averages_cross_between"] else (  # noqa: E731
+            "more than once" if "averages cross" in r.get("note", "") else "never")
+        out += table(["Model", "Measure", "Google up to", "Averages cross", "Model from", "Note"], [
+            [name(s), title, at(r["google_clearly_ahead_up_to"]), crossing(r),
+             at(r["model_clearly_ahead_from"]), r.get("note", "-")] for s in got["models"] for k, title in CURVE_MEASURES.items() for r in [got["reading"][s][k]]])
+        steadied = estimate(self.on("returned", "product_shrunk"), rank("product_shrunk")).value
+        return out + ["**Limits.** The columns, like Google's requests, hold return rates from the shop's full sales record. So this is about few labelled orders to learn "
+                      f"from, not about a shop without a record. {name('product_shrunk').capitalize()}, which needs no trained model, reaches {two(steadied)}. The simulator's odds are "
+                      "mostly sums of effects, which suits the regression."]
 
     # 6 ---------------------------------------------------------------------------------------
 
@@ -1888,7 +1951,7 @@ class Report:
             ("Out-of-character orders", self.atypical), ("What the model infers about the customer", self.persona),
             ("Does it lean on stereotypes?", self.stereotypes), ("Are errors spread evenly over customers?", self.evenness),
             ("Does \"atypical\" feed the return estimate?", self.link), ("All sources, all measures", self.comparison),
-            (EXTRA, self.against_gbm),
+            (EXTRA, self.against_gbm), *([(HISTORY, self.needed_history)] if self.learning_curve else []),
             ("Errors, speed and tokens", self.behaviour), ("Limits", lambda: LIMITS))]
 
     def notice(self) -> str | None:
@@ -1935,7 +1998,7 @@ class Report:
         main, simple = [c for c in MAIN if c in conditions], ["logistic", "logistic_full"]
         blocks = [{"title": title + self.tag(), "blocks": [x.data if isinstance(x, Table) else {"text": str(x)} for x in body if x.strip()]}
                   for title, body in self.sections()]
-        joined = () if self.waiting else GBM
+        joined, rivals = ((), ()) if self.waiting else (GBM, ("gbm", "gbm_google"))
         rows = [[*(c.values["returned"].get(s) for s in ("full", "raw", "logistic_full")), c.odds, c.returned, c.kind, c.tenure, c.age, c.category,
                  *(c.values["atypical"].get(s) for s in ("full", "raw")), c.weight,
                  *(c.values["returned"].get(s) for s in joined)] for c in self.cases.values()]
@@ -1952,17 +2015,17 @@ class Report:
             "verdicts": self.verdicts(),
             "scores": {s: self.scores(s) for s in [*conditions, *self.simple]},
             "effects": [{"what": what, "a": a, "b": b, "side_test": (what, a, b) in SIDE_TESTS} | self.effect(a, b) for what, a, b in EFFECTS + SIDE_TESTS],
-            "calibration": {c: self.calibration(c) for c in main},
-            "distributions": {s: self.distribution(s) for s in [*main, "logistic_full", CEILING]} if self.main else {},
-            "caught": {"share": [k / 100 for k in range(1, 101)], "sources": {s: self.curve(s) for s in [*main, *simple, CEILING]} | {
+            "calibration": {s: self.calibration(s) for s in [*main, *(("logistic_full", *rivals) if rivals else ())]},
+            "distributions": {s: self.distribution(s) for s in [*main, "logistic_full", CEILING, *rivals]} if self.main else {},
+            "caught": {"share": [k / 100 for k in range(1, 101)], "sources": {s: self.curve(s) for s in [*main, *simple, CEILING, *rivals]} | {
                 "random": [k / 100 for k in range(1, 101)]}} if self.main else None,
             "pairs": {s: self.pairs(s) for s in spotters},
             "atypical": {s: self.spotting(s) for s in [*spotters, *([ORDER_ALONE] if self.scored(ORDER_ALONE) else [])]},
             "persona": self.persona_scores(),
             "stereotypes": {s: self.by_type(s) for s in ([self.atypical_main, RULE] if self.atypical_main else [])},
-            "splits": {split: {want: {s: self.group(s, split, want) for s in dict.fromkeys([self.main, "logistic_full"]) if s} for want in wants}
+            "splits": {split: {want: {s: self.group(s, split, want) for s in dict.fromkeys([self.main, "logistic_full", *rivals]) if s} for want in wants}
                        for split, (_, wants) in SPLITS.items()},
-            "gbm": self.gbm_data(),
+            "gbm": self.gbm_data(), "contest": self.contest(), "learning_curve": self.learning_curve,
             "checkouts": {"columns": ["full", "raw", "logistic_full", "true_odds", "returned", "kind", "tenure", "product_age", "category",
                                       "atypical_full", "atypical_raw", "weight", *joined], "rows": rows},
             "sections": blocks,
@@ -1990,6 +2053,8 @@ QUESTIONS = (  # question, holds up if, falls short if: word for word from docs/
      "above 10 points, or steadily too high or too low, for either of them"),
 )
 EXTRA = "An extra test: Google against a GBM"
+HISTORY = "A second extra test: how much history does a trained model need?"
+CURVE_MEASURES = {"rank": "Rank correlation, all test orders", "rank_usual": "Rank correlation, ordinary orders", "auroc": "AUROC on actual returns"}
 GBM_QUESTIONS = (  # likewise, from "An extra test"
     ("Does Google (`full`) keep up with a GBM trained on the shop's past?", "rank correlation with the true odds at least level with the GBM",
      "clearly below the GBM"),
@@ -1999,9 +2064,20 @@ GBM_COMPARED = (("full", "gbm"), ("gbm", "logistic_full"), ("gbm_google", "gbm_c
 GBM_GROUPS: dict[str, tuple[str, Callable[[Case], bool]]] = {
     "all": ("All test orders", lambda c: True), "out_of_character": ("Out of character", lambda c: c.atypical),
     "new_customers": ("New customers", lambda c: c.tenure == "new"), "new_products": ("New products", lambda c: c.age == "launch")}
+CONTEST = ("logistic_full", "full", "gbm", "gbm_google", CEILING)
+CONTEST_GROUPS: dict[str, tuple[str, Callable[[Case], bool]]] = {
+    "all": GBM_GROUPS["all"], "usual": ("Usual orders", lambda c: not c.atypical),
+    "out_of_character": ("Out-of-character orders", GBM_GROUPS["out_of_character"][1]),
+    "new_customers": GBM_GROUPS["new_customers"], "medium_customers": ("Customers with some history", lambda c: c.tenure == "medium"),
+    "established_customers": ("Long-standing customers", lambda c: c.tenure == "established"),
+    "new_products": GBM_GROUPS["new_products"], "young_products": ("Products in their first year", lambda c: c.age == "young"),
+    "established_products": ("Established products", lambda c: c.age == "established")}
+ODDS_BANDS = (0, 0.05, 0.1, 0.2, 0.3, 0.5, 1)
 VALIDATION = ("learned_lines", "learned_until", "scored_lines", "scored_returns", "scored_from", "scored_until", "gbm", "logistic_full", "store_rate",
               "gbm_minus_logistic_full")  # of the figures in gbm.json, which also hold everything that was tried
 MEASURES = {"rank": rank, "auroc": auc, "skill": skill, "brier": brier, "gap": gap}
+CONTEST_MEASURES = MEASURES | {"bias": bias, "caught_10": partial(caught, share=0.1)}
+BY_DEFINITION = {"rank": Estimate(1.0), "gap": Estimate(0.0), "bias": Estimate(0.0)}  # of the true odds against themselves
 MEASURE_NAMES = {"rank": "Rank correlation", "auroc": "AUROC", "skill": "Skill", "gap": "Gap to true odds"}  # shown in report.md
 READING = [
     "- **All.** *Better than guessing* means a rank correlation with the true odds above zero, or more than 50% of pairs right, with an "
@@ -2126,6 +2202,7 @@ class NotReady(Exception):
     """Why the comparison with a GBM cannot be shown yet."""
 
 
+LEARNING_CURVE = "learning_curve.json"  # in a run folder: made by curve.py
 PAST_RUN = "past_run.json"  # in a run folder: which run on past purchases belongs to it
 
 
@@ -2192,17 +2269,33 @@ def _add_gbm(report: Report, run_dir: Path, past_run: Path | None, shop_dir: Pat
             write_atomic(note, json.dumps({"past_run": os.path.relpath(chosen.resolve(), run_dir.resolve())}) + "\n")
 
 
+def curve_of(run_dir: Path, meta: dict[str, Any], shop_dir: Path) -> dict[str, Any] | None:
+    """What curve.py found, if it was made from the answers of this run and from this store."""
+    path = run_dir / LEARNING_CURVE
+    if meta.get("mock") or not path.exists():
+        return None
+    got = json.loads(path.read_text(encoding="utf-8"))
+    now = {"run": meta["run"], "requests_hash": meta.get("requests_hash"), "store_hash": gbm.store_hash(shop_dir / "store")}
+    return got if all(got.get(k) == v for k, v in now.items()) else None
+
+
+def open_report(run_dir: Path, shop_dir: Path = SHOP_DIR) -> Report:
+    """The run's answers beside the truth and the simple methods, without the GBM."""
+    meta = _meta(run_dir)
+    items = live.items_of(run_dir, meta, shop_dir / "store")
+    got = m.best_results(read_answers(run_dir / "results.jsonl"))
+    # In the order of the items, so that a run that was stopped and continued scores exactly like one that was not.
+    return Report(items, [got[i.id] for i in items if i.id in got], meta, *load_cases(shop_dir))
+
+
 def write_shop_report(run_dir: str | Path, shop_dir: str | Path = SHOP_DIR, past_run: str | Path | None = None) -> Path:
     """Write report.md and report.json into the run folder, finished or not; returns the path of report.md.
 
     `past_run` is a finished run on past purchases: it adds the comparison with a GBM, to later reports of the same run too.
     """
     run_dir, shop_dir = Path(run_dir), Path(shop_dir)
-    meta = _meta(run_dir)
-    items = live.items_of(run_dir, meta, shop_dir / "store")
-    got = m.best_results(read_answers(run_dir / "results.jsonl"))
-    # In the order of the items, so that a run that was stopped and continued scores exactly like one that was not.
-    report = Report(items, [got[i.id] for i in items if i.id in got], meta, *load_cases(shop_dir))
+    report = open_report(run_dir, shop_dir)
+    report.learning_curve = curve_of(run_dir, report.meta, shop_dir)
     _add_gbm(report, run_dir, Path(past_run) if past_run else None, shop_dir)
     path = run_dir / "report.md"
     write_atomic(path, report.build())

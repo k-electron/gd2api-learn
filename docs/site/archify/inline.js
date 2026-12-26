@@ -26,13 +26,19 @@ if (new URLSearchParams(location.search).get("inline") === "1" && window.parent 
     [data-inline="small"] .toolbar { position: fixed; inset: auto 0 0; display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center;
       width: 100%; max-width: none; height: 48px; margin: 0; padding: 0 4px 0 12px; }
     [data-inline="small"] #btn-present { display: flex; align-items: center; justify-content: center; width: 48px; height: 44px; }
-    .what { font: 14px/1.3 system-ui, sans-serif; color: var(--text-muted); }
-    @media (max-width: 300px) { .what { font-size: 12px; } }  /* a frame on the narrowest phones: three lines must fit */
+    .what { font: 14px/1.2 system-ui, sans-serif; color: var(--text-muted); }
     [data-inline="big"] .what, html:not([data-inline]) .what { display: none; }
   </style>`);
 
   // The bar below the drawing says what the chosen box is connected to. Archify's own card would cover the drawing.
   const describe = (bar) => {
+    say(bar);
+    for (let size = 14; size >= 11; size--) {  // on a phone, a long list of names must still fit the bar
+      bar.style.fontSize = `${size}px`;
+      if (bar.offsetHeight <= 48) break;
+    }
+  };
+  const say = (bar) => {
     const id = Archify.focus.active();
     const name = (key) => document.querySelector(`[data-node-id="${CSS.escape(key)}"]`)?.dataset.nodeLabel ?? key;
     const names = (keys) => [...new Set(keys)].map(name).join(", ");

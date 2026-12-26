@@ -18,30 +18,15 @@
   "components": [
     {
       "id": "a",
-      "type": "external",
-      "label": "Google",
-      "sublabel": "answers",
+      "type": "frontend",
+      "label": "Four contestants",
+      "sublabel": "a likelihood for each order",
       "pos": [
         12,
         14
       ],
       "size": [
-        92,
-        52
-      ],
-      "icon": "none"
-    },
-    {
-      "id": "b",
-      "type": "backend",
-      "label": "Rivals",
-      "sublabel": "answers",
-      "pos": [
-        114,
-        14
-      ],
-      "size": [
-        92,
+        192,
         52
       ],
       "icon": "none"
@@ -49,14 +34,14 @@
     {
       "id": "t",
       "type": "database",
-      "label": "Truth",
-      "sublabel": "odds",
+      "label": "True odds",
+      "sublabel": "of each order",
       "pos": [
-        216,
+        212,
         14
       ],
       "size": [
-        92,
+        96,
         52
       ],
       "icon": "none"
@@ -64,8 +49,8 @@
     {
       "id": "cmp",
       "type": "backend",
-      "label": "Compare in groups",
-      "sublabel": "distance, order, pairs",
+      "label": "Compare with the true odds",
+      "sublabel": "in groups: distance and order",
       "pos": [
         12,
         106
@@ -95,7 +80,7 @@
       "id": "marks",
       "type": "security",
       "label": "Meet the pass mark?",
-      "sublabel": "marks written down before the run",
+      "sublabel": "marks written down in advance",
       "pos": [
         12,
         290
@@ -159,13 +144,6 @@
       "toSide": "top"
     },
     {
-      "id": "b-cmp",
-      "from": "b",
-      "to": "cmp",
-      "fromSide": "bottom",
-      "toSide": "top"
-    },
-    {
       "id": "t-cmp",
       "from": "t",
       "to": "cmp",
@@ -177,13 +155,17 @@
       "id": "cmp-luck",
       "from": "cmp",
       "to": "luck",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "luck-marks",
       "from": "luck",
       "to": "marks",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "marks-up",

@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "parentHref": "index.html#publish",
-    "title": "From the run to this website",
+    "title": "From the runs to this website",
     "locale": "en",
     "output": "publish.html",
     "quality_profile": "showcase",
@@ -19,14 +19,29 @@
     {
       "id": "res",
       "type": "database",
-      "label": "Answers so far",
-      "sublabel": "results.jsonl",
+      "label": "Answers",
+      "sublabel": "both runs",
       "pos": [
         12,
         14
       ],
       "size": [
-        138,
+        80,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "gbm",
+      "type": "database",
+      "label": "Estimates",
+      "sublabel": "regression, GBM",
+      "pos": [
+        100,
+        14
+      ],
+      "size": [
+        122,
         52
       ],
       "icon": "none"
@@ -35,13 +50,13 @@
       "id": "truth",
       "type": "database",
       "label": "Truth",
-      "sublabel": "hidden side",
+      "sublabel": "true odds",
       "pos": [
-        170,
+        230,
         14
       ],
       "size": [
-        138,
+        78,
         52
       ],
       "icon": "none"
@@ -49,8 +64,8 @@
     {
       "id": "watch",
       "type": "backend",
-      "label": "gd2 shop watch",
-      "sublabel": "scores them again and again",
+      "label": "gd2 shop report, or watch",
+      "sublabel": "one scoring code for all four",
       "pos": [
         12,
         102
@@ -80,7 +95,7 @@
       "id": "git",
       "type": "external",
       "label": "Commit and push",
-      "sublabel": "done by a separate script",
+      "sublabel": "a separate step",
       "pos": [
         12,
         278
@@ -110,7 +125,7 @@
       "id": "page",
       "type": "frontend",
       "label": "Results page",
-      "sublabel": "looks for news every 2 minutes",
+      "sublabel": "states nothing that is not in the file",
       "pos": [
         12,
         454
@@ -132,6 +147,14 @@
       "toSide": "top"
     },
     {
+      "id": "gbm-watch",
+      "from": "gbm",
+      "to": "watch",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
       "id": "truth-watch",
       "from": "truth",
       "to": "watch",
@@ -142,25 +165,33 @@
       "id": "watch-json",
       "from": "watch",
       "to": "json",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "json-git",
       "from": "json",
       "to": "git",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "git-pages",
       "from": "git",
       "to": "pages",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "pages-page",
       "from": "pages",
       "to": "page",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     }
   ]
 }
