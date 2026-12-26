@@ -488,6 +488,42 @@ Scoring joins truth afterwards.
   - Too little data, or the same answer for every order where a ranking is needed, means undecided.
   - A 95% interval misses about 1 time in 20, so with seven questions one lucky verdict would be no surprise.
 
+## GBM
+
+The strongest rival for a table: gradient boosted trees, by LightGBM. The plan is in [shop-goals.md](shop-goals.md), "An extra test".
+Code: `gbm.py`, `richer.py`. `python -m gd2.shop.gbm` trains it and writes `data/shop/gbm.json`. Reports read that file and
+need no LightGBM; a changed store makes it invalid.
+
+- **Learns from** the 16,019 purchases that `logistic_full` learns from, with the same outcomes. Each row holds what the store knew when
+  the line was ordered. As for the regressions, only the store-wide return rate that steadies small counts and the list of categories
+  are fixed at the first checkout.
+- **Columns.** `present`: those of `logistic_full`, `never_bought` and `unusual_share`. `richer`: these and 55 more, such as counts beside
+  rates, recent activity, usual price and discount, sizes kept and sent back, return reasons, the product's latest months, its
+  shelf and the version before it, and codes for category, subcategory and region. Loyalty tier is left out: the store keeps
+  only today's, which later purchases may have changed.
+- **Chosen on past purchases only.** Learn from what was settled by July 2025 (11,295 lines), score by log loss on August 2025 to July 2026
+  (4,390 lines, 626 returns). For each set of columns 36 settings: 2 to 63 leaves, weak or strong regularisation, a quarter, half or all
+  of the columns per tree. The number of trees comes from the same score. `richer` is taken if its log loss is lower at all.
+- **Outcome:** `present`, with two leaves per tree, so a sum of single effects without interactions. On that year:
+
+  | | Log loss | AUROC |
+  |---|---|---|
+  | GBM, `present` columns (used) | 0.3451 | 0.772 |
+  | GBM, `richer` columns | 0.3484 | 0.769 |
+  | GBM, `richer` without the three codes | 0.3453 | 0.773 |
+  | `logistic_full` | 0.3453 | 0.771 |
+  | the same regression on the `richer` columns, without the codes | 0.3468 | 0.769 |
+  | store-wide rate | 0.4097 | 0.500 |
+
+  The GBM and the regression are level: the difference is -0.0002 in log loss, 95% interval -0.0025 to +0.0019, by customer. The GBM's figures are
+  slightly flattered, because the choice was made on the same lines.
+- **Estimates:** for the checkouts, from a model that learned from all 16,019 lines. For past purchases, from one of five copies, the one
+  that has not seen the customer (`past`, the last 13 months).
+- **With Google's answers** (`gbm.stack`): two ridge regressions learned on the past purchases that Google answered. `gbm_control` sees the
+  GBM's estimate, `gbm_google` also Google's chance of a return, its risk score and its chance that the order is out of character. The
+  control ranks orders exactly as the GBM does.
+- **Repeatable:** fixed seeds, one thread. The file names the LightGBM version that made it; another may differ.
+
 ## What this can and cannot show
 
 It can show whether the model picks up patterns in a purchase ledger that we put there. It cannot show

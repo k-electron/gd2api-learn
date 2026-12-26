@@ -134,3 +134,16 @@ differences on actual returns (AUROC and skill), and on out-of-character orders.
 **Known limits, in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so
 there is little to learn from for just the orders where Google sees something the GBM may not. The rules of the
 simulator are mostly sums of effects, which suits a regression; a GBM may not beat it here.
+
+**Before scoring (2026-12-26).** No test order had been scored by the GBM when this was written; everything here is about past purchases.
+
+- **Why:** the first GBM ended with two leaves per tree, on columns made for a regression. That invites the objection that it was held back.
+- **Tried:** 2, 4, 8, 16, 31 and 63 leaves, and a richer set of 85 columns instead of 30. Learned on purchases settled by July 2025, scored
+  on the year after, 4,390 purchases.
+- **Rule, fixed before trying:** take the richer columns if their log loss is lower at all, otherwise keep the present ones.
+- **Outcome:** the present columns stay, and so does every estimate. More leaves did not help (log loss 0.3451 with 2, 0.3458 with 8, 0.3475
+  with 63). The richer columns did worse (0.3484; difference +0.0033, 95% interval +0.0007 to +0.0061).
+- **Checked afterwards:** the codes for category, subcategory and region caused most of that. Without them the richer set is level with the present one
+  (0.3453; +0.0002, -0.0018 to +0.0022), and still not lower. Adding one group of columns at a time, on a smaller grid, moved the log loss by
+  0.0003 at most in the better direction (the customer's counts). That is within noise, and it was not used.
+- **Level with the regression too:** 0.3451 against 0.3453. On these columns there is little left for a GBM to find.

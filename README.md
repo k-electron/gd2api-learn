@@ -46,7 +46,11 @@ gd2 shop report --run-dir runs/<folder>  # at any time, also while the run is go
 gd2 shop watch --run-dir runs/<folder> --every 15m --to docs/site  # keep the results page's data current
 gd2 shop plan --past     # the same for 3,000 past purchases, for a model that learns how to use the answers
 gd2 shop eval --past     # ask them, into runs/live-shop-past-<stamp>; continue with --run-dir as above; no report
+python -m gd2.shop.gbm   # train the rival model (LightGBM) again: 2-3 minutes, needed only when the store changes
 ```
+
+Only that last command needs machine-learning libraries: `pip install -e '.[ml]'`, which `.[dev]` includes. Its estimates are kept
+in `data/shop/gbm.json`, so reports work without them.
 
 Add `--condition full` (repeatable) to pick what the model gets to see.
 

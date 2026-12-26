@@ -11,6 +11,7 @@ import sys
 from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime, timedelta
+from statistics import median
 
 import pytest
 
@@ -80,6 +81,7 @@ def before(store, now):
 
 
 def test_columns_hold_nothing_later_than_the_line(store, table):
+    """All columns, the richer set included."""
     lines = [table.settled[4000], table.settled[9000], table.settled[-1], table.checkouts[450]]
     for x in lines:
         then = Table(before(store, x.at), x.at)
@@ -87,8 +89,33 @@ def test_columns_hold_nothing_later_than_the_line(store, table):
         # The two things fixed at the first checkout for every line, as for the regressions.
         then.base, then.categories = table.base, table.categories
         then.track = TrackRecord(store.products, before(store, x.at).product_months, then.orders, table.base)
-        assert then.row(x) == table.row(x)
-        assert len(table.row(x)) == len(table.names)
+        assert dict(zip(table.names["richer"], then.row(x), strict=True)) == dict(zip(table.names["richer"], table.row(x), strict=True))
+
+
+def test_richer_columns_say_what_their_names_say(store, table):
+    """Some of them, counted again from the raw records."""
+    x = next(x for x in reversed(table.settled) if x.size and x.product["predecessor_sku"]
+             and table.track.counts(x.product["sku"], x.at)[0] > 20 and sum(y.returned_by(x.at) for y in table.by_customer[x.customer]) > 3)
+    row = dict(zip(table.names["richer"], table.row(x)))
+    orders = [o for o in store.orders if o["customer_id"] == x.customer and when(o["ordered_at"]) < x.at]
+    lines = [(o, line) for o in orders for line in o["lines"]]
+    back = [r for o, line in lines if (r := store.returns.get((o["order_id"], line["line_id"]))) and when(r["returned_at"]) < x.at]
+    year = x.at - timedelta(days=365)
+    counts = {"log_items": len(lines), "log_returns": len(back), "log_orders_365d": sum(when(o["ordered_at"]) > year for o in orders),
+              "log_returns_365d": sum(when(r["returned_at"]) > year for r in back),
+              "log_category_items": sum(store.products["-".join(line["sku"].split("-")[:4])]["category"] == x.category for _, line in lines)}
+    assert {k: round(math.expm1(row[k])) for k in counts} == counts
+    assert row["log_usual_price"] == pytest.approx(math.log(median(line["unit_price"] for _, line in lines)))
+    assert sum(row[n] for n in row if n.startswith("reason_share")) == pytest.approx(1)
+    assert 0 <= row["shelf_percentile_subcategory"] <= 1 and row["month_of_year"] == x.at.month
+
+
+def test_sets_of_columns(table):
+    x, sets = table.settled[-1], table.names
+    assert table.rows([x], "present")[0] == table.row(x)[: len(sets["present"])]
+    assert len(sets["richer"]) - len(sets["richer_no_codes"]) == 3 == len(table.kinds("richer"))
+    assert not table.kinds("present") and not table.kinds("richer_no_codes")
+    assert all(len(set(names)) == len(names) for names in sets.values())
 
 
 def test_learns_from_settled_purchases_before_the_first_checkout(table):
@@ -114,7 +141,7 @@ def test_out_of_fold_estimates_come_from_other_customers(table, monkeypatch):
     lines = table.settled[-3000:]
     whose = [x.customer for x in lines]
     asked = []
-    monkeypatch.setattr(gbm, "train", lambda rows, ys, settings: set(rows))
+    monkeypatch.setattr(gbm, "train", lambda rows, ys, settings, kinds: set(rows))
 
     def check(copy, rows):
         assert not copy & set(rows) and copy | set(rows) == set(whose)
@@ -137,15 +164,22 @@ def test_saved_file_belongs_to_this_store(table):
     assert saved["past_returned"] == [x.key for x in kept if x.returned_by(table.cutoff)]
     assert saved["learned_lines"] == len(table.settled) == 16_019
     assert all(0 < p < 1 for part in ("checkouts", "past") for p in saved[part].values())
-    assert set(saved["importance"]) == set(table.names)
+    assert set(saved["importance"]) == set(table.names[saved["columns"]])
 
 
 def test_settings_were_chosen_on_past_purchases(table):
-    validation = json.loads(gbm.SAVED.read_text())["validation"]
+    saved = load()
+    validation = saved["validation"]
     assert datetime.fromisoformat(validation["scored_until"]) <= table.cutoff - timedelta(days=30)
     assert datetime.fromisoformat(validation["learned_until"]) <= datetime.fromisoformat(validation["scored_from"]) - timedelta(days=30)
-    assert len(validation["grid"]) == len(gbm.GRID)
-    assert validation["gbm"]["log_loss"] == min(s["log_loss"] for s in validation["grid"])
+    tried = validation["column_sets"]
+    assert set(tried) == set(gbm.COLUMN_SETS)
+    for result in tried.values():
+        assert len(result["grid"]) == len(gbm.GRID)
+        assert result["log_loss"] == min(s["log_loss"] for s in result["grid"]) == min(s["log_loss"] for s in result["by_leaves"])
+    chosen = "richer" if tried["richer"]["log_loss"] < tried["present"]["log_loss"] else "present"
+    assert saved["columns"] == chosen and saved["settings"] == tried[chosen]["settings"]
+    assert validation["gbm"] == {k: tried[chosen][k] for k in ("log_loss", "auroc")}
 
 
 def test_loader_refuses_another_store(tmp_path):

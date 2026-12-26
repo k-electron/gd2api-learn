@@ -7,6 +7,7 @@
  "store_hash": "049e6fd3a819903fc6e39520d956b9dd4065438f9a9212a419cb091cf1029a03",
  "cutoff": "2026-09-02T12:06:55",
  "learned_lines": 16019,
+ "columns": "present",
  "settings": {
   "num_leaves": 2,
   "min_data_in_leaf": 20,
@@ -31,6 +32,10 @@
    "log_loss": 0.34525,
    "auroc": 0.77109
   },
+  "logistic_richer": {
+   "log_loss": 0.34682,
+   "auroc": 0.7688
+  },
   "store_rate": {
    "log_loss": 0.40965,
    "auroc": 0.5
@@ -51,368 +56,1477 @@
     ]
    }
   },
-  "grid": [
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 984,
-    "log_loss": 0.34601
+  "gbm_richer_minus_present": {
+   "log_loss": {
+    "difference": 0.00329,
+    "interval": [
+     0.00072,
+     0.00607
+    ]
    },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 641,
-    "log_loss": 0.34536
-   },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 546,
-    "log_loss": 0.34509
-   },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 987,
-    "log_loss": 0.346
-   },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 641,
-    "log_loss": 0.34532
-   },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 498,
-    "log_loss": 0.34511
-   },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 604,
-    "log_loss": 0.34624
-   },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 595,
-    "log_loss": 0.34545
-   },
-   {
-    "num_leaves": 2,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 551,
-    "log_loss": 0.34509
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 833,
-    "log_loss": 0.34671
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 279,
-    "log_loss": 0.34573
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 214,
-    "log_loss": 0.34543
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 833,
-    "log_loss": 0.3467
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 279,
-    "log_loss": 0.34573
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 214,
-    "log_loss": 0.34546
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 485,
-    "log_loss": 0.34643
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 341,
-    "log_loss": 0.34603
-   },
-   {
-    "num_leaves": 3,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 214,
-    "log_loss": 0.34541
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 529,
-    "log_loss": 0.34777
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 205,
-    "log_loss": 0.34626
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 142,
-    "log_loss": 0.34567
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 696,
-    "log_loss": 0.34794
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 205,
-    "log_loss": 0.34658
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 142,
-    "log_loss": 0.34563
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 364,
-    "log_loss": 0.3468
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 201,
-    "log_loss": 0.34645
-   },
-   {
-    "num_leaves": 6,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 143,
-    "log_loss": 0.34559
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 385,
-    "log_loss": 0.3506
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 145,
-    "log_loss": 0.34737
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 20,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 109,
-    "log_loss": 0.34621
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 413,
-    "log_loss": 0.35032
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 142,
-    "log_loss": 0.34747
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 60,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 109,
-    "log_loss": 0.34638
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.25,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 223,
-    "log_loss": 0.34819
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 0.5,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 171,
-    "log_loss": 0.34763
-   },
-   {
-    "num_leaves": 12,
-    "min_data_in_leaf": 180,
-    "feature_fraction": 1.0,
-    "lambda_l2": 10.0,
-    "learning_rate": 0.03,
-    "bagging_fraction": 0.7,
-    "trees": 114,
-    "log_loss": 0.3466
+   "auroc": {
+    "difference": -0.00304,
+    "interval": [
+     -0.00818,
+     0.00199
+    ]
    }
-  ]
+  },
+  "gbm_richer_no_codes_minus_present": {
+   "log_loss": {
+    "difference": 0.00018,
+    "interval": [
+     -0.00179,
+     0.00216
+    ]
+   },
+   "auroc": {
+    "difference": 0.00144,
+    "interval": [
+     -0.00237,
+     0.00523
+    ]
+   }
+  },
+  "column_sets": {
+   "present": {
+    "settings": {
+     "num_leaves": 2,
+     "min_data_in_leaf": 20,
+     "feature_fraction": 1.0,
+     "lambda_l2": 10.0,
+     "learning_rate": 0.03,
+     "bagging_fraction": 0.7,
+     "trees": 546
+    },
+    "log_loss": 0.34509,
+    "auroc": 0.77179,
+    "by_leaves": [
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 546,
+      "log_loss": 0.34509,
+      "auroc": 0.77179
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 209,
+      "log_loss": 0.34588,
+      "auroc": 0.77148
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 133,
+      "log_loss": 0.34578,
+      "auroc": 0.77178
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 105,
+      "log_loss": 0.34742,
+      "auroc": 0.76912
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 476,
+      "log_loss": 0.34747,
+      "auroc": 0.76886
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 476,
+      "log_loss": 0.34747,
+      "auroc": 0.76886
+     }
+    ],
+    "grid": [
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 984,
+      "log_loss": 0.34601,
+      "auroc": 0.77089
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 641,
+      "log_loss": 0.34536,
+      "auroc": 0.77204
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 546,
+      "log_loss": 0.34509,
+      "auroc": 0.77179
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 1500,
+      "log_loss": 0.34524,
+      "auroc": 0.77268
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 771,
+      "log_loss": 0.34535,
+      "auroc": 0.77238
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 758,
+      "log_loss": 0.34517,
+      "auroc": 0.77213
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 589,
+      "log_loss": 0.34743,
+      "auroc": 0.76835
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 205,
+      "log_loss": 0.34609,
+      "auroc": 0.77135
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 209,
+      "log_loss": 0.34588,
+      "auroc": 0.77148
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 637,
+      "log_loss": 0.34629,
+      "auroc": 0.77097
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 589,
+      "log_loss": 0.34639,
+      "auroc": 0.7709
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 474,
+      "log_loss": 0.34671,
+      "auroc": 0.771
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 530,
+      "log_loss": 0.34906,
+      "auroc": 0.76621
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 220,
+      "log_loss": 0.34662,
+      "auroc": 0.77062
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 133,
+      "log_loss": 0.34578,
+      "auroc": 0.77178
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 565,
+      "log_loss": 0.34692,
+      "auroc": 0.76967
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 383,
+      "log_loss": 0.34711,
+      "auroc": 0.76961
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 272,
+      "log_loss": 0.34753,
+      "auroc": 0.76981
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 383,
+      "log_loss": 0.35113,
+      "auroc": 0.76166
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 145,
+      "log_loss": 0.34787,
+      "auroc": 0.7681
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 105,
+      "log_loss": 0.34742,
+      "auroc": 0.76912
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 541,
+      "log_loss": 0.34753,
+      "auroc": 0.76874
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 385,
+      "log_loss": 0.34775,
+      "auroc": 0.76785
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 215,
+      "log_loss": 0.34801,
+      "auroc": 0.76876
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 179,
+      "log_loss": 0.35314,
+      "auroc": 0.75701
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 146,
+      "log_loss": 0.34859,
+      "auroc": 0.76605
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 99,
+      "log_loss": 0.34777,
+      "auroc": 0.76781
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 476,
+      "log_loss": 0.34747,
+      "auroc": 0.76886
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 385,
+      "log_loss": 0.34792,
+      "auroc": 0.76739
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 215,
+      "log_loss": 0.34813,
+      "auroc": 0.76881
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 159,
+      "log_loss": 0.35462,
+      "auroc": 0.75387
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 134,
+      "log_loss": 0.35033,
+      "auroc": 0.76187
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 98,
+      "log_loss": 0.35017,
+      "auroc": 0.76148
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 476,
+      "log_loss": 0.34747,
+      "auroc": 0.76886
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 385,
+      "log_loss": 0.34792,
+      "auroc": 0.76739
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 215,
+      "log_loss": 0.34813,
+      "auroc": 0.76881
+     }
+    ]
+   },
+   "richer": {
+    "settings": {
+     "num_leaves": 4,
+     "min_data_in_leaf": 20,
+     "feature_fraction": 0.25,
+     "lambda_l2": 10.0,
+     "learning_rate": 0.03,
+     "bagging_fraction": 0.7,
+     "trees": 192
+    },
+    "log_loss": 0.34838,
+    "auroc": 0.76875,
+    "by_leaves": [
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 367,
+      "log_loss": 0.34971,
+      "auroc": 0.76589
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 192,
+      "log_loss": 0.34838,
+      "auroc": 0.76875
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 142,
+      "log_loss": 0.34881,
+      "auroc": 0.76813
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 139,
+      "log_loss": 0.34911,
+      "auroc": 0.76754
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 127,
+      "log_loss": 0.35013,
+      "auroc": 0.76558
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 188,
+      "log_loss": 0.35032,
+      "auroc": 0.76541
+     }
+    ],
+    "grid": [
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 367,
+      "log_loss": 0.34971,
+      "auroc": 0.76589
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 309,
+      "log_loss": 0.35087,
+      "auroc": 0.76474
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 606,
+      "log_loss": 0.35148,
+      "auroc": 0.76383
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 353,
+      "log_loss": 0.35048,
+      "auroc": 0.76572
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 631,
+      "log_loss": 0.3514,
+      "auroc": 0.76464
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 413,
+      "log_loss": 0.35219,
+      "auroc": 0.76312
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 192,
+      "log_loss": 0.34838,
+      "auroc": 0.76875
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 151,
+      "log_loss": 0.35015,
+      "auroc": 0.76651
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 171,
+      "log_loss": 0.352,
+      "auroc": 0.76333
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 232,
+      "log_loss": 0.34963,
+      "auroc": 0.76744
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 198,
+      "log_loss": 0.35175,
+      "auroc": 0.76387
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 267,
+      "log_loss": 0.35299,
+      "auroc": 0.76235
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 142,
+      "log_loss": 0.34881,
+      "auroc": 0.76813
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 136,
+      "log_loss": 0.35062,
+      "auroc": 0.76577
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 119,
+      "log_loss": 0.35244,
+      "auroc": 0.76371
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 234,
+      "log_loss": 0.35019,
+      "auroc": 0.76593
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 163,
+      "log_loss": 0.3521,
+      "auroc": 0.76379
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 196,
+      "log_loss": 0.35361,
+      "auroc": 0.76145
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 139,
+      "log_loss": 0.34911,
+      "auroc": 0.76754
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 107,
+      "log_loss": 0.35214,
+      "auroc": 0.76394
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 124,
+      "log_loss": 0.3542,
+      "auroc": 0.76123
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 210,
+      "log_loss": 0.35024,
+      "auroc": 0.76569
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 150,
+      "log_loss": 0.35242,
+      "auroc": 0.76264
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 162,
+      "log_loss": 0.35361,
+      "auroc": 0.76019
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 127,
+      "log_loss": 0.35013,
+      "auroc": 0.76558
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 103,
+      "log_loss": 0.35309,
+      "auroc": 0.76189
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 98,
+      "log_loss": 0.35492,
+      "auroc": 0.76
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 188,
+      "log_loss": 0.35032,
+      "auroc": 0.76541
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 176,
+      "log_loss": 0.35219,
+      "auroc": 0.76263
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 164,
+      "log_loss": 0.35372,
+      "auroc": 0.75932
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 111,
+      "log_loss": 0.35258,
+      "auroc": 0.76077
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 106,
+      "log_loss": 0.35462,
+      "auroc": 0.75822
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 107,
+      "log_loss": 0.35744,
+      "auroc": 0.75366
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 188,
+      "log_loss": 0.35032,
+      "auroc": 0.76541
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 176,
+      "log_loss": 0.35219,
+      "auroc": 0.76263
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 164,
+      "log_loss": 0.35372,
+      "auroc": 0.75932
+     }
+    ]
+   },
+   "richer_no_codes": {
+    "settings": {
+     "num_leaves": 4,
+     "min_data_in_leaf": 20,
+     "feature_fraction": 0.25,
+     "lambda_l2": 10.0,
+     "learning_rate": 0.03,
+     "bagging_fraction": 0.7,
+     "trees": 204
+    },
+    "log_loss": 0.34527,
+    "auroc": 0.77323,
+    "by_leaves": [
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 420,
+      "log_loss": 0.34531,
+      "auroc": 0.77264
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 204,
+      "log_loss": 0.34527,
+      "auroc": 0.77323
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 206,
+      "log_loss": 0.34648,
+      "auroc": 0.77075
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 194,
+      "log_loss": 0.34775,
+      "auroc": 0.76886
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 145,
+      "log_loss": 0.34888,
+      "auroc": 0.76724
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 275,
+      "log_loss": 0.34893,
+      "auroc": 0.76758
+     }
+    ],
+    "grid": [
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 537,
+      "log_loss": 0.34559,
+      "auroc": 0.77164
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 473,
+      "log_loss": 0.34548,
+      "auroc": 0.77213
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 420,
+      "log_loss": 0.34531,
+      "auroc": 0.77264
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 617,
+      "log_loss": 0.34632,
+      "auroc": 0.77197
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 608,
+      "log_loss": 0.34607,
+      "auroc": 0.77225
+     },
+     {
+      "num_leaves": 2,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 538,
+      "log_loss": 0.34637,
+      "auroc": 0.77164
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 204,
+      "log_loss": 0.34527,
+      "auroc": 0.77323
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 207,
+      "log_loss": 0.34535,
+      "auroc": 0.77321
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 177,
+      "log_loss": 0.34624,
+      "auroc": 0.77185
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 280,
+      "log_loss": 0.3477,
+      "auroc": 0.77068
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 374,
+      "log_loss": 0.34721,
+      "auroc": 0.77095
+     },
+     {
+      "num_leaves": 4,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 266,
+      "log_loss": 0.34761,
+      "auroc": 0.77067
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 206,
+      "log_loss": 0.34648,
+      "auroc": 0.77075
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 181,
+      "log_loss": 0.3473,
+      "auroc": 0.7699
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 137,
+      "log_loss": 0.3467,
+      "auroc": 0.77087
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 281,
+      "log_loss": 0.34828,
+      "auroc": 0.76916
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 272,
+      "log_loss": 0.34792,
+      "auroc": 0.77028
+     },
+     {
+      "num_leaves": 8,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 178,
+      "log_loss": 0.34902,
+      "auroc": 0.76865
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 194,
+      "log_loss": 0.34775,
+      "auroc": 0.76886
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 110,
+      "log_loss": 0.34877,
+      "auroc": 0.76846
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 109,
+      "log_loss": 0.34939,
+      "auroc": 0.76857
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 275,
+      "log_loss": 0.34892,
+      "auroc": 0.76785
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 244,
+      "log_loss": 0.34887,
+      "auroc": 0.76759
+     },
+     {
+      "num_leaves": 16,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 181,
+      "log_loss": 0.34964,
+      "auroc": 0.7662
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 145,
+      "log_loss": 0.34888,
+      "auroc": 0.76724
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 103,
+      "log_loss": 0.3503,
+      "auroc": 0.76627
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 109,
+      "log_loss": 0.35129,
+      "auroc": 0.76492
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 275,
+      "log_loss": 0.34893,
+      "auroc": 0.76758
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 272,
+      "log_loss": 0.3491,
+      "auroc": 0.7669
+     },
+     {
+      "num_leaves": 31,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 188,
+      "log_loss": 0.34986,
+      "auroc": 0.76551
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.25,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 102,
+      "log_loss": 0.35095,
+      "auroc": 0.76439
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 0.5,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 125,
+      "log_loss": 0.35285,
+      "auroc": 0.76036
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 10.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 102,
+      "log_loss": 0.3541,
+      "auroc": 0.75878
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.25,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 275,
+      "log_loss": 0.34893,
+      "auroc": 0.76758
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 0.5,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 272,
+      "log_loss": 0.3491,
+      "auroc": 0.7669
+     },
+     {
+      "num_leaves": 63,
+      "min_data_in_leaf": 180,
+      "feature_fraction": 1.0,
+      "lambda_l2": 100.0,
+      "learning_rate": 0.03,
+      "bagging_fraction": 0.7,
+      "trees": 188,
+      "log_loss": 0.34986,
+      "auroc": 0.76551
+     }
+    ]
+   }
+  }
  },
  "out_of_fold": {
   "lines": 4390,
