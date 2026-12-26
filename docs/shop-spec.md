@@ -174,6 +174,23 @@ disagree. The JSON repeats every table of the report with raw numbers, and adds 
 histograms, the share of returns caught at every percent from 1 to 100, and one row per checkout without any ID.
 Its keys are listed at the top of [`score.py`](../gd2/shop/score.py). In a mock run both files say MOCK.
 
+**The comparison with a GBM** (G1 and G2 in [shop-goals.md](shop-goals.md), "An extra test") was added after the first results
+were known. So it has its own section in the report and its own key `gbm` in the JSON, and the seven verdicts do not change.
+
+- **Command:** `gd2 shop report --run-dir runs/<run> --past-run runs/<run on past purchases>`. Once that has worked,
+  `past_run.json` in the run's folder remembers the second folder, and later reports include the comparison by themselves.
+- **Blind until the past run is finished.** Until then the report says in one line what it is waiting for, shows no figure of any
+  GBM and does not read its estimates. The same holds while the run itself is unfinished, when `gbm.json` was built from another
+  store, and for a live past run that was started with `--limit`. An unfinished past run is not remembered: give it again.
+- **Mock and live do not mix**, and both runs must be of the same model. In a mock report the GBM's estimates are shuffled among the test orders,
+  because the real ones on the real orders would give the answer away.
+- **What it adds:** `gbm`, `gbm_control` and `gbm_google` as sources in the table of all measures, in `scores` and as columns of
+  `checkouts`. The section compares them with `full` and with the regression on the same orders, in all and for out-of-character orders,
+  new customers and new products, and shows how much likelier each source rates a return for the unfitting customer of a pair.
+  It also gives the learned weights and how the GBM did on past purchases.
+- **Marks** are those of the plan. As for the other questions, one can hold up only if the model (for G2, GBM + Google) is also clearly
+  better than guessing. Past purchases without all three answers are left out and counted.
+
 **Unfinished runs.** Both files can be written at any moment. Until the run is finished they say PROVISIONAL, give the
 number of requests answered and planned (`progress` in the JSON), and mark every verdict provisional: it can still
 flip, and only the finished run counts. Scores then cover only the checkouts that every return condition of the run

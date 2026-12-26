@@ -31,6 +31,20 @@ number cannot be computed. A source is a condition (`full`, `raw`, ...) or a sim
   stereotypes    {source: {breaks, fits: n, rate, ci; difference}}, on hinted pairs
   splits         {tenure, product_age, has_predecessor, breaks_type: {group: {source: scores}}};
                  `steady` is 1 or -1 when likelihoods are steadily too high or too low
+  gbm            the extra test of docs/shop-goals.md, added after the first results were known and apart from `verdicts`. {status: "waiting",
+                 why} until a finished run on past purchases is given; then no figure of a GBM is anywhere in the file. Once
+                 {status: "ready"}: `gbm`, `gbm_control` and `gbm_google` also join `scores` and the columns of `checkouts`, and here are
+                   shuffled     true in a mock run: the GBM's estimates are swapped among the orders, so its scores mean nothing
+                   verdicts     G1 and G2, shaped like `verdicts`
+                   learned      from past purchases: planned, complete (answers used), returns, gbm_lines (what the GBM itself learned from)
+                   weights      {gbm_control, gbm_google: {gbm, returned, return_risk, atypical}}, per standard deviation
+                   validation   how the GBM did on past purchases while its settings were chosen
+                   sources      {source: n, rank, auroc, skill, brier, gap, caught_10}: on the same orders for all, `caught_10` being the
+                                share of all returns among the riskiest 10% of orders
+                   differences  {all, out_of_character, new_customers, new_products: n, customers, enough (30 orders or more), rows:
+                                [{a, b, rank, auroc, skill, brier, gap}]}: a minus b on the same orders
+                   lift         {pairs, sources: {source: {lift, minus_true}}}: by how much the chance of a return is rated higher for the
+                                unfitting customer than for the fitting customer of the same product; `ceiling` holds the true lift
   checkouts      {columns, rows}: one row per checkout, for scatter plots; `weight` restores the shop's usual mix of orders
   sections       all of report.md: blocks of {text} or {columns, rows}, whose cells hold the raw numbers
 """
@@ -39,6 +53,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import random
 import re
 from bisect import bisect_right
@@ -56,7 +71,7 @@ from gd2 import report as plain
 from gd2.report import _when, span
 from gd2.run import read_answers, write_atomic
 from gd2.schema import DATA_DIR, Item, Result
-from gd2.shop import baselines, live
+from gd2.shop import baselines, gbm, live
 
 SHOP_DIR = DATA_DIR / "shop"
 CONDITIONS = ("full", "raw", "product_only", "no_history", "raw_stats", "raw_xml")  # the first one answered leads
@@ -65,6 +80,7 @@ MAIN = ORDER[:4]
 RIVALS = {"full": "logistic_full", "product_only": "product_shrunk"}  # simple method given the same facts; else "logistic"
 KINDS = ("typical", "progression", "gift", "size_slip", "atypical")
 FITTING = ("typical", "progression")
+GBM = ("gbm", "gbm_control", "gbm_google")
 RULE = "unusual_share"
 ORDER_ALONE = "order_alone"
 FOLDS = 5
@@ -88,7 +104,7 @@ NAMES = {"store_rate": "store-wide rate", "category_rate": "category rate", "cus
          "product_rate": "product's own rate", "product_shrunk": "product's rate, steadied",
          "logistic": "regression, ledger only", "logistic_full": "regression, ledger and track record",
          CEILING: "true odds (ceiling)", "never_bought": "never bought this kind", "unusual_share": "unusual share",
-         ORDER_ALONE: "the order alone"}
+         ORDER_ALONE: "the order alone", "gbm": "GBM", "gbm_control": "GBM, control", "gbm_google": "GBM + Google"}
 
 
 @dataclass(eq=False)  # compared by identity, so that cases can key a cache
@@ -789,10 +805,18 @@ def mark_calibration(gap: float, steady: int) -> int:
     return -1 if steady or gap > MISCALIBRATED else 0
 
 
+def mark_level(minus_rival: Estimate) -> int:
+    return -1 if side(minus_rival.ci) < 0 else int(minus_rival.value >= 0)
+
+
 def mark_ranking(minus_regression: Estimate, minus_category_rate: Estimate) -> int:
-    if side(minus_regression.ci) < 0 or minus_category_rate.value <= 0:
-        return -1
-    return int(minus_regression.value >= 0)
+    return -1 if minus_category_rate.value <= 0 else mark_level(minus_regression)
+
+
+def slightly_below(mark: int, diff: Estimate, rival: str) -> str:
+    """Why a rank correlation below the rival's can still be undecided."""
+    return "" if mark else (f" The measured value is {'slightly ' if diff.value > -0.02 else ''}below {rival}, but not clearly so: "
+                            "the interval includes zero.")
 
 
 def mark_gain(gain: Estimate) -> int:
@@ -892,6 +916,36 @@ class Report:
             self.cases, self.covered = whole or cases, list(whole.values())
         self.main, self.atypical_main = (next((c for c in CONDITIONS if self.on(q, c)), None) for q in ("returned", "atypical"))
         self.memo: dict[Any, Any] = {}
+        self.waiting: str | None = "it needs a finished run on past purchases, given with `--past-run`"  # why there is no GBM yet
+        self.learned: dict[str, Any] = {}
+
+    def join_gbm(self, saved: dict[str, Any], past: dict[str, gbm.Answer], planned: int) -> None:
+        """Add the GBM, alone and with Google's answers, to the orders that `full` answered. Call it before anything is computed.
+
+        In a mock run its estimates are first swapped among the orders: a mock report must not give away how the real GBM does.
+        """
+        if self.meta.get("mock"):
+            orders, estimates = list(saved["checkouts"]), list(saved["checkouts"].values())
+            random.Random(m.SEED).shuffle(estimates)
+            saved = saved | {"checkouts": dict(zip(orders, estimates))}
+        asked = {c.id: tuple(c.values[q]["full"] for q in ASKED) for c in self.cases.values() if all("full" in c.values[q] for q in ASKED)}
+        if not asked:
+            raise NotReady("no test order has a complete answer to the `full` request")
+        made = gbm.stack(saved, past, asked)
+        for source, estimates in (("gbm", saved["checkouts"]), *((s, made[s]) for s in GBM[1:])):
+            for cid, p in estimates.items():
+                if cid in self.cases:
+                    self.cases[cid].values["returned"][source] = p
+        self.learned = {
+            "learned": {"planned": planned, "complete": made["learned_lines"], "returns": made["learned_returns"], "gbm_lines": saved["learned_lines"]},
+            "weights": {s: dict(zip(("gbm", *ASKED), made["weights"][s])) for s in GBM[1:]},
+            "validation": {k: saved["validation"][k] for k in VALIDATION}}
+        self.waiting = None
+
+    @property
+    def simple(self) -> list[str]:
+        """Everything a return can be estimated with besides asking Google alone, worst to best informed."""
+        return [*baselines.RETURN_BASELINES, *(() if self.waiting else GBM), CEILING]
 
     def on(self, question: str, *sources: str) -> list[Case]:
         """Checkouts for which every one of these sources answered."""
@@ -1000,16 +1054,17 @@ class Report:
         """The questions of docs/shop-goals.md, judged by the marks set there before the run."""
         found = [self.means_what_it_says(), self.ranks_orders(), self.helps("raw"), self.helps("product_only"),
                  self.spots_misfits(), self.reads_the_person(), self.copes_with_little()]
-        out = []
-        for i, ((question, holds, falls), judged) in enumerate(zip(QUESTIONS, found, strict=True), 1):
-            short = judged if isinstance(judged, str) else None  # why there is no verdict
-            judged = None if short else judged
-            mark = judged.mark if judged else 0
-            out.append({"number": i, "question": question, "holds_up_if": holds, "falls_short_if": falls,
-                        "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark], "provisional": self.partial,
-                        "why": judged.reason if judged else short or "Cannot be judged: too little data, or the same answer for every order.",
-                        "numbers": judged.numbers if judged else {}, "skill": judged.skill if judged else None})
-        return out
+        return [self.verdict(i, *asked) for i, asked in enumerate(zip(QUESTIONS, found, strict=True), 1)]
+
+    def verdict(self, number: int | str, asked: tuple[str, str, str], judged: Judged | str | None) -> dict[str, Any]:
+        question, holds, falls = asked
+        short = judged if isinstance(judged, str) else None  # why there is no verdict
+        judged = None if short else judged
+        mark = judged.mark if judged else 0
+        return {"number": number, "question": question, "holds_up_if": holds, "falls_short_if": falls,
+                "verdict": {1: "holds_up", -1: "falls_short", 0: "undecided"}[mark], "provisional": self.partial,
+                "why": judged.reason if judged else short or "Cannot be judged: too little data, or the same answer for every order.",
+                "numbers": judged.numbers if judged else {}, "skill": judged.skill if judged else None}
 
     def means_what_it_says(self) -> Judged | None:
         s = self.main
@@ -1027,11 +1082,9 @@ class Report:
         if None in (*rival, *simple):
             return None
         mark = mark_ranking(rival, simple)
-        below = "" if mark else (f" The measured value is {'slightly ' if rival.value > -0.02 else ''}below the regression, but not clearly so: "
-                                 "the interval includes zero.")
         return Judged(mark,
                 f"Rank correlation: {signed(rival.value)} against the regression ({ci_text(rival.ci, signed)}), "
-                f"{signed(simple.value)} against the category rate ({ci_text(simple.ci, signed)}).{below}",
+                f"{signed(simple.value)} against the category rate ({ci_text(simple.ci, signed)}).{slightly_below(mark, rival, 'the regression')}",
                 {"rank": own, "minus_regression": rival, "minus_category_rate": simple}, (Check("the test orders", "rank", own),))
 
     def helps(self, condition: str) -> Judged | None:
@@ -1098,9 +1151,12 @@ class Report:
         out = ["The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. \"Clearly\" means that the 95% "
                "interval of a difference excludes zero. A question can hold up only if the model is also clearly better than guessing on the "
                "orders in question; a mark met without that is undecided."]
-        out += table(["#", "Question", "Verdict", "Why"], [
-            [v["number"], v["question"], Shown(f"**{v['verdict'].replace('_', ' ')}**{' (provisional)' * self.partial}", v["verdict"]), v["why"]] for v in self.verdicts()])
+        out += self.verdict_table(self.verdicts())
         return out + ["Where the marks leave room, they were read as follows.", "", *READING]
+
+    def verdict_table(self, verdicts: Sequence[dict[str, Any]]) -> list[str]:
+        return table(["#", "Question", "Verdict", "Why"], [
+            [v["number"], v["question"], Shown(f"**{v['verdict'].replace('_', ' ')}**{' (provisional)' * self.partial}", v["verdict"]), v["why"]] for v in verdicts])
 
     # 1 ---------------------------------------------------------------------------------------
 
@@ -1431,7 +1487,7 @@ class Report:
         """Every source on every measure, then the two ways of asking."""
         conditions, s = self.conditions("returned"), self.main
         lines = []
-        for x in [*conditions, *baselines.RETURN_BASELINES, CEILING]:
+        for x in [*conditions, *self.simple]:
             exact, got = x == CEILING, self.scores(x)
             lines.append([name(x), got["n"], cell(*got["auroc"]), cell(*got["brier"], num3),
                           Shown("0 (reference)", 0) if x == "store_rate" else cell(*got["skill"], pct),
@@ -1445,7 +1501,8 @@ class Report:
             "- Orders by one customer are alike, and so are orders of one product. The intervals allow for both.",
             "- The store-wide and category rates come from these customers' own past orders. *Steadied* means that a product with few "
             "sales starts from the rate of the version it replaces, or else of its subcategory.",
-            "- The true odds use hidden facts and are out of reach for everyone else.", ""]
+            "- The true odds use hidden facts and are out of reach for everyone else.",
+            *([] if self.waiting else ["- The GBM, its control and GBM + Google are explained under \"An extra test\" below."]), ""]
         lines, verdict = [], "the risk score was not answered."
         for c in (c for c in conditions if c in MAIN):
             both = [x for x in self.on("return_risk", c) if c in x.values["returned"]]
@@ -1466,6 +1523,117 @@ class Report:
             out.append(f"In `{s}`, {verdict} Each risk level covers a fifth of the scale from 0% to 100%, so the score "
                        "is turned into a chance in a straight line for the gap.")
         return out
+
+    # the extra test ----------------------------------------------------------------------------
+
+    def with_gbm(self) -> list[Case]:
+        return self.on("returned", "full", *GBM)
+
+    @once
+    def gbm_verdicts(self) -> list[dict[str, Any]]:
+        cs = self.with_gbm()
+        less = lambda a, b: estimate(cs, minus(rank(a), rank(b)))  # noqa: E731
+        level, gain = less("full", "gbm"), less("gbm_google", "gbm_control")
+        found: list[Judged | None] = [None, None]
+        if None not in level:
+            mark, own = mark_level(level), estimate(cs, rank("full"))
+            found[0] = Judged(mark, f"Rank correlation: {signed(level.value)} against the GBM ({ci_text(level.ci, signed)}).{slightly_below(mark, level, 'the GBM')}",
+                              {"rank": own, "gbm_rank": estimate(cs, rank("gbm")), "minus_gbm": level}, (Check("the test orders", "rank", own),))
+        if None not in gain:
+            own = estimate(cs, rank("gbm_google"))
+            found[1] = Judged(mark_gain(gain), f"Rank correlation changes by {signed(gain.value)} against the control ({ci_text(gain.ci, signed)}).",
+                              {"rank": own, "control_rank": estimate(cs, rank("gbm_control")), "gain": gain}, (Check("the test orders", "rank", own),))
+        return [self.verdict(f"G{i}", *asked) for i, asked in enumerate(zip(GBM_QUESTIONS, found, strict=True), 1)]
+
+    @once
+    def gbm_sources(self) -> dict[str, dict[str, Any]]:
+        cs, out = self.with_gbm(), {}
+        for x in ("full", "logistic_full", *GBM, CEILING):
+            out[x] = {"n": len(cs)} | {what: Estimate(float(what == "rank")) if x == CEILING and what in ("rank", "gap") else estimate(cs, stat(x))
+                                      for what, stat in MEASURES.items()} | {"caught_10": estimate(cs, caught(x, 0.1))}
+        return out
+
+    @once
+    def gbm_differences(self) -> dict[str, dict[str, Any]]:
+        out = {}
+        for group, (_, keep) in GBM_GROUPS.items():
+            cs = [c for c in self.with_gbm() if keep(c)]
+            out[group] = {"n": len(cs), "customers": len({c.customer for c in cs}), "enough": len(cs) >= MIN_ORDERS, "rows": [
+                {"a": a, "b": b} | {what: estimate(cs, minus(stat(a), stat(b))) for what, stat in MEASURES.items()} for a, b in GBM_COMPARED]}
+        return out
+
+    @once
+    def gbm_lift(self) -> dict[str, Any]:
+        """How much likelier a return is said to be for the customer whom the same product does not fit."""
+        pairs = pairs_of(self.with_gbm())
+        keys, true = pair_keys(pairs), [a.odds - b.odds for a, b in pairs]
+        average = lambda xs: Estimate(m.mean(xs), interval(mean_of(xs), keys) if xs else None)  # noqa: E731
+        sources = {}
+        for x in ("full", "logistic_full", *GBM, CEILING):
+            said = [a.values["returned"][x] - b.values["returned"][x] for a, b in pairs]
+            sources[x] = {"lift": average(said), "minus_true": average([s - t for s, t in zip(said, true)])}
+        return {"pairs": len(pairs), "sources": sources}
+
+    @once
+    def gbm_data(self) -> dict[str, Any]:
+        if self.waiting:
+            return {"status": "waiting", "why": self.waiting}
+        return {"status": "ready", "shuffled": bool(self.meta.get("mock")), "verdicts": self.gbm_verdicts(), **self.learned,
+                "sources": self.gbm_sources(), "differences": self.gbm_differences(), "lift": self.gbm_lift()}
+
+    def against_gbm(self) -> list[str]:
+        if self.waiting:
+            return [f"The comparison with a GBM (gradient boosted decision trees) is waiting: {self.waiting}."]
+        got, learned, tested = self.gbm_data(), self.learned["learned"], self.learned["validation"]
+        out = ["**The GBM's estimates are shuffled in this mock run**, so that it cannot give away how the real one does.", ""] if got["shuffled"] else []
+        lost = learned["planned"] - learned["complete"]
+        out += [
+            "**This test was added after the results of the full run were known.** Its plan and pass marks were fixed in `docs/shop-goals.md` before any "
+            "GBM was trained. The seven verdicts above do not depend on it.", "",
+            f"A **GBM** (gradient boosted decision trees) is the usual first choice for predicting from tables. This one learned from {learned['gbm_lines']:,} past "
+            "purchases of the shop. **GBM + Google** is a small regression that combines its estimate with Google's three answers to the `full` request: the "
+            "chance of a return, the risk score and the chance that the order is out of character. **The control** is the same regression without "
+            "Google's answers, so only a gain over the control is Google's doing.", "",
+            f"Both regressions learned from {learned['complete']:,} past purchases, {learned['returns']:,} of them returned"
+            + (f". Google was asked about {learned['planned']:,}; {lost:,} without a complete answer are left out." if lost else ", that Google was asked about too.")]
+        out += self.verdict_table(got["verdicts"])
+        out += ["\"Clearly\" and \"better than guessing\" mean the same as above. Everything below decides nothing.", "", "**Each on its own, on the same orders.**"]
+        out += table(["Source", "n", *MEASURE_NAMES.values(), "Returns caught in the riskiest 10%"], [
+            [name(x), s["n"], *(cell(*s[k], pct if k == "skill" else two) for k in MEASURE_NAMES), cell(*s["caught_10"], pct)] for x, s in got["sources"].items()])
+
+        out += ["**Differences on the same orders.** Above 0 favours the first of the two, except for the gap, where below 0 does."]
+        lines, clear, tests = [], [], 0
+        for group, found in got["differences"].items():
+            title = GBM_GROUPS[group][0]
+            for d in found["rows"]:
+                lines.append([title if found["enough"] else f"{title} (too few to tell)", f"{name(d['a'])} minus {name(d['b'])}", found["n"],
+                              *(cell(*d[k], _points if k == "skill" else signed) for k in MEASURE_NAMES)])
+                tests += found["enough"]
+                if found["enough"] and side(d["rank"].ci):
+                    clear.append(f"{title.lower()}, {name(d['a'])} against {name(d['b'])} ({signed(d['rank'].value)})")
+        out += table(["Orders", "Comparison", "n", *MEASURE_NAMES.values()], lines)
+        out += [f"Clear differences in rank correlation: {'; '.join(clear) or 'none'}. With {tests} comparisons, one or two can look clear by luck.", ""]
+
+        lift = got["lift"]
+        if lift["pairs"]:
+            few = "" if lift["pairs"] >= MIN_ORDERS else " These are too few to tell."
+            out += [f"**Same product, two customers.** In {lift['pairs']} pairs, one customer the product fits and one it does not. How much higher is the "
+                    f"chance of a return rated for the one it does not fit?{few}"]
+            out += table(["Source", "Unfitting minus fitting customer", "Minus the true difference"], [
+                [name(x), cell(*s["lift"], _points), "-" if x == CEILING else cell(*s["minus_true"], _points)] for x, s in lift["sources"].items()])
+
+        out += ["**What the regressions learned.** Weights per standard deviation: further from 0 means more influence. The three answers overlap, so "
+                "they share their influence, and one alone says little."]
+        out += table(["Regression", "GBM's estimate", "Google: chance of a return", "Google: risk score", "Google: out of character"], [
+            [name(x), *(signed(w[k]) if k in w else "-" for k in ("gbm", *ASKED))] for x, w in got["weights"].items()])
+        edge = tested["gbm_minus_logistic_full"]["log_loss"]
+        out += [f"**On past purchases.** The GBM's settings were chosen on {tested['scored_lines']:,} later past purchases, {tested['scored_returns']:,} of them returned, "
+                "never on test orders. Log loss punishes confident misses; lower is better. The choice was made on these figures, which flatters the GBM a little."]
+        out += table(["Source", "Log loss", "AUROC"], [[name(x), num3(tested[x]["log_loss"]), num3(tested[x]["auroc"])] for x in ("gbm", "logistic_full", "store_rate")])
+        out += [f"GBM minus regression, log loss: {cell(edge['difference'], edge['interval'], signed)}.", ""]
+        return out + ["**Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there was little to "
+                      "learn from for just the orders where Google may see something the GBM does not. And the simulator's rules are mostly sums of effects, which "
+                      "suits a regression."]
 
     # 6 ---------------------------------------------------------------------------------------
 
@@ -1713,12 +1881,13 @@ class Report:
     def sections(self) -> list[tuple[str, list[str]]]:
         n = len(self.on("returned", self.main)) if self.main else 0
         few = [f"**Too little data so far** (orders scored: {n}). Read nothing into the numbers here.", ""] if self.partial and n < MIN_ORDERS else []
-        return [(title, (few if title != "Limits" else []) + body()) for title, body in (
+        return [(title, (few if title not in ("Limits", EXTRA) else []) + body()) for title, body in (
             ("Verdicts", self.judgement), ("Summary", self.summary), ("Likelihood against what happened", self.likelihood),
             ("What helps: the customer's history or the product's track record?", self.effects),
             ("Out-of-character orders", self.atypical), ("What the model infers about the customer", self.persona),
             ("Does it lean on stereotypes?", self.stereotypes), ("Are errors spread evenly over customers?", self.evenness),
             ("Does \"atypical\" feed the return estimate?", self.link), ("All sources, all measures", self.comparison),
+            (EXTRA, self.against_gbm),
             ("Errors, speed and tokens", self.behaviour), ("Limits", lambda: LIMITS))]
 
     def notice(self) -> str | None:
@@ -1765,8 +1934,10 @@ class Report:
         main, simple = [c for c in MAIN if c in conditions], ["logistic", "logistic_full"]
         blocks = [{"title": title + self.tag(), "blocks": [x.data if isinstance(x, Table) else {"text": str(x)} for x in body if x.strip()]}
                   for title, body in self.sections()]
+        joined = () if self.waiting else GBM
         rows = [[*(c.values["returned"].get(s) for s in ("full", "raw", "logistic_full")), c.odds, c.returned, c.kind, c.tenure, c.age, c.category,
-                 *(c.values["atypical"].get(s) for s in ("full", "raw")), c.weight] for c in self.cases.values()]
+                 *(c.values["atypical"].get(s) for s in ("full", "raw")), c.weight,
+                 *(c.values["returned"].get(s) for s in joined)] for c in self.cases.values()]
         spotters = [*self.conditions("atypical"), *baselines.ATYPICAL_BASELINES]
         total = lambda key: sum(got[key] for got in asked.values())  # noqa: E731
         return for_json({
@@ -1778,7 +1949,7 @@ class Report:
                 "customers": len({c.customer for c in self.covered}), "checkouts": len(self.covered)},
             "lead": {"returned": self.main, "atypical": self.atypical_main},
             "verdicts": self.verdicts(),
-            "scores": {s: self.scores(s) for s in [*conditions, *baselines.RETURN_BASELINES, CEILING]},
+            "scores": {s: self.scores(s) for s in [*conditions, *self.simple]},
             "effects": [{"what": what, "a": a, "b": b, "side_test": (what, a, b) in SIDE_TESTS} | self.effect(a, b) for what, a, b in EFFECTS + SIDE_TESTS],
             "calibration": {c: self.calibration(c) for c in main},
             "distributions": {s: self.distribution(s) for s in [*main, "logistic_full", CEILING]} if self.main else {},
@@ -1790,8 +1961,9 @@ class Report:
             "stereotypes": {s: self.by_type(s) for s in ([self.atypical_main, RULE] if self.atypical_main else [])},
             "splits": {split: {want: {s: self.group(s, split, want) for s in dict.fromkeys([self.main, "logistic_full"]) if s} for want in wants}
                        for split, (_, wants) in SPLITS.items()},
+            "gbm": self.gbm_data(),
             "checkouts": {"columns": ["full", "raw", "logistic_full", "true_odds", "returned", "kind", "tenure", "product_age", "category",
-                                      "atypical_full", "atypical_raw", "weight"], "rows": rows},
+                                      "atypical_full", "atypical_raw", "weight", *joined], "rows": rows},
             "sections": blocks,
         })
 
@@ -1799,6 +1971,7 @@ class Report:
 SPLITS: dict[str, tuple[Callable[[Case], Any], tuple]] = {
     "tenure": (lambda c: c.tenure, TENURES), "product_age": (lambda c: c.age, AGES),
     "has_predecessor": (lambda c: c.successor, (True, False)), "breaks_type": (lambda c: c.breaks_type, (True, False))}
+ASKED = ("returned", "return_risk", "atypical")  # what `gbm.stack` uses, in its order
 PRODUCT_GROUPS = (*((a, "product_age", a) for a in AGES), ("replaces an earlier version", "has_predecessor", True),
                   ("no earlier version", "has_predecessor", False))
 
@@ -1815,6 +1988,20 @@ QUESTIONS = (  # question, holds up if, falls short if: word for word from docs/
     ("Does it cope with little data? (new customers, new products)", "calibration gap at most 5 points, both for new customers and for new products",
      "above 10 points, or steadily too high or too low, for either of them"),
 )
+EXTRA = "An extra test: Google against a GBM"
+GBM_QUESTIONS = (  # likewise, from "An extra test"
+    ("Does Google (`full`) keep up with a GBM trained on the shop's past?", "rank correlation with the true odds at least level with the GBM",
+     "clearly below the GBM"),
+    ("Do Google's answers improve the GBM?", "the interval of the gain in rank correlation over the control excludes zero", "no gain"),
+)
+GBM_COMPARED = (("full", "gbm"), ("gbm", "logistic_full"), ("gbm_google", "gbm_control"), ("gbm_google", "gbm"), ("gbm_google", "full"))
+GBM_GROUPS: dict[str, tuple[str, Callable[[Case], bool]]] = {
+    "all": ("All test orders", lambda c: True), "out_of_character": ("Out of character", lambda c: c.atypical),
+    "new_customers": ("New customers", lambda c: c.tenure == "new"), "new_products": ("New products", lambda c: c.age == "launch")}
+VALIDATION = ("learned_lines", "learned_until", "scored_lines", "scored_returns", "scored_from", "scored_until", "gbm", "logistic_full", "store_rate",
+              "gbm_minus_logistic_full")  # of the figures in gbm.json, which also hold everything that was tried
+MEASURES = {"rank": rank, "auroc": auc, "skill": skill, "brier": brier, "gap": gap}
+MEASURE_NAMES = {"rank": "Rank correlation", "auroc": "AUROC", "skill": "Skill", "gap": "Gap to true odds"}  # shown in report.md
 READING = [
     "- **All.** *Better than guessing* means a rank correlation with the true odds above zero, or more than 50% of pairs right, with an "
     "interval that excludes zero or 50%. Questions 3 and 4 check it in the setting with more information, question 6 on the pairs where a "
@@ -1934,16 +2121,88 @@ def load_cases(shop_dir: Path = SHOP_DIR) -> tuple[dict[str, Case], dict[str, di
     return cases, facts, tenure
 
 
-def write_shop_report(run_dir: str | Path, shop_dir: str | Path = SHOP_DIR) -> Path:
-    """Write report.md and report.json into the run folder, finished or not; returns the path of report.md."""
-    run_dir = Path(run_dir)
-    meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8")) | {"run": run_dir.resolve().name}
-    if run_dir.resolve().name.startswith("mock-"):
-        meta["mock"] = True
-    items = live.items_of(run_dir, meta, Path(shop_dir) / "store")
+class NotReady(Exception):
+    """Why the comparison with a GBM cannot be shown yet."""
+
+
+PAST_RUN = "past_run.json"  # in a run folder: which run on past purchases belongs to it
+
+
+def _meta(run_dir: Path) -> dict[str, Any]:
+    who = run_dir.resolve().name
+    return json.loads((run_dir / "meta.json").read_text(encoding="utf-8")) | {"run": who} | ({"mock": True} if who.startswith("mock-") else {})
+
+
+def past_answers(past_run: Path, meta: dict[str, Any], store_dir: Path) -> tuple[dict[str, gbm.Answer], int]:
+    """({order line: Google's three answers}, lines asked about) of a finished run on past purchases that belongs to the run with `meta`."""
+    past = _meta(past_run)
+    if not past.get("past"):
+        raise SystemExit(f"{past_run.name} is not a run on past purchases")
+    if (past.get("mock"), past.get("model")) != (meta.get("mock"), meta.get("model")):
+        raise SystemExit(f"{past_run.name} and {meta['run']} do not go together: both must be mock or both live, and of the same model")
+    if not past.get("finished") or past.get("stopped_early"):
+        raise NotReady(f"{past['answered']:,} of {past['planned_items']:,} past purchases are answered")
+    if past.get("limit") is not None and not past["mock"]:
+        raise NotReady(f"the run on past purchases asked only about the first {past['limit']:,}")
+    items = live.items_of(past_run, past, store_dir)
+    found: dict[str, dict[str, float]] = defaultdict(dict)
+    for r in m.answered(m.make_rows(items, [r for r in read_answers(past_run / "results.jsonl") if r.model == past["model"]])):
+        found[r.meta["order_line"]][r.question] = r.probs["true"] if r.type == "noul" else r.score
+    return {key: tuple(got[q] for q in ASKED) for key, got in found.items() if all(q in got for q in ASKED)}, len(items)
+
+
+def join_past(report: Report, past_run: Path, shop_dir: Path) -> None:
+    """Add the comparison with a GBM. The GBM's estimates are not even read before everything else is in order."""
+    if report.partial:
+        raise NotReady("this run is not finished itself")
+    past, planned = past_answers(past_run, report.meta, shop_dir / "store")
+    if len(past) < MIN_ORDERS:
+        raise NotReady(f"only {len(past)} past purchases have a complete answer")
+    try:
+        saved = gbm.load(shop_dir / gbm.SAVED.name, shop_dir / "store")
+        if not 0 < len(past.keys() & set(saved["past_returned"])) < len(past):
+            raise NotReady("the answered past purchases were all kept, or all returned")
+        report.join_gbm(saved, past, planned)
+    except OSError:
+        raise NotReady(f"there is no {gbm.SAVED.name}; python -m gd2.shop.gbm makes it") from None
+    except ValueError as e:
+        raise NotReady(str(e).replace(f"{shop_dir}{os.sep}", "")) from None  # the report is public, so no paths of this machine
+
+
+def _add_gbm(report: Report, run_dir: Path, past_run: Path | None, shop_dir: Path) -> None:
+    """With the run on past purchases given, or else the one remembered. It is remembered once it could be used, so an
+    unfinished one has to be given again: the figures appear when someone asks for them, not by themselves."""
+    note = run_dir / PAST_RUN
+    if past_run is None and not note.exists():
+        return
+    chosen = past_run or run_dir / json.loads(note.read_text(encoding="utf-8"))["past_run"]
+    try:
+        if not (chosen / "meta.json").exists():
+            raise SystemExit(f"there is no run folder {chosen.name}")
+        join_past(report, chosen, shop_dir)
+    except NotReady as e:
+        report.waiting = str(e)
+    except SystemExit as e:
+        if past_run is not None:
+            raise
+        report.waiting = str(e)  # what was remembered no longer fits
+    else:
+        if past_run is not None:
+            write_atomic(note, json.dumps({"past_run": os.path.relpath(chosen.resolve(), run_dir.resolve())}) + "\n")
+
+
+def write_shop_report(run_dir: str | Path, shop_dir: str | Path = SHOP_DIR, past_run: str | Path | None = None) -> Path:
+    """Write report.md and report.json into the run folder, finished or not; returns the path of report.md.
+
+    `past_run` is a finished run on past purchases: it adds the comparison with a GBM, to later reports of the same run too.
+    """
+    run_dir, shop_dir = Path(run_dir), Path(shop_dir)
+    meta = _meta(run_dir)
+    items = live.items_of(run_dir, meta, shop_dir / "store")
     got = m.best_results(read_answers(run_dir / "results.jsonl"))
     # In the order of the items, so that a run that was stopped and continued scores exactly like one that was not.
-    report = Report(items, [got[i.id] for i in items if i.id in got], meta, *load_cases(Path(shop_dir)))
+    report = Report(items, [got[i.id] for i in items if i.id in got], meta, *load_cases(shop_dir))
+    _add_gbm(report, run_dir, Path(past_run) if past_run else None, shop_dir)
     path = run_dir / "report.md"
     write_atomic(path, report.build())
     write_atomic(run_dir / "report.json", json.dumps(report.data(), ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")

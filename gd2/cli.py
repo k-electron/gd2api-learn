@@ -83,11 +83,15 @@ def cmd_shop(args):
 
     if args.action in ("report", "watch") and args.run_dir is None:
         raise SystemExit(f"gd2 shop {args.action} needs --run-dir")
+    if args.past_run and args.action != "report":
+        raise SystemExit("--past-run goes with gd2 shop report")
     if args.past and args.condition:
         raise SystemExit("--past always asks the `full` request; leave --condition out")
     if args.action == "watch" and args.to is None:
         raise SystemExit("gd2 shop watch needs --to")
     if args.action in ("report", "watch") and (summary := live.past_summary(args.run_dir)):
+        if args.past_run:
+            raise SystemExit("--run-dir and --past-run are swapped: --run-dir takes the run on the test orders")
         return print(summary)
     if args.action == "watch":
         return live.watch(args.run_dir, args.every, args.to)
@@ -104,7 +108,10 @@ def cmd_shop(args):
             make_client(args), run_dir=args.run_dir, conditions=args.condition, limit=args.limit, past=args.past)
         if summary := live.past_summary(args.run_dir):
             return print(f"\n{summary}")
-    print(f"\nreport: {write_shop_report(args.run_dir)}")
+    report = write_shop_report(args.run_dir, past_run=args.past_run)
+    if args.past_run and (gbm := json.loads(report.with_suffix(".json").read_text(encoding="utf-8"))["gbm"])["status"] == "waiting":
+        print(f"No comparison with a GBM yet: {gbm['why']}. Give --past-run again once that has changed.")
+    print(f"\nreport: {report}")
 
 
 def cmd_repeat(args):
@@ -169,6 +176,7 @@ def main(argv=None):
     s.add_argument("--past", action="store_true", help="plan, eval: ask about 3,000 past purchases instead of the test orders")
     s.add_argument("--limit", type=int, help="first N requests of each condition, or of --past")
     s.add_argument("--run-dir", type=Path, help="run folder: eval continues it, report and watch read it, finished or not")
+    s.add_argument("--past-run", type=Path, help="report: finished run on past purchases; adds the comparison with a GBM, to later reports too")
     s.add_argument("--every", type=_seconds, default="15m", help="watch: time between reports, such as 90s, 15m or 1h (default: %(default)s)")
     s.add_argument("--to", type=Path, help="watch: folder that gets report.json as results.json")
     add("repeat", cmd_repeat, "are identical requests answered identically?", suites=True, mock=True)

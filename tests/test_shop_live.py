@@ -277,7 +277,7 @@ def test_report_at_any_moment(answers, tmp_path, monkeypatch, n):
     done = n == 4500
     assert data["progress"] == {"planned": 4500, "answered": n, "errors": 0, "updated": 2.0 if n else None, "finished": done}
     assert all(v["provisional"] is not done for v in data["verdicts"])
-    assert ("PROVISIONAL" in text) is not done and text.count("(provisional)") == (0 if done else 7 + 12 + 1)
+    assert ("PROVISIONAL" in text) is not done and text.count("(provisional)") == (0 if done else 7 + 13 + 1)
     assert text.count("Too little data so far") == (11 if n < 100 else 0)
     if n >= 20:  # every row of the summary covers the same orders
         assert {data["scores"][s]["n"] for s in (*score.MAIN, "logistic_full", "ceiling")} == {data["meta"]["checkouts"]}

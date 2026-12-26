@@ -147,3 +147,4 @@ simulator are mostly sums of effects, which suits a regression; a GBM may not be
   (0.3453; +0.0002, -0.0018 to +0.0022), and still not lower. Adding one group of columns at a time, on a smaller grid, moved the log loss by
   0.0003 at most in the better direction (the customer's counts). That is within noise, and it was not used.
 - **Level with the regression too:** 0.3451 against 0.3453. On these columns there is little left for a GBM to find.
+- **Stricter than the plan:** G1 and G2 can hold up only if the estimate in question is also clearly better than guessing, like the seven questions.
