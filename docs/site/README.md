@@ -18,11 +18,36 @@ relative links, so any other static host will do too.
 - `results.html`: the results, in plain words and with charts. Reads `results.json` beside it, a copy of a run's
   `report.json`, and says so when there is none. Every sentence that states a result is computed from that file. Data
   from a mock run gets a large MOCK banner. The page can be replaced at any time, also while a run rewrites the data.
+  It opens with a scoreboard of the seven questions, then lists the good news, the bad news and what is mixed or too early to tell.
 - `example.json` (optional, written once): one order of the live run with its request and answer, and the rule by which
   it was chosen. Its list of past orders is shortened, and says so. The page shows it only beside the run it names;
   otherwise it takes an order from `results.json`.
 - `findings.json` (optional): `{"href": "findings.html", "summary": "One sentence."}` adds a link to the written
   discussion near the top of the results. A key `findings` in `results.json` with the same content does too.
+
+How `results.html` words and colours the results, all by fixed rules in the page and again at each refresh:
+
+- **Three colours for news**, always with an icon and a word: green with a check is good, red with a cross is bad, violet
+  with a dash is mixed or too early to tell. The verdicts holds up, falls short and undecided use the same three. They are
+  told apart from the colours of the charts (blue is the API, green-blue the true odds, orange came back, grey the baseline or
+  kept). Yellow is for mock, live and provisional only.
+- **The colour goes by the numbers, not by the verdict alone**, so a question that holds up can hold bad news. A distance from
+  the true odds is good up to 5 points and bad above 10, the marks of question 1, also where no verdict depends on it. For an
+  average distance, answers that are clearly too high or too low make good news mixed and mixed news bad. A
+  difference is good or bad only when its 95% interval excludes zero, except that no measured gain is bad, as in the marks.
+  Being level with the simple baseline is mixed. In question 6, no clear drop is good only if a drop of 10 points or more is
+  ruled out and the model clearly beats a coin flip where a stereotype is broken. The chart of the riskiest orders has no
+  interval, so it is never good.
+- **"What it shows now"** above every chart is built from the numbers that the chart draws, in the same step (`shows` in the
+  script, and `now` and `view` for the two charts that the reader can change). Groups under 30 orders or pairs are named as too
+  small, and no sentence draws a conclusion from them. "Clearly" needs an interval that excludes no difference.
+- **Distances of single orders** are weighted to the shop's usual mix with the column `weight` of `checkouts`. Without that
+  column every order counts alike, and the page says so.
+- **What it guesses about the customer** (`persona`) had no pass mark, so it has no verdict and no row on the scoreboard. It
+  is good or bad news per fact, against always giving the commonest answer.
+- **Advice** names this invented shop, and covers only the likelihoods with 30 or more orders.
+- **Bad news is never folded away.** Long lists of good or mixed news are, after four items.
+- **"Small sample"** means fewer than 100 orders or pairs.
 
 The charts use [Apache ECharts](https://echarts.apache.org/) 6.1.0 (Apache License 2.0), the only third-party script. It
 comes from cdn.jsdelivr.net, and the browser refuses a copy that does not match the checksum in the page, so a new version
