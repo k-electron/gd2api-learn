@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>gd2api-learn: how the test works</title>
-<meta name="claude:search" content="How gd2api-learn tests Google's Gemini Decisions API with an invented shop, explained for software engineers. Covers why a likelihood is hard to judge, how 300 customers, 905 products and the true odds of each return were made, the wall that keeps the truth out of the requests, what is asked, how a run stays on the free tier, how answers become verdicts, and the limits. Fourteen interactive diagrams.">
+<meta name="claude:search" content="How gd2api-learn tests Google's Gemini Decisions API with an invented shop, explained for software engineers. Covers why a likelihood is hard to judge, how 300 customers, 905 products and the true odds of each return were made, the wall that keeps the truth out of the requests, what is asked, how a run stays on the free tier, how answers become verdicts, the comparison with a GBM (gradient boosted trees), and the limits. Fifteen interactive diagrams.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700&display=swap">
 <script>document.documentElement.classList.add("js")</script>
@@ -89,7 +89,7 @@
 <body>
 <header>
   <h1>How we test Google's Decisions API with an invented shop</h1>
-  <p>This page explains the problem, the data, the test and its limits, in about 13 minutes. The exact details are behind the lines marked +.
+  <p>This page explains the problem, the data, the test and its limits, in about 16 minutes. The exact details are behind the lines marked +.
     What came out is on the results page.</p>
   <a id="results" href="results.html">See the test results</a>
 </header>
@@ -100,6 +100,7 @@
 <li><a href="#asks">What we ask</a></li>
 <li><a href="#how-a-run-works">How a run works</a></li>
 <li><a href="#verdicts">How answers become verdicts</a></li>
+<li><a href="#rival">Google against a GBM</a></li>
 <li><a href="#limits">What this cannot show</a></li>
 <li><a href="#map">Where to find each part</a></li>
 </ol></nav>
@@ -216,7 +217,7 @@ know: orders, returns, listings, sales figures. The other holds what only we kno
 The code that builds the requests reads the first folder only.</p>
 <figure id="shop">
 <figcaption>Look at the dashed box. Everything sent to Google is made inside it, from the shop records. The answers meet the truth only at the scoring step, on the other side.</figcaption>
-<div class="stage" data-diagram="shop"><img src="../architecture/shop.svg" width="320" height="668" loading="lazy" alt="On the hidden side, people and goods feed a simulator. It writes the truth there, and shop records on the shop side. Requests are built only from the shop records and go to Google&#x27;s API. Simple rival methods read the same records. Scoring, on the hidden side, joins the answers with the truth and makes the report."></div>
+<div class="stage" data-diagram="shop"><img src="../architecture/shop.svg" width="320" height="668" loading="lazy" alt="On the hidden side, people and goods feed a simulator. It writes the truth there, and shop records on the shop side. Requests are built only from the shop records and go to Google&#x27;s API. The rival methods, simple ones and a GBM, read the same records. Scoring, on the hidden side, joins the answers with the truth and makes the report."></div>
 </figure>
 <p>Time is part of the wall. Each test order has a moment, and nothing later may show: no later order, no later return, no product that had not been launched.</p>
 <p>Tests enforce this. They delete the hidden folder and build the requests anyway. They change the hidden data, or the future, and
@@ -287,7 +288,7 @@ If the answers do not improve when the past orders are added, we see no sign tha
 <tr><td><code>raw_stats</code></td><td>300</td><td>as raw, + customer figures</td><td>do ready-made sums help?</td></tr>
 <tr><td><code>raw_xml</code></td><td>300</td><td>as raw, in XML</td><td>does the format matter?</td></tr>
 <tr><td><code>persona</code></td><td>300</td><td>customer record, past orders, no new order</td><td>what does it conclude about the person?</td></tr>
-</tbody></table></div><p>That is 4,500 requests. The step from <code>raw</code> to <code>full</code> adds both the product's record and the customer figures; <code>raw_stats</code> helps to separate the two. A request lists at most the latest 100 order lines and says how many older ones exist.</p><p>The requests are built in <code data-path="gd2/shop/view.py">gd2/shop/view.py</code>.</p>
+</tbody></table></div><p>That is 4,500 requests. A second run asks the <code>full</code> request about 3,000 past purchases, for the <a href="#rival">comparison with a GBM</a>. The step from <code>raw</code> to <code>full</code> adds both the product's record and the customer figures; <code>raw_stats</code> helps to separate the two. A request lists at most the latest 100 order lines and says how many older ones exist.</p><p>The requests are built in <code data-path="gd2/shop/view.py">gd2/shop/view.py</code>.</p>
 </details>
 <details><summary>How one request is stored</summary>
 <figure id="contracts">
@@ -303,13 +304,14 @@ If the answers do not improve when the past orders are added, we see no sign tha
 <p>All requests leave through one piece of code, the client. It saves every answer and counts every attempt, retries included. We do not use Google's
 own library here, because it can retry up to four times without telling the caller, and our count would then be wrong.</p>
 <p>The free tier allows 200 requests and 50,000 input tokens a minute, and 10,000 requests a day. A token is a piece of text, often a short word or part of one.
-We stop at 80% of each limit. For our requests the tokens are the bottleneck: the full test is about 10 to 11 million of them, which takes 4 to 5 hours.</p>
+We stop at 80% of each limit. For our requests the tokens are the bottleneck: the 4,500 requests about the test orders came to 10.7 million of them and took about five and a half hours.</p>
+<p>There are two kinds of run. One asks about the test orders and ends in a report. The other asks about 3,000 past purchases, and its answers feed the <a href="#rival">comparison with a GBM</a>. Both take the same path:</p>
 <figure id="run">
-<figcaption>Look at the orange box and the dashed way back. A stopped run loses no saved answer. The same command, given the run's folder, asks only for what is missing.</figcaption>
+<figcaption>Look at the orange box and the dashed way back. A stopped run loses no saved answer. The same command, given the run's folder, asks only for what is missing. A run on past purchases ends at the purple box and has no report of its own.</figcaption>
 <div class="stage" data-diagram="run"><img src="../architecture/run.svg" width="320" height="448" loading="lazy" alt="Items are loaded and shared among four workers, which send them through one client. Each answer is saved in the run folder, from which the report is made. If the quota or a crash stops the run, it continues with only the rest."></div>
 </figure>
 <p>Each answer is written to disk as it arrives. If 20 requests in a row fail, the run stops, because something is wrong and more requests
-would waste the day's quota. The order of the requests is shuffled by product, and all requests about one order stay together.
+would waste the day's quota. The requests about test orders are shuffled by product, and all requests about one order stay together.
 So the first part of a run is a fair sample on average, but any one part can be lopsided: after 10%, gifts were 1% of the orders asked about, against 9% overall.</p>
 <details><summary>Life of one request</summary>
 <figure id="request">
@@ -324,7 +326,7 @@ So the first part of a run is a fair sample on average, but any one part can be 
 </figure><ul><li>Our caps are 160 requests and 40,000 tokens a minute, and 8,000 requests a day. The day ends at midnight Pacific.</li><li>Tokens are estimated high before sending and corrected with Google's count afterwards.</li><li>Our minute is 65 seconds long, because we do not know how Google lines up its own.</li><li>Google counts per project. Requests sent from another machine are invisible to this guard.</li></ul><p>The code is <code data-path="gd2/quota.py">gd2/quota.py</code> and <code data-path="gd2/client.py">gd2/client.py</code>.</p>
 </details>
 <h3>From the run to the website</h3>
-<p>While the run goes on, a second program keeps scoring the answers so far, and a script publishes the scores. Until the run is finished, the <a href="results.html">results page</a> calls every verdict provisional.</p>
+<p>While a run on the test orders goes on, a second program keeps scoring the answers so far, and a script publishes the scores. Until the run is finished, the <a href="results.html">results page</a> calls every verdict provisional.</p>
 <figure id="publish">
 <figcaption>Follow one number from top to bottom. Every score and verdict on the results page comes from one file, made by the scoring code. Only its worked example has a file of its own.</figcaption>
 <div class="stage" data-diagram="publish"><img src="../architecture/publish.svg" width="320" height="520" loading="lazy" alt="The answers so far and the hidden truth go into the command gd2 shop watch, which scores them again and again and writes results.json. A separate script commits and pushes it. GitHub Pages serves the docs folder, and the results page looks for news every 2 minutes."></div>
@@ -344,7 +346,7 @@ order can tell. It then joins all orders rated 10 to 20%, where we compare the a
 <li><strong>Pairs.</strong> With one product and two customers, is the odd one rated as odder?</li>
 </ul>
 <p>A score needs something to be compared with. Beside the model stand simple rivals that read the same shop records, such as the category's average return rate, and a small regression, a standard formula fitted to past orders.
-The regression has a home advantage. It learned from this shop's own past orders, reads all of them, and has the same mathematical form as our odds. The model gets no training here. Above them all stand the true odds, which nothing can beat, luck aside.</p>
+The regression has a home advantage. It learned from this shop's own past orders, reads all of them, and has the same mathematical form as our odds. The model gets no training here. A trained rival of another kind, a GBM, was added later and has <a href="#rival">its own section</a>. Above them all stand the true odds, which nothing can beat, luck aside.</p>
 <figure id="verdict">
 <figcaption>Look at the last two steps. Where a mark asks for a clear difference, luck must be an unlikely explanation. There are three possible verdicts, and undecided is one of them.</figcaption>
 <div class="stage" data-diagram="verdict"><img src="../architecture/verdict.svg" width="320" height="448" loading="lazy" alt="Google&#x27;s answers, the rivals&#x27; answers and the true odds are compared in groups by distance, order and pairs. The customers are redrawn 1,000 times to see how much could be luck. The result is held against pass marks written down before the run, and the verdict is holds up, undecided or falls short."></div>
@@ -397,6 +399,64 @@ hold up on none. One that doubles every likelihood must pass on ranking and fail
 </details>
 
 </section>
+<section id="rival">
+<h2>Google against a GBM</h2>
+
+<p>Our data is a table: one row per purchase, with columns such as price, category and return rate. To predict something from a table, most teams
+would first try a <strong>GBM</strong>, short for gradient boosting machine. It builds hundreds of small decision trees, one after another. Each new tree
+corrects part of the error that the trees before it left, and the prediction adds them all up. It trains in seconds to minutes on
+an ordinary computer. What it needs is examples with a known outcome, and a shop has those.</p>
+<p>That makes it the natural rival, and it raises two more questions:</p>
+<ul>
+<li>Does Google, which gets no training on this shop, keep up with a GBM that does?</li>
+<li>Does the GBM get better when it is combined with Google's answers?</li>
+</ul>
+<p><strong>We added this after the first results were known</strong>, because a GBM, not a small regression, is what most teams would try on a table. The two
+questions and their pass marks were written down before any GBM was trained. The seven questions above and their verdicts stay as they were.</p>
+<figure id="gbm">
+<figcaption>Follow the past purchases down both sides. All of them train the GBM. For 3,000 of the last year, Google is asked too. Two small regressions learn from those 3,000, one with Google's answers and one without. In the end there are four sets of ratings for the same test orders.</figcaption>
+<div class="stage" data-diagram="gbm"><img src="../architecture/gbm.svg" width="320" height="540" loading="lazy" alt="16,019 past purchases, each as the store saw it at that moment. All of them train a GBM. Google&#x27;s API is asked about 3,000. Two regressions learn from the 3,000: the control uses only the GBM&#x27;s estimates, the other uses Google&#x27;s answers too. The GBM alone, the control, both together and Google alone each rate the same 900 test orders once, and are compared with the true odds."></div>
+</figure>
+<h3>Why Google had to answer for past purchases</h3>
+<p>Say the GBM rates an order 10% and Google rates it 30%. Which one deserves more trust, and how much more? That can be learned, but only from orders
+where we have both ratings and know the outcome. The test orders cannot be used for it, because they have to stay unseen until the scoring.</p>
+<p>So a second run asks Google about 3,000 purchases from the year before the test, drawn at random. Each is asked about as the shop saw it at that
+moment. Nothing later is shown, and its own return is left out. A small regression then learns how much weight to give the GBM's
+estimate and each of Google's three answers: the chance of a return, the risk score, and the chance that the order is out of character.</p>
+<h3>Why the GBM is kept from seeing the customer</h3>
+<p>The GBM was trained on those same purchases, so it has seen how they ended. Its estimates for them would look better than its estimates
+for new orders. The regression would then learn to trust the GBM too much, and Google too little.</p>
+<p>The remedy is to train copies. The customers are split into five groups. Each copy learns from four groups and rates the purchases of the fifth.
+Whole customers are kept together, because leaving out one purchase is not enough: the rows for the customer's later purchases
+include a return rate that already counts it.</p>
+<h3>Why there is a control</h3>
+<p>The regression itself can change a score. For example, if the GBM's estimates were a little too high, it would lower them, with or without Google.
+So there are two regressions. The control gets the GBM's estimate only, and the other gets Google's answers as well. If the
+second does clearly better than the control, Google's answers are the reason.</p>
+<h3>Tuned on the past, scored once</h3>
+<p>A GBM has settings, such as the number of trees and how large each may grow. We chose them on past purchases only: learn from the older ones, then
+see which settings predict the following year best. The test orders played no part, and are scored once, with the final settings. Had we picked the settings that do best on the test orders,
+the score would partly be luck.</p>
+<p>The report shows nothing of this comparison until every past purchase has been asked about. The outcome then appears on the <a href="results.html">results page</a>.</p>
+<details><summary>The GBM comparison, exactly</summary>
+<ul>
+<li><strong>Training data:</strong> the 16,019 purchases (order lines) that the regression learns from too, all at least 30 days old at the first test order, so that returns are on record. The target is the recorded outcome, never the true odds.</li>
+<li><strong>Columns:</strong> 30, computed as of the moment of each order. They are those of the regression with the product's record, plus the two simple measures of how unusual an order is.</li>
+<li><strong>Model:</strong> LightGBM, log loss, fixed seeds. For each set of columns we tried 36 settings, from 2 to 63 leaves per tree, on 11,295 older purchases and scored them on the 4,390 of the following year. The choice was 546 trees with two leaves each. Such a model is a sum of single effects, without interactions. A richer set of 85 columns did worse there and was not used.</li>
+<li><strong>Past purchases sent to Google:</strong> 3,000 of the 4,059 lines ordered in the 365 days before the first test order and at least 30 days old by then, drawn by a seeded hash. The wording is that of the <code>full</code> request. Those without all three answers are left out and counted.</li>
+<li><strong>Combining:</strong> two logistic regressions with a ridge penalty. The control sees the logit of the GBM's estimate. The other also sees the logit of Google's chance of a return, its risk score, and the logit of its chance that the order is out of character. The control ranks orders exactly as the GBM does, so it can change calibration but not ranking.</li>
+<li><strong>Folds:</strong> five, by customer, for past purchases only. The test orders are rated by the model trained on all 16,019, which include earlier purchases of the same customers.</li>
+<li><strong>Google alone:</strong> its answers to the <code>full</code> request about the test orders, from the first run. They were not asked for again.</li>
+<li><strong>A limit known in advance:</strong> our odds are mostly a sum of effects. That suits a regression, so a GBM may have no edge over it here.</li>
+</ul>
+<div class="scroll"><table><thead><tr><th scope="col">Question</th><th scope="col">Holds up if</th><th scope="col">Falls short if</th></tr></thead><tbody>
+<tr><td>G1. Does Google keep up with the GBM?</td><td>rank correlation with the true odds at least level</td><td>clearly below</td></tr>
+<tr><td>G2. Do Google's answers improve the GBM?</td><td>95% interval of the gain over the control is above zero</td><td>no gain</td></tr>
+</tbody></table></div>
+<p>Neither can hold up unless the estimate in question is also clearly better than guessing. That condition was added after the plan and before any test order was scored, and it makes both harder to meet. The code is <code data-path="gd2/shop/gbm.py">gd2/shop/gbm.py</code>, the plan is at the end of <code data-path="docs/shop-goals.md">docs/shop-goals.md</code>, and the figures from tuning are under <em>GBM</em> in <code data-path="docs/shop-spec.md">docs/shop-spec.md</code>.</p>
+</details>
+
+</section>
 <section id="limits">
 <h2>What this cannot show</h2>
 
@@ -406,7 +466,8 @@ hold up on none. One that doubles every likelihood must pass on ranking and fail
 <li><strong>AI made the people.</strong> They may be tidier than real ones, and perhaps easier for another AI to read.</li>
 <li><strong>Some labels are debatable.</strong> Whether an order is out of character is partly opinion, and no human has checked.</li>
 <li><strong>No model could match the true odds from shop records alone.</strong> They depend on hidden facts such as how readily a person sends things back. Part of any gap is therefore not the model's fault.</li>
-<li><strong>It is one model, at one time.</strong> The run asks each request once, in one wording of the questions.</li>
+<li><strong>The GBM comparison can learn little about odd orders.</strong> About 3 in 100 past purchases are out of character, against 33 in 100 test orders. Google's answers may matter most on those orders, and the regression that weighs them sees few.</li>
+<li><strong>It is one model, at one time.</strong> Each request is asked once, in one wording of the questions.</li>
 </ul>
 
 </section>
@@ -423,6 +484,8 @@ hold up on none. One that doubles every likelihood must pass on ranking and fail
 <div><dt>Data, both sides</dt><dd><code data-path="data/shop">data/shop</code></dd></div>
 <div><dt>Lives and odds</dt><dd><code data-path="gd2/shop/simulate.py">gd2/shop/simulate.py</code></dd></div>
 <div><dt>Building requests</dt><dd><code data-path="gd2/shop/view.py">gd2/shop/view.py</code></dd></div>
+<div><dt>Simple rivals</dt><dd><code data-path="gd2/shop/baselines.py">gd2/shop/baselines.py</code></dd></div>
+<div><dt>The GBM</dt><dd><code data-path="gd2/shop/gbm.py">gd2/shop/gbm.py</code></dd></div>
 <div><dt>Scoring, verdicts</dt><dd><code data-path="gd2/shop/score.py">gd2/shop/score.py</code></dd></div>
 <div><dt>Technical guide</dt><dd><code data-path="docs/architecture.md">docs/architecture.md</code></dd></div>
 <div><dt>Exact rules</dt><dd><code data-path="docs/shop-spec.md">docs/shop-spec.md</code></dd></div>

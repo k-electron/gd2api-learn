@@ -15,6 +15,8 @@ exact rules and fields, see the [shop spec](shop-spec.md). For the story behind 
    outcomes sit on the other side and meet the answers only when we score.
 5. Every run leaves a folder with its inputs, its raw results and a report. Reports can be rebuilt without sending
    anything.
+6. The shop has two kinds of live run: one about the test orders, and one about past purchases. The second exists only to compare
+   Google with a **GBM**, a model trained on the shop's past.
 
 **Contents**
 
@@ -27,7 +29,8 @@ exact rules and fields, see the [shop spec](shop-spec.md). For the story behind 
 7. [The shop's tables](#7-the-shops-tables)
 8. [From a life to a return](#8-from-a-life-to-a-return)
 9. [What each test condition sees, and how it is scored](#9-what-each-test-condition-sees-and-how-it-is-scored)
-10. [Regenerating the diagrams](#regenerating-the-diagrams)
+10. [The comparison with a GBM](#10-the-comparison-with-a-gbm)
+11. [Regenerating the diagrams](#regenerating-the-diagrams)
 
 **Colours:** green is code that does work, purple is stored data, red is a guard, orange is a wait, stop or error,
 blue is where you start or what you read, grey is outside this repo. Tap a diagram to zoom. The
@@ -57,10 +60,14 @@ You start everything with the `gd2` command. Lessons and runs share one way out 
 | [`gd2/suites/`](../gd2/suites/) | builds the test suites in `data/*.jsonl`; labels follow from how each text is made |
 | [`gd2/metrics.py`](../gd2/metrics.py), [`gd2/report.py`](../gd2/report.py) | scoring, and the report for the suites |
 | [`gd2/lessons/`](../gd2/lessons/) | ten guided lessons |
-| [`gd2/shop/`](../gd2/shop/) | the simulated shop: sections 6 to 9 |
+| [`gd2/shop/`](../gd2/shop/) | the simulated shop: sections 6 to 10 |
+| [`data/shop/`](../data/shop/) | `source/`, `store/` and `hidden/`, and `gbm.json`, the GBM's saved estimates |
 | `runs/` | results: `live-*` is committed, `mock-*` is not |
 | `.gd2/` | quota ledger and answer cache on this machine; never committed |
 | [`tests/`](../tests/) | run offline, with `python -m pytest -q -n auto` |
+
+**Dependencies.** Everything needs only `httpx`, with one exception: training the GBM needs LightGBM, the optional extra `ml`
+(`pip install -e '.[ml]'`, included in `.[dev]`). Reports read `gbm.json` and work without it.
 
 ## 2. Life of one request
 
@@ -115,6 +122,10 @@ shop run even survives being killed.
 
 - **Plan first.** `gd2 plan` and `gd2 shop plan` show requests, tokens and time, and send nothing. They assume that
   nothing is cached.
+- **Two kinds of shop run.** `gd2 shop eval` asks about the test orders. `gd2 shop eval --past` asks the `full` request about 3,000 past
+  purchases, into `runs/live-shop-past-<stamp>`, for [the comparison with a GBM](#10-the-comparison-with-a-gbm). Both are planned, saved,
+  stopped and continued alike. A run on past purchases stops at the run folder in the diagram: it has no report, and
+  `gd2 shop report` and `watch` only say how far it is.
 - **Stopping** cancels everything that has not started. Up to four requests in flight finish and are kept.
 - **Resuming a suite run** is just the same command again: the cache answers what is done. It writes a new folder.
 - **A shop run is saved answer by answer.** Each result is added to `results.jsonl` as it arrives, and `meta.json` is
@@ -129,12 +140,12 @@ shop run even survives being killed.
 - **Reports can be rebuilt** from these files, for a shop run also while it is going. A shop report needs the shop data
   and request wording of that run; if they have changed, it says so and stops. Shop runs from before this change hold
   `items.jsonl` and use it.
-- **The order is fixed and shuffled by product.** Everything about one test order is asked together, so the first part of a
+- **The order is fixed and shuffled by product.** (Past purchases: at random, one by one.) Everything about one test order is asked together, so the first part of a
   run is a fair sample on average. A small part can still be lopsided: after 10%, gifts were 1% of the orders, against 9%
   overall.
 - [`live.py`](../gd2/shop/live.py) decides what a shop run asks and in which order, continues runs, and keeps the
   report current.
-- Checked by [`test_run.py`](../tests/test_run.py) and [`test_shop_live.py`](../tests/test_shop_live.py).
+- Checked by [`test_run.py`](../tests/test_run.py), [`test_shop_live.py`](../tests/test_shop_live.py) and [`test_shop_past.py`](../tests/test_shop_past.py).
 
 **To the website.** The [results page](site/results.html) shows a shop run while it is still going.
 
@@ -171,7 +182,7 @@ is what makes a likelihood checkable: a real shop learns the outcome of an order
 
 And this is how the two sides are kept apart:
 
-[![On the hidden side, people and products feed a simulator, which writes truth there and store records across the wall. On the store side, the request builder reads only store records and sends requests to Google. Simple rival methods also read store records. Scoring, on the hidden side, joins results, rivals and truth into a report.](architecture/shop.svg)](architecture/shop.svg)
+[![On the hidden side, people and products feed a simulator, which writes truth there and store records across the wall. On the store side, the request builder reads only store records and sends requests to Google. The rivals, simple methods and a GBM, also read store records. Scoring, on the hidden side, joins results, rivals and truth into a report.](architecture/shop.svg)](architecture/shop.svg)
 
 - **Why a wall:** if a request held even a hint of the truth, a good score would mean nothing.
 - **[`view.py`](../gd2/shop/view.py) reads `data/shop/store/` only.** It works with the other folders deleted, and an
@@ -186,6 +197,8 @@ And this is how the two sides are kept apart:
   what is out of character, made from the same store records. They show what the API adds over easy methods. The regressions
   have a home advantage: they learned from this shop's orders, read the whole ledger, and have the same logistic form as
   the simulator's odds.
+- **The GBM** ([`gbm.py`](../gd2/shop/gbm.py)) is a rival too. It learns from the same store records and never reads the truth; see
+  [section 10](#10-the-comparison-with-a-gbm).
 - **Where the source comes from:** an AI wrote the people one by one; the products are expanded from
   hand-kept tables in [`catalogue.py`](../gd2/shop/catalogue.py) and its two companions.
 - **Same source, same files.** The build uses fixed random seeds. A rebuild from changed source gives new test orders,
@@ -314,6 +327,41 @@ One pair, as the model meets it. Product, price and offer are the same; the date
 And the way from answers to a verdict:
 
 [![Google's answers, the rivals' answers and the true odds are compared in groups by distance, order and pairs. The customers are redrawn 1,000 times to see how much could be luck. The result is held against pass marks written down before the run, and the verdict is holds up, undecided or falls short.](architecture/verdict.svg)](architecture/verdict.svg)
+
+## 10. The comparison with a GBM
+
+A GBM (gradient boosted decision trees) is the usual first choice for predicting from a table, so it is the natural rival. This part was
+**added after the results of the first full run were known**. It has its own two questions, G1 and G2, written before any GBM was trained;
+the seven others and their verdicts stay. The plan is in the [goals](shop-goals.md), "An extra test".
+
+[![16,019 past purchases, each as the store saw it at that moment. All of them train a GBM. Google's API is asked about 3,000. Two regressions learn from the 3,000: the control uses only the GBM's estimates, the other uses Google's answers too. The GBM alone, the control, both together and Google alone each rate the same 900 test orders once, and are compared with the true odds.](architecture/gbm.svg)](architecture/gbm.svg)
+
+| In the report | What it is | Learns from |
+|---|---|---|
+| `full` | Google alone: its answers from the run on the test orders | nothing of this shop |
+| `gbm` | the GBM alone | all 16,019 past purchases |
+| `gbm_control` | a small regression on the GBM's estimate | the 3,000 that Google answered |
+| `gbm_google` | the same, with Google's three answers added | the same 3,000 |
+
+- **Why Google answers for past purchases:** something has to learn how far to trust its answers, from orders whose outcome is known. The test
+  orders cannot serve for that. `view.build_past` turns a past purchase into a request as of its own moment, with the wording of `full`;
+  nothing from then or later is shown.
+- **Why copies:** a GBM's estimates for purchases it learned from look too good, and the regression would trust it too much. So for past
+  purchases the estimate comes from one of five copies, the one that has seen nothing of that customer. Whole customers are kept together because the rows of
+  later purchases count the outcome of earlier ones. The test orders are rated by the model trained on everything.
+- **Why a control:** refitting alone can change a score. Only a gain of `gbm_google` over `gbm_control` is Google's doing. The control ranks orders
+  exactly as the GBM does.
+- **Settings and columns were chosen on past purchases only**, by log loss on the last settled year. The richer columns of
+  [`richer.py`](../gd2/shop/richer.py) did worse there and are not used. The 900 test orders are scored once, with the final settings.
+- **Saved, not retrained.** `python -m gd2.shop.gbm` trains everything in 2 to 3 minutes and writes [`gbm.json`](../data/shop/gbm.json): settings, all tries, and an
+  estimate for each test order and each recent past purchase. It is needed again only when the store changes; a hash in the file makes sure of that.
+- **Blind until complete.** `gd2 shop report --run-dir runs/<folder> --past-run runs/<past folder>` adds the comparison. While either run is unfinished,
+  the report says what it is waiting for and shows no figure of it. Once it has worked, `past_run.json` in the run's folder remembers the second folder.
+- **Known limits:** about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there is little to learn from on those. And the simulator's
+  odds are mostly a sum of effects, which suits a regression; a GBM may have no edge.
+- The exact columns, settings and marks are in the [spec](shop-spec.md#gbm). The outcome is on the [results page](site/results.html).
+- Checked by [`test_shop_gbm.py`](../tests/test_shop_gbm.py) and [`test_shop_score_gbm.py`](../tests/test_shop_score_gbm.py): no column holds anything later than the
+  order, no customer is in two folds, and combining gains from a useful signal and not from noise.
 
 ## Regenerating the diagrams
 

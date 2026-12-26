@@ -109,8 +109,8 @@
     {
       "id": "base",
       "type": "backend",
-      "label": "Simple rivals",
-      "sublabel": "answers too",
+      "label": "Rivals",
+      "sublabel": "simple, and GBM",
       "pos": [
         34,
         540

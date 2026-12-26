@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#gbm",
+    "title": "Google against a GBM",
+    "locale": "en",
+    "output": "gbm.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      540
+    ]
+  },
+  "components": [
+    {
+      "id": "past",
+      "type": "database",
+      "label": "16,019 past purchases",
+      "sublabel": "each as the store saw it at that moment",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "train",
+      "type": "backend",
+      "label": "Train a GBM",
+      "sublabel": "learns from all",
+      "pos": [
+        12,
+        106
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "api",
+      "type": "external",
+      "label": "Google's API",
+      "sublabel": "asked about 3,000",
+      "pos": [
+        170,
+        106
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "stack",
+      "type": "backend",
+      "label": "Two regressions",
+      "sublabel": "learn from the 3,000",
+      "pos": [
+        88,
+        198
+      ],
+      "size": [
+        144,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "gbm",
+      "type": "frontend",
+      "label": "GBM",
+      "sublabel": "alone",
+      "pos": [
+        12,
+        290
+      ],
+      "size": [
+        68,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "control",
+      "type": "frontend",
+      "label": "Control",
+      "sublabel": "GBM only",
+      "pos": [
+        88,
+        290
+      ],
+      "size": [
+        68,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "both",
+      "type": "frontend",
+      "label": "Both",
+      "sublabel": "+ Google",
+      "pos": [
+        164,
+        290
+      ],
+      "size": [
+        68,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "google",
+      "type": "frontend",
+      "label": "Google",
+      "sublabel": "alone",
+      "pos": [
+        240,
+        290
+      ],
+      "size": [
+        68,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "test",
+      "type": "database",
+      "label": "The same 900 test orders",
+      "sublabel": "each rated once by all four",
+      "pos": [
+        12,
+        382
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "score",
+      "type": "backend",
+      "label": "Compare with the true odds",
+      "sublabel": "used for scoring only",
+      "pos": [
+        12,
+        474
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "past-train",
+      "from": "past",
+      "to": "train",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "past-api",
+      "from": "past",
+      "to": "api",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "train-stack",
+      "from": "train",
+      "to": "stack",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "api-stack",
+      "from": "api",
+      "to": "stack",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "train-gbm",
+      "from": "train",
+      "to": "gbm",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "api-google",
+      "from": "api",
+      "to": "google",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "stack-control",
+      "from": "stack",
+      "to": "control",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "stack-both",
+      "from": "stack",
+      "to": "both",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "gbm-test",
+      "from": "gbm",
+      "to": "test",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "control-test",
+      "from": "control",
+      "to": "test",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "both-test",
+      "from": "both",
+      "to": "test",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "google-test",
+      "from": "google",
+      "to": "test",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "test-score",
+      "from": "test",
+      "to": "score",
+      "variant": "emphasis"
+    }
+  ]
+}

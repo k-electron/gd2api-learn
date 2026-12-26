@@ -27,6 +27,7 @@ if (new URLSearchParams(location.search).get("inline") === "1" && window.parent 
       width: 100%; max-width: none; height: 48px; margin: 0; padding: 0 4px 0 12px; }
     [data-inline="small"] #btn-present { display: flex; align-items: center; justify-content: center; width: 48px; height: 44px; }
     .what { font: 14px/1.3 system-ui, sans-serif; color: var(--text-muted); }
+    @media (max-width: 300px) { .what { font-size: 12px; } }  /* a frame on the narrowest phones: three lines must fit */
     [data-inline="big"] .what, html:not([data-inline]) .what { display: none; }
   </style>`);
 
