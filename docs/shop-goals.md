@@ -184,3 +184,22 @@ Google answered for all 3,000 past purchases, 417 of them returned. Then the 900
   explaining sentence, about the intervals; no number changed.
 
 This holds for this invented shop, whose rules are ours. The full tables are in the [report](../runs/live-shop-20261225-230122/report.md), under "An extra test".
+
+## A second extra test: how much history does a trained model need? (planned 2026-12-26)
+
+**Exploration, not a verdict.** It was planned after all results above were known, on the same 900 test orders. Written before any model was trained on a smaller sample.
+
+**Question.** Google's API had no training on this shop. From how many past purchases on does a trained model do better?
+
+- **Models:** the GBM and the regression, each trained on 50, 100, 200, 500, 1,000, 2,000, 4,000, 8,000 and all 16,019 past purchases, with the same columns as before.
+- **Samples:** purchases drawn at random, 20 draws per size, the same draws for both models. A draw without at least 2 returns and 2 kept orders is drawn again.
+- **Settings:** the GBM's are chosen anew within each sample, by cross-validation that keeps each customer in one fold, as someone with only that
+  much history would have to. The regression keeps its penalty of 10. No setting is chosen on test orders.
+- **Google:** the answers of the `full` request, unchanged. No new requests.
+- **Measure:** rank correlation with the true odds on all 900 test orders, averaged over the draws, minus Google's. Beside it: the same on the 603 ordinary orders, and AUROC on actual returns.
+- **Interval:** 95%, from redrawing the test customers and the sample of past purchases together.
+- **Reading:** Google is clearly ahead where the interval is below zero, the trained model where it is above, and otherwise it is unclear. The
+  answer is given as a range of sizes, not as one number: up to where Google is clearly ahead, where the averages cross, and from where the model is clearly ahead, if anywhere.
+
+**Known limits, in advance.** The columns, like Google's requests, hold product return rates from the shop's full sales record. So this is about
+having few labelled orders to train on, not about a new shop without any record. The simulator's odds are mostly sums of effects, which suits the regression.
