@@ -2,18 +2,18 @@
   "model": "gemini-decision-2",
   "mock": false,
   "started": 1798263835.1974277,
-  "updated": 1798268410.4573357,
+  "updated": 1798269000.7632082,
   "finished": null,
   "suites": [
     "shop_past"
   ],
   "planned_items": 3000,
-  "answered": 369,
+  "answered": 418,
   "errors": 0,
   "stopped_early": null,
-  "requests_sent": 369,
+  "requests_sent": 418,
   "answers_from_cache": 0,
-  "input_tokens": 2238689,
+  "input_tokens": 2534541,
   "requests_hash": "1dc81b054691e5d68bceb4948b6c6396ceb79c30625c614a6df71b06da04297c",
   "past": true,
   "limit": null
