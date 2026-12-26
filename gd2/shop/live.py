@@ -25,7 +25,7 @@ def requests(conditions: Sequence[str] | None = None, limit: int | None = None, 
     """The items of a run in the order they are asked. `limit` keeps the first N of each condition.
 
     Everything about one checkout comes together, and so do checkouts of the same product; the products are
-    shuffled. Any first part of a run is then a fair sample in which every condition covers the same checkouts.
+    shuffled. Any first part of a run is then a fair sample on average, and every condition covers the same checkouts.
     """
     store = view.load_store(store_dir)
     wanted = [c for c in view.CONDITIONS if c in (conditions or view.CONDITIONS)]

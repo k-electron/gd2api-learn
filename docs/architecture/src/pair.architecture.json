@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#pair",
+    "title": "One product, two customers",
+    "locale": "en",
+    "output": "pair.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      384
+    ]
+  },
+  "components": [
+    {
+      "id": "item",
+      "type": "database",
+      "label": "Dry cat food, 22 lb",
+      "sublabel": "same item, price and offer",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "a",
+      "type": "backend",
+      "label": "Customer A",
+      "sublabel": "bought a cat toy",
+      "pos": [
+        12,
+        110
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "b",
+      "type": "backend",
+      "label": "Customer B",
+      "sublabel": "bought parrot toys",
+      "pos": [
+        170,
+        110
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "qa",
+      "type": "external",
+      "label": "Asked about A",
+      "sublabel": "out of character?",
+      "pos": [
+        12,
+        206
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "qb",
+      "type": "external",
+      "label": "Asked about B",
+      "sublabel": "out of character?",
+      "pos": [
+        170,
+        206
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "cmp",
+      "type": "frontend",
+      "label": "Is B rated higher?",
+      "sublabel": "yes: right. no: wrong. guessing: half",
+      "pos": [
+        12,
+        316
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "item-a",
+      "from": "item",
+      "to": "a",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "item-b",
+      "from": "item",
+      "to": "b",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "a-qa",
+      "from": "a",
+      "to": "qa",
+      "label": "history"
+    },
+    {
+      "id": "b-qb",
+      "from": "b",
+      "to": "qb",
+      "label": "history"
+    },
+    {
+      "id": "qa-cmp",
+      "from": "qa",
+      "to": "cmp",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "qb-cmp",
+      "from": "qb",
+      "to": "cmp",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ]
+}

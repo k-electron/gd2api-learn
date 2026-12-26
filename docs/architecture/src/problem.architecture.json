@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#problem",
+    "title": "Why the shop is invented",
+    "locale": "en",
+    "output": "problem.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      396
+    ]
+  },
+  "components": [
+    {
+      "id": "order",
+      "type": "database",
+      "label": "One order",
+      "sublabel": "who buys, what, at what price",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "api",
+      "type": "external",
+      "label": "Google's API: 30%",
+      "sublabel": "likely to come back?",
+      "pos": [
+        12,
+        102
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "back",
+      "type": "database",
+      "label": "It came back",
+      "sublabel": "all a shop learns",
+      "pos": [
+        24,
+        216
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "nobody",
+      "type": "messagebus",
+      "label": "30% right?",
+      "sublabel": "nobody can say",
+      "pos": [
+        24,
+        316
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "odds",
+      "type": "database",
+      "label": "Odds: 22%",
+      "sublabel": "set by our rules",
+      "pos": [
+        180,
+        216
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "miss",
+      "type": "frontend",
+      "label": "8 points off",
+      "sublabel": "now we can score",
+      "pos": [
+        180,
+        316
+      ],
+      "size": [
+        116,
+        52
+      ],
+      "icon": "none"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "A real shop",
+      "wraps": [
+        "back",
+        "nobody"
+      ],
+      "pad": 12
+    },
+    {
+      "kind": "region",
+      "label": "An invented shop",
+      "wraps": [
+        "odds",
+        "miss"
+      ],
+      "pad": 12
+    }
+  ],
+  "connections": [
+    {
+      "id": "order-api",
+      "from": "order",
+      "to": "api",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "api-back",
+      "from": "api",
+      "to": "back",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "api-odds",
+      "from": "api",
+      "to": "odds",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "back-nobody",
+      "from": "back",
+      "to": "nobody",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "odds-miss",
+      "from": "odds",
+      "to": "miss",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ]
+}

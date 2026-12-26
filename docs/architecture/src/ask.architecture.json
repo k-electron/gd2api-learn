@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#ask",
+    "title": "Four versions of one request",
+    "locale": "en",
+    "output": "ask.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      308
+    ]
+  },
+  "components": [
+    {
+      "id": "o",
+      "type": "database",
+      "label": "Order alone",
+      "sublabel": "item, price, date",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        180,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "p",
+      "type": "database",
+      "label": "+ product record",
+      "sublabel": "how it sold and came back",
+      "pos": [
+        12,
+        90
+      ],
+      "size": [
+        180,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "h",
+      "type": "database",
+      "label": "+ past orders",
+      "sublabel": "and the customer record",
+      "pos": [
+        12,
+        166
+      ],
+      "size": [
+        180,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "f",
+      "type": "frontend",
+      "label": "+ both",
+      "sublabel": "and figures on the customer",
+      "pos": [
+        12,
+        242
+      ],
+      "size": [
+        180,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "ans",
+      "type": "external",
+      "label": "Answers",
+      "sublabel": "compared",
+      "pos": [
+        224,
+        14
+      ],
+      "size": [
+        84,
+        280
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "o-ans",
+      "from": "o",
+      "to": "ans",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "p-ans",
+      "from": "p",
+      "to": "ans",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "h-ans",
+      "from": "h",
+      "to": "ans",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "f-ans",
+      "from": "f",
+      "to": "ans",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    }
+  ]
+}

@@ -2,27 +2,32 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
+    "parentHref": "index.html#request",
     "title": "Life of one request",
     "locale": "en",
     "output": "request.html",
     "quality_profile": "showcase",
     "legend": {
       "mode": "hidden"
-    }
+    },
+    "viewBox": [
+      320,
+      540
+    ]
   },
   "components": [
     {
       "id": "ask",
       "type": "frontend",
       "label": "ask(item)",
-      "sublabel": "lessons use decide()",
+      "sublabel": "one item",
       "pos": [
-        36,
-        56
+        12,
+        14
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
@@ -30,59 +35,59 @@
       "id": "look",
       "type": "database",
       "label": "Asked before?",
-      "sublabel": "answer cache in .gd2/",
+      "sublabel": "look in the cache",
       "pos": [
-        36,
-        156
+        12,
+        106
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "reserve",
       "type": "security",
-      "label": "Reserve quota",
-      "sublabel": "waits until there is room",
+      "label": "Room left?",
+      "sublabel": "waits for quota",
       "pos": [
-        36,
-        256
+        12,
+        198
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "post",
       "type": "external",
-      "label": "POST to Google",
-      "sublabel": "REST, no hidden retries",
+      "label": "Send to Google",
+      "sublabel": "one plain request",
       "pos": [
-        36,
-        356
+        12,
+        290
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "save",
       "type": "database",
-      "label": "Settle and save",
-      "sublabel": "real tokens, then answer",
+      "label": "Save the answer",
+      "sublabel": "and real tokens",
       "pos": [
-        36,
-        456
+        12,
+        382
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
@@ -90,44 +95,44 @@
       "id": "result",
       "type": "frontend",
       "label": "Result",
-      "sublabel": "answers, latency, status",
+      "sublabel": "answer or error",
       "pos": [
-        36,
-        556
+        12,
+        474
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "hit",
       "type": "frontend",
-      "label": "Cached Result",
-      "sublabel": "nothing is sent",
+      "label": "Saved one",
+      "sublabel": "no request",
       "pos": [
-        276,
-        156
+        204,
+        106
       ],
       "size": [
-        140,
-        56
+        104,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "err",
       "type": "messagebus",
-      "label": "Which error?",
-      "sublabel": "retry, record or stop",
+      "label": "Error",
+      "sublabel": "retry or stop",
       "pos": [
-        276,
-        356
+        204,
+        290
       ],
       "size": [
-        140,
-        56
+        104,
+        52
       ],
       "icon": "none"
     }
@@ -158,7 +163,7 @@
       "id": "post-save",
       "from": "post",
       "to": "save",
-      "label": "200",
+      "label": "answer",
       "variant": "emphasis"
     },
     {
@@ -172,13 +177,16 @@
       "id": "look-hit",
       "from": "look",
       "to": "hit",
-      "label": "yes"
+      "label": "yes",
+      "fromSide": "right",
+      "toSide": "left"
     },
     {
       "id": "post-err",
       "from": "post",
       "to": "err",
-      "label": "error"
+      "fromSide": "right",
+      "toSide": "left"
     },
     {
       "id": "err-reserve",

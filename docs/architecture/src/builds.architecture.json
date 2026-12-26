@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#builds",
+    "title": "How the data grew",
+    "locale": "en",
+    "output": "builds.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      608
+    ]
+  },
+  "components": [
+    {
+      "id": "b1",
+      "type": "database",
+      "label": "First build",
+      "sublabel": "150 people, 750 test orders",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "r1",
+      "type": "messagebus",
+      "label": "Customers too alike",
+      "sublabel": "half placed 6 to 11 orders a year",
+      "pos": [
+        12,
+        102
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "b2",
+      "type": "database",
+      "label": "Second build",
+      "sublabel": "300 people, own temperament and pace",
+      "pos": [
+        12,
+        190
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "r2",
+      "type": "messagebus",
+      "label": "Labels too loose",
+      "sublabel": "a printer counted as an odd order",
+      "pos": [
+        12,
+        278
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "b3",
+      "type": "database",
+      "label": "Third build",
+      "sublabel": "stricter fit, seasons, sale weeks",
+      "pos": [
+        12,
+        366
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "r3",
+      "type": "messagebus",
+      "label": "Too few new products",
+      "sublabel": "and snow shovels sold in spring",
+      "pos": [
+        12,
+        454
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "b4",
+      "type": "frontend",
+      "label": "Final build",
+      "sublabel": "0 of 50 checked pairs clearly wrong",
+      "pos": [
+        12,
+        542
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "b1-r1",
+      "from": "b1",
+      "to": "r1",
+      "label": "checked"
+    },
+    {
+      "id": "r1-b2",
+      "from": "r1",
+      "to": "b2",
+      "label": "rebuilt",
+      "variant": "emphasis"
+    },
+    {
+      "id": "b2-r2",
+      "from": "b2",
+      "to": "r2",
+      "label": "checked"
+    },
+    {
+      "id": "r2-b3",
+      "from": "r2",
+      "to": "b3",
+      "label": "rebuilt",
+      "variant": "emphasis"
+    },
+    {
+      "id": "b3-r3",
+      "from": "b3",
+      "to": "r3",
+      "label": "checked"
+    },
+    {
+      "id": "r3-b4",
+      "from": "r3",
+      "to": "b4",
+      "label": "rebuilt",
+      "variant": "emphasis"
+    }
+  ]
+}

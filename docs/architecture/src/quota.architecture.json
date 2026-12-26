@@ -2,87 +2,92 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Quota guard: reserve()",
+    "parentHref": "index.html#quota",
+    "title": "The quota guard",
     "locale": "en",
     "output": "quota.html",
     "quality_profile": "showcase",
     "legend": {
       "mode": "hidden"
-    }
+    },
+    "viewBox": [
+      320,
+      540
+    ]
   },
   "components": [
     {
       "id": "size",
       "type": "security",
       "label": "Small enough?",
-      "sublabel": "fits one minute's tokens",
+      "sublabel": "for one minute",
       "pos": [
-        36,
-        56
+        12,
+        14
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "day",
       "type": "security",
-      "label": "Under daily cap?",
-      "sublabel": "since Pacific midnight",
+      "label": "Under day cap?",
+      "sublabel": "8,000 requests",
       "pos": [
-        36,
-        156
+        12,
+        106
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "block",
       "type": "security",
-      "label": "No block active?",
-      "sublabel": "set after a 429",
+      "label": "No block?",
+      "sublabel": "set by a 429",
       "pos": [
-        36,
-        256
+        12,
+        198
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "window",
       "type": "security",
-      "label": "Room right now?",
-      "sublabel": "last 65 s: count, tokens",
+      "label": "Room now?",
+      "sublabel": "the last 65 seconds",
       "pos": [
-        36,
-        356
+        12,
+        290
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "write",
       "type": "database",
-      "label": "Write to ledger",
-      "sublabel": "counted from here on",
+      "label": "Count it",
+      "sublabel": "in a local ledger",
       "pos": [
-        36,
-        456
+        12,
+        382
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
@@ -90,14 +95,14 @@
       "id": "send",
       "type": "external",
       "label": "Send",
-      "sublabel": "client.py posts it",
+      "sublabel": "only from here",
       "pos": [
-        36,
-        556
+        12,
+        474
       ],
       "size": [
-        176,
-        56
+        160,
+        52
       ],
       "icon": "none"
     },
@@ -105,59 +110,59 @@
       "id": "split",
       "type": "messagebus",
       "label": "Refuse",
-      "sublabel": "split the request",
+      "sublabel": "too big",
       "pos": [
-        276,
-        56
+        204,
+        14
       ],
       "size": [
-        140,
-        56
+        104,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "stop",
       "type": "messagebus",
-      "label": "Stop the run",
-      "sublabel": "until midnight",
+      "label": "Stop",
+      "sublabel": "till midnight",
       "pos": [
-        276,
-        156
+        204,
+        106
       ],
       "size": [
-        140,
-        56
+        104,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "wait",
       "type": "messagebus",
-      "label": "Wait it out",
-      "sublabel": "over 5 min: stop",
+      "label": "Wait",
+      "sublabel": "as told",
       "pos": [
-        276,
-        256
+        204,
+        198
       ],
       "size": [
-        140,
-        56
+        104,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "nap",
       "type": "messagebus",
-      "label": "Nap, recheck",
-      "sublabel": "5 s at most",
+      "label": "Wait",
+      "sublabel": "then recheck",
       "pos": [
-        276,
-        356
+        204,
+        290
       ],
       "size": [
-        140,
-        56
+        104,
+        52
       ],
       "icon": "none"
     }
@@ -202,25 +207,33 @@
       "id": "size-split",
       "from": "size",
       "to": "split",
-      "label": "no"
+      "label": "no",
+      "fromSide": "right",
+      "toSide": "left"
     },
     {
       "id": "day-stop",
       "from": "day",
       "to": "stop",
-      "label": "no"
+      "label": "no",
+      "fromSide": "right",
+      "toSide": "left"
     },
     {
       "id": "block-wait",
       "from": "block",
       "to": "wait",
-      "label": "no"
+      "label": "no",
+      "fromSide": "right",
+      "toSide": "left"
     },
     {
       "id": "window-nap",
       "from": "window",
       "to": "nap",
-      "label": "no"
+      "label": "no",
+      "fromSide": "right",
+      "toSide": "left"
     }
   ]
 }

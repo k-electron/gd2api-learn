@@ -368,7 +368,7 @@ person before anyone's second, so `--limit N` takes a fair mix and the 300 hold 
 **Order of asking.** A run asks everything about one checkout together, and checkouts of the same product together,
 which keeps the two halves of a pair close. The products are shuffled with a fixed seed. The questions about a person
 come with that person's first dealt checkout. The order uses store data only. So any first part of a run is a fair
-sample in which every condition covers the same checkouts.
+sample on average, though a small one can be lopsided, and every condition covers the same checkouts.
 
 **What a request holds.** Every request has `today`. All but `persona` have `new_order`: the listing, price,
 discount, size, gift option, shipping, and the title of the version it replaces, if any. The rest depends on

@@ -2,27 +2,32 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
+    "parentHref": "index.html#shop",
     "title": "The shop pipeline and its wall",
     "locale": "en",
     "output": "shop.html",
     "quality_profile": "showcase",
     "legend": {
       "mode": "hidden"
-    }
+    },
+    "viewBox": [
+      320,
+      668
+    ]
   },
   "components": [
     {
       "id": "source",
       "type": "database",
-      "label": "People, products",
-      "sublabel": "data/shop/source/",
+      "label": "People, goods",
+      "sublabel": "written source",
       "pos": [
-        240,
-        64
+        180,
+        30
       ],
       "size": [
-        150,
-        56
+        120,
+        52
       ],
       "icon": "none"
     },
@@ -30,29 +35,29 @@
       "id": "sim",
       "type": "backend",
       "label": "Simulator",
-      "sublabel": "simulate.py",
+      "sublabel": "lives, odds, dice",
       "pos": [
-        240,
-        184
+        180,
+        130
       ],
       "size": [
-        150,
-        56
+        120,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "store",
       "type": "database",
-      "label": "Store records",
-      "sublabel": "data/shop/store/",
+      "label": "Shop records",
+      "sublabel": "what it can see",
       "pos": [
-        36,
-        304
+        34,
+        240
       ],
       "size": [
-        150,
-        56
+        118,
+        52
       ],
       "icon": "none"
     },
@@ -60,44 +65,44 @@
       "id": "truth",
       "type": "database",
       "label": "Truth",
-      "sublabel": "data/shop/hidden/",
+      "sublabel": "odds, outcome",
       "pos": [
-        240,
-        304
+        180,
+        240
       ],
       "size": [
-        150,
-        56
+        120,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "view",
       "type": "security",
-      "label": "Request builder",
-      "sublabel": "view.py",
+      "label": "Requests",
+      "sublabel": "built from it",
       "pos": [
-        36,
-        424
+        34,
+        340
       ],
       "size": [
-        150,
-        56
+        118,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "api",
       "type": "external",
-      "label": "Client, Google",
-      "sublabel": "one guarded path",
+      "label": "Google's API",
+      "sublabel": "answers",
       "pos": [
-        36,
-        544
+        34,
+        440
       ],
       "size": [
-        150,
-        56
+        118,
+        52
       ],
       "icon": "none"
     },
@@ -105,14 +110,14 @@
       "id": "base",
       "type": "backend",
       "label": "Simple rivals",
-      "sublabel": "baselines.py",
+      "sublabel": "answers too",
       "pos": [
-        36,
-        664
+        34,
+        540
       ],
       "size": [
-        150,
-        56
+        118,
+        52
       ],
       "icon": "none"
     },
@@ -120,14 +125,14 @@
       "id": "score",
       "type": "backend",
       "label": "Scoring",
-      "sublabel": "score.py",
+      "sublabel": "first meeting",
       "pos": [
-        240,
-        604
+        180,
+        490
       ],
       "size": [
-        150,
-        56
+        120,
+        52
       ],
       "icon": "none"
     },
@@ -135,14 +140,14 @@
       "id": "report",
       "type": "frontend",
       "label": "Report",
-      "sublabel": "report.md, report.json",
+      "sublabel": "text and charts",
       "pos": [
-        240,
-        724
+        180,
+        590
       ],
       "size": [
-        150,
-        56
+        120,
+        52
       ],
       "icon": "none"
     }
@@ -150,14 +155,14 @@
   "boundaries": [
     {
       "kind": "security-group",
-      "label": "Store side",
+      "label": "Shop side",
       "wraps": [
         "store",
         "view",
         "api",
         "base"
       ],
-      "pad": 18
+      "pad": 8
     },
     {
       "kind": "region",
@@ -169,7 +174,7 @@
         "score",
         "report"
       ],
-      "pad": 18
+      "pad": 8
     }
   ],
   "connections": [
@@ -177,7 +182,6 @@
       "id": "source-sim",
       "from": "source",
       "to": "sim",
-      "label": "read",
       "variant": "emphasis"
     },
     {
@@ -198,46 +202,46 @@
       "id": "store-view",
       "from": "store",
       "to": "view",
-      "label": "only input",
+      "label": "only this",
       "variant": "emphasis"
     },
     {
       "id": "view-api",
       "from": "view",
       "to": "api",
-      "label": "requests",
       "variant": "emphasis"
     },
     {
       "id": "api-score",
       "from": "api",
       "to": "score",
-      "label": "results",
       "variant": "emphasis",
       "fromSide": "right",
-      "toSide": "top"
+      "toSide": "left"
     },
     {
       "id": "truth-score",
       "from": "truth",
-      "to": "score",
-      "label": "join after"
+      "to": "score"
     },
     {
       "id": "store-base",
       "from": "store",
-      "to": "base"
+      "to": "base",
+      "fromSide": "left",
+      "toSide": "left"
     },
     {
       "id": "base-score",
       "from": "base",
-      "to": "score"
+      "to": "score",
+      "fromSide": "right",
+      "toSide": "left"
     },
     {
       "id": "score-report",
       "from": "score",
       "to": "report",
-      "label": "write",
       "variant": "emphasis"
     }
   ]

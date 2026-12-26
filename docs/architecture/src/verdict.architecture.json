@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#verdict",
+    "title": "From answers to verdicts",
+    "locale": "en",
+    "output": "verdict.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      448
+    ]
+  },
+  "components": [
+    {
+      "id": "a",
+      "type": "external",
+      "label": "Google",
+      "sublabel": "answers",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        92,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "b",
+      "type": "backend",
+      "label": "Rivals",
+      "sublabel": "answers",
+      "pos": [
+        114,
+        14
+      ],
+      "size": [
+        92,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "t",
+      "type": "database",
+      "label": "Truth",
+      "sublabel": "odds",
+      "pos": [
+        216,
+        14
+      ],
+      "size": [
+        92,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "cmp",
+      "type": "backend",
+      "label": "Compare in groups",
+      "sublabel": "distance, order, pairs",
+      "pos": [
+        12,
+        106
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "luck",
+      "type": "backend",
+      "label": "How much could be luck?",
+      "sublabel": "redraw the customers 1,000 times",
+      "pos": [
+        12,
+        198
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "marks",
+      "type": "security",
+      "label": "Meet the pass mark?",
+      "sublabel": "marks written down before the run",
+      "pos": [
+        12,
+        290
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "up",
+      "type": "frontend",
+      "label": "Holds up",
+      "pos": [
+        12,
+        382
+      ],
+      "size": [
+        92,
+        44
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "un",
+      "type": "messagebus",
+      "label": "Undecided",
+      "pos": [
+        114,
+        382
+      ],
+      "size": [
+        92,
+        44
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "down",
+      "type": "messagebus",
+      "label": "Falls short",
+      "pos": [
+        216,
+        382
+      ],
+      "size": [
+        92,
+        44
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "a-cmp",
+      "from": "a",
+      "to": "cmp",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "b-cmp",
+      "from": "b",
+      "to": "cmp",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "t-cmp",
+      "from": "t",
+      "to": "cmp",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "cmp-luck",
+      "from": "cmp",
+      "to": "luck",
+      "variant": "emphasis"
+    },
+    {
+      "id": "luck-marks",
+      "from": "luck",
+      "to": "marks",
+      "variant": "emphasis"
+    },
+    {
+      "id": "marks-up",
+      "from": "marks",
+      "to": "up",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "marks-un",
+      "from": "marks",
+      "to": "un",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "marks-down",
+      "from": "marks",
+      "to": "down",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ]
+}

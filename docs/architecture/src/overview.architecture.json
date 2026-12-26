@@ -2,42 +2,47 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
+    "parentHref": "index.html#overview",
     "title": "How the parts fit together",
     "locale": "en",
     "output": "overview.html",
     "quality_profile": "showcase",
     "legend": {
       "mode": "hidden"
-    }
+    },
+    "viewBox": [
+      320,
+      542
+    ]
   },
   "components": [
     {
       "id": "cli",
       "type": "frontend",
-      "label": "gd2 CLI",
-      "sublabel": "gd2/cli.py",
+      "label": "gd2",
+      "sublabel": "command",
       "pos": [
-        36,
-        56
+        20,
+        32
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "suites",
       "type": "database",
-      "label": "Test suites",
-      "sublabel": "data/*.jsonl",
+      "label": "Suites",
+      "sublabel": "short tests",
       "pos": [
-        168,
-        56
+        122,
+        32
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
@@ -45,14 +50,14 @@
       "id": "shop",
       "type": "backend",
       "label": "Shop",
-      "sublabel": "gd2/shop/",
+      "sublabel": "simulated",
       "pos": [
-        300,
-        56
+        224,
+        32
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
@@ -60,14 +65,14 @@
       "id": "lessons",
       "type": "backend",
       "label": "Lessons",
-      "sublabel": "gd2/lessons/",
+      "sublabel": "guided",
       "pos": [
-        36,
-        186
+        20,
+        140
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
@@ -77,12 +82,12 @@
       "label": "Runner",
       "sublabel": "gd2/run.py",
       "pos": [
-        168,
-        186
+        122,
+        140
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
@@ -92,12 +97,12 @@
       "label": "Reports",
       "sublabel": "runs/",
       "pos": [
-        300,
-        186
+        224,
+        140
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
@@ -105,44 +110,44 @@
       "id": "client",
       "type": "security",
       "label": "Client",
-      "sublabel": "gd2/client.py: the only way out",
+      "sublabel": "gd2/client.py, the only way out",
       "pos": [
-        36,
-        316
+        20,
+        248
       ],
       "size": [
-        368,
-        56
+        280,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "quota",
       "type": "security",
-      "label": "Quota guard",
-      "sublabel": "ledger: .gd2/",
+      "label": "Quota",
+      "sublabel": "guard",
       "pos": [
-        36,
-        446
+        20,
+        356
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "state",
       "type": "database",
-      "label": "Answer cache",
-      "sublabel": ".gd2/cache/",
+      "label": "Cache",
+      "sublabel": "answers",
       "pos": [
-        300,
-        446
+        224,
+        356
       ],
       "size": [
-        104,
-        56
+        76,
+        52
       ],
       "icon": "none"
     },
@@ -152,12 +157,12 @@
       "label": "Google's API",
       "sublabel": "gemini-decision-2",
       "pos": [
-        36,
-        576
+        20,
+        474
       ],
       "size": [
-        368,
-        56
+        280,
+        52
       ],
       "icon": "none"
     }
@@ -177,36 +182,34 @@
         "quota",
         "state"
       ],
-      "pad": 20
+      "pad": 10
     }
   ],
   "connections": [
     {
       "id": "cli-lessons",
       "from": "cli",
-      "to": "lessons",
-      "label": "learn"
+      "to": "lessons"
     },
     {
       "id": "cli-runner",
       "from": "cli",
       "to": "runner",
-      "label": "eval",
       "fromSide": "bottom",
-      "toSide": "left"
+      "toSide": "top"
     },
     {
       "id": "suites-runner",
       "from": "suites",
       "to": "runner",
-      "label": "items",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "shop-runner",
       "from": "shop",
       "to": "runner",
-      "label": "items",
       "fromSide": "bottom",
       "toSide": "top"
     },
@@ -214,13 +217,14 @@
       "id": "runner-runs",
       "from": "runner",
       "to": "runs",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
     },
     {
       "id": "lessons-client",
       "from": "lessons",
       "to": "client",
-      "label": "decide()",
       "fromSide": "bottom",
       "toSide": "top"
     },
@@ -228,7 +232,6 @@
       "id": "runner-client",
       "from": "runner",
       "to": "client",
-      "label": "ask()",
       "variant": "emphasis",
       "fromSide": "bottom",
       "toSide": "top"
@@ -237,7 +240,6 @@
       "id": "client-quota",
       "from": "client",
       "to": "quota",
-      "label": "reserve",
       "fromSide": "bottom",
       "toSide": "top"
     },
@@ -245,7 +247,6 @@
       "id": "client-state",
       "from": "client",
       "to": "state",
-      "label": "look up",
       "fromSide": "bottom",
       "toSide": "top"
     },

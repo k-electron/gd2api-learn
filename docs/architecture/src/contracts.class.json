@@ -12,16 +12,41 @@
   },
   "layout": {
     "mode": "grid",
-    "typeMaxW": 200,
+    "typeMaxW": 260,
     "gapX": 60
   },
   "types": [
+    {
+      "id": "question",
+      "label": "Question",
+      "kind": "record",
+      "sublabel": "noul, choice or score",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "type",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "instructions",
+          "type": "str",
+          "visibility": "public"
+        },
+        {
+          "name": "criteria",
+          "type": "dict | list",
+          "visibility": "public"
+        }
+      ]
+    },
     {
       "id": "item",
       "label": "Item",
       "kind": "record",
       "sublabel": "one request + labels",
-      "row": 0,
+      "row": 1,
       "col": 0,
       "attributes": [
         {
@@ -61,8 +86,8 @@
       "label": "Result",
       "kind": "record",
       "sublabel": "what came back",
-      "row": 0,
-      "col": 1,
+      "row": 2,
+      "col": 0,
       "attributes": [
         {
           "name": "item_id",
@@ -107,37 +132,12 @@
       ]
     },
     {
-      "id": "question",
-      "label": "Question",
-      "kind": "record",
-      "sublabel": "noul, choice or score",
-      "row": 1,
-      "col": 0,
-      "attributes": [
-        {
-          "name": "type",
-          "type": "str",
-          "visibility": "public"
-        },
-        {
-          "name": "instructions",
-          "type": "str",
-          "visibility": "public"
-        },
-        {
-          "name": "criteria",
-          "type": "dict | list",
-          "visibility": "public"
-        }
-      ]
-    },
-    {
       "id": "answer",
       "label": "Answer",
       "kind": "record",
       "sublabel": "same key, same type",
-      "row": 1,
-      "col": 1,
+      "row": 3,
+      "col": 0,
       "attributes": [
         {
           "name": "type",

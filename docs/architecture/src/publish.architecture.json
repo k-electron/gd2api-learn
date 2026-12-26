@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "parentHref": "index.html#publish",
+    "title": "From the run to this website",
+    "locale": "en",
+    "output": "publish.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      320,
+      520
+    ]
+  },
+  "components": [
+    {
+      "id": "res",
+      "type": "database",
+      "label": "Answers so far",
+      "sublabel": "results.jsonl",
+      "pos": [
+        12,
+        14
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "truth",
+      "type": "database",
+      "label": "Truth",
+      "sublabel": "hidden side",
+      "pos": [
+        170,
+        14
+      ],
+      "size": [
+        138,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "watch",
+      "type": "backend",
+      "label": "gd2 shop watch",
+      "sublabel": "scores them again and again",
+      "pos": [
+        12,
+        102
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "json",
+      "type": "database",
+      "label": "results.json",
+      "sublabel": "every score the page shows",
+      "pos": [
+        12,
+        190
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "git",
+      "type": "external",
+      "label": "Commit and push",
+      "sublabel": "done by a separate script",
+      "pos": [
+        12,
+        278
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "pages",
+      "type": "external",
+      "label": "GitHub Pages",
+      "sublabel": "serves the docs folder",
+      "pos": [
+        12,
+        366
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    },
+    {
+      "id": "page",
+      "type": "frontend",
+      "label": "Results page",
+      "sublabel": "looks for news every 2 minutes",
+      "pos": [
+        12,
+        454
+      ],
+      "size": [
+        296,
+        52
+      ],
+      "icon": "none"
+    }
+  ],
+  "connections": [
+    {
+      "id": "res-watch",
+      "from": "res",
+      "to": "watch",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "truth-watch",
+      "from": "truth",
+      "to": "watch",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "watch-json",
+      "from": "watch",
+      "to": "json",
+      "variant": "emphasis"
+    },
+    {
+      "id": "json-git",
+      "from": "json",
+      "to": "git",
+      "variant": "emphasis"
+    },
+    {
+      "id": "git-pages",
+      "from": "git",
+      "to": "pages",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pages-page",
+      "from": "pages",
+      "to": "page",
+      "variant": "emphasis"
+    }
+  ]
+}

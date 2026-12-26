@@ -1,7 +1,8 @@
 # Architecture guide
 
 How this repo is put together, mostly in pictures. It describes the code as it is. For the shop's
-exact rules and fields, see the [shop spec](shop-spec.md).
+exact rules and fields, see the [shop spec](shop-spec.md). For the story behind it, in plain words, see the
+[guide on the website](site/index.html): why the shop is invented, how, and what the test can show.
 
 **Read this in two minutes**
 
@@ -20,7 +21,7 @@ exact rules and fields, see the [shop spec](shop-spec.md).
 1. [The parts](#1-the-parts)
 2. [Life of one request](#2-life-of-one-request)
 3. [The quota guard](#3-the-quota-guard)
-4. [A run, from start to report](#4-a-run-from-start-to-report)
+4. [A run, from start to report and website](#4-a-run-from-start-to-report-and-website)
 5. [Data contracts](#5-data-contracts)
 6. [The shop pipeline and its wall](#6-the-shop-pipeline-and-its-wall)
 7. [The shop's tables](#7-the-shops-tables)
@@ -29,7 +30,8 @@ exact rules and fields, see the [shop spec](shop-spec.md).
 10. [Regenerating the diagrams](#regenerating-the-diagrams)
 
 **Colours:** green is code that does work, purple is stored data, red is a guard, orange is a wait, stop or error,
-blue is where you start or what you read, grey is outside this repo. Tap a diagram to zoom.
+blue is where you start or what you read, grey is outside this repo. Tap a diagram to zoom. Interactive versions are in
+[`site/`](site/), one `<name>.html` each.
 
 ---
 
@@ -104,12 +106,12 @@ Before each send, `reserve()` asks four questions in this order. A failed check 
 - **Blind spot:** Google counts per project. Requests from another machine or a new container are invisible here.
 - Checked by [`test_quota.py`](../tests/test_quota.py), with many threads, many processes and clock changes.
 
-## 4. A run, from start to report
+## 4. A run, from start to report and website
 
 `gd2 eval` and `gd2 shop eval` share the same four workers. Both can be stopped without losing the answers so far; a
 shop run even survives being killed.
 
-[![Items are loaded, shared among four workers, sent through client.ask, saved in a run folder and turned into a report. If Ctrl-C, the quota or the key stops the run early, the results so far are still saved, and running it again resumes from cached answers; a shop run saves each answer as it arrives and continues in the same folder.](architecture/run.svg)](architecture/run.svg)
+[![Items are loaded, shared among four workers, sent through client.ask, saved in a run folder and turned into a report. If the quota or a crash stops the run, continuing it asks only for the rest.](architecture/run.svg)](architecture/run.svg)
 
 - **Plan first.** `gd2 plan` and `gd2 shop plan` show requests, tokens and time, and send nothing. They assume that
   nothing is cached.
@@ -127,11 +129,23 @@ shop run even survives being killed.
 - **Reports can be rebuilt** from these files, for a shop run also while it is going. A shop report needs the shop data
   and request wording of that run; if they have changed, it says so and stops. Shop runs from before this change hold
   `items.jsonl` and use it.
-- **`gd2 shop watch`** rewrites the report at intervals and copies `report.json` to the results page's `results.json`,
-  until the run is finished. It sends nothing and does not touch git.
+- **The order is fixed and shuffled by product.** Everything about one test order is asked together, so the first part of a
+  run is a fair sample on average. A small part can still be lopsided: after 10%, gifts were 1% of the orders, against 9%
+  overall.
 - [`live.py`](../gd2/shop/live.py) decides what a shop run asks and in which order, continues runs, and keeps the
   report current.
 - Checked by [`test_run.py`](../tests/test_run.py) and [`test_shop_live.py`](../tests/test_shop_live.py).
+
+**To the website.** The [results page](site/results.html) shows a shop run while it is still going.
+
+[![The answers so far and the hidden truth go into gd2 shop watch, which scores them at intervals and writes results.json. A separate script commits and pushes it. GitHub Pages serves the docs folder, and the results page looks for news every 2 minutes.](architecture/publish.svg)](architecture/publish.svg)
+
+- **`gd2 shop watch`** rewrites the report at intervals and copies `report.json` to `results.json` beside the page, until
+  the run is finished. It sends nothing and does not touch git.
+- **Publishing is a separate step:** commit and push, which a script outside this repo does during a run. GitHub Pages serves `docs/` on `main` and is current within minutes.
+- **The page states nothing of its own.** Every score and verdict comes from `results.json`; the worked example comes from
+  `example.json`. Until the
+  run is finished it calls each verdict provisional. How the page's files fit together is in [`site/README.md`](site/README.md).
 
 ## 5. Data contracts
 
@@ -150,7 +164,12 @@ An `Item` goes in and a `Result` comes out. The report joins them by `item_id`, 
 ## 6. The shop pipeline and its wall
 
 We invent people, let them shop, and keep two sets of books: what the store would record, and what is really true.
-The dashed box is the store's side. The model only ever sees requests built there.
+The dashed box is the store's side. The model only ever sees requests built there. Inventing the shop
+is what makes a likelihood checkable: a real shop learns the outcome of an order, never its odds.
+
+[![One order goes to Google's API, which says 30%. In a real shop the order came back, and nobody can say whether 30% was right. In an invented shop the odds are known to be 22%, so the answer is 8 points off and can be scored.](architecture/problem.svg)](architecture/problem.svg)
+
+And this is how the two sides are kept apart:
 
 [![On the hidden side, people and products feed a simulator, which writes truth there and store records across the wall. On the store side, the request builder reads only store records and sends requests to Google. Simple rival methods also read store records. Scoring, on the hidden side, joins results, rivals and truth into a report.](architecture/shop.svg)](architecture/shop.svg)
 
@@ -164,7 +183,9 @@ The dashed box is the store's side. The model only ever sees requests built ther
   100 lines, and counts the older ones. The simulator uses the same rule to judge what the model could have noticed.
 - **[`score.py`](../gd2/shop/score.py) is the only code that puts answers next to the truth.**
 - **Simple rivals** ([`baselines.py`](../gd2/shop/baselines.py)) are plain rates, two small regressions and two rules for
-  what is out of character, made from the same store records. They show what the API adds over easy methods.
+  what is out of character, made from the same store records. They show what the API adds over easy methods. The regressions
+  have a home advantage: they learned from this shop's orders, read the whole ledger, and have the same logistic form as
+  the simulator's odds.
 - **Where the source comes from:** an AI wrote the people one by one; the products are expanded from
   hand-kept tables in [`catalogue.py`](../gd2/shop/catalogue.py) and its two companions.
 - **Same source, same files.** The build uses fixed random seeds. A rebuild from changed source gives new test orders,
@@ -193,7 +214,7 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
 
 [`simulate.py`](../gd2/shop/simulate.py) lives each person's life in the shop, order by order, up to their `as_of`.
 
-[![A person's tastes, family, means and temperament set a pace and a taste that both drift over the years. Pace, tastes and the calendar of seasons and sales decide the order days and the items; some people wait for sales. Each order line is a rebuy, a want, a gift or a whim. The true chance of a return comes from misfit, faults, how far the listing oversells, price, habit, gift and whim. The outcome is drawn at random with that chance, and is recorded as kept or returned.](architecture/life.svg)](architecture/life.svg)
+[![A person's tastes, family, money and temperament set a pace and a taste that both drift over the years. Pace, tastes and the calendar of seasons and sales decide the order days and the items; some people wait for sales. Each order line is a refill, a wish, a gift or an odd impulse. The true chance of a return comes from misfit, faults, how far the listing oversells, price, habit, gift and being out of character. The outcome is drawn at random with that chance, and is recorded as kept or returned.](architecture/life.svg)](architecture/life.svg)
 
 - **People change.** A new baby, job, pet or home changes what they want from that month on, and how often they order:
   for a few months, or for a year or more after a baby, a first home or a lost job.
@@ -208,8 +229,8 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
   age group.
 - **Not in the diagram:** the undecided may order a second size or item to compare, and mostly send it back. The kind
   of product counts too: clothes come back more often than groceries.
-- **Chance decides, not a rule.** Two orders with the same 20% chance can end differently, and even a whim may be
-  kept. We store both the chance and the outcome.
+- **Chance decides, not a rule.** Two orders with the same 20% chance can end differently, and even an odd impulse
+  may be kept. We store both the chance and the outcome.
 - **The strengths are our assumptions**, in one table (`RETURN_ODDS`), not measured from real shops.
 - **Things last, and fit.** Nobody replaces a good sofa after a year. Children keep their own interests, a big dog gets
   big-dog goods, and a size slip is mostly one size.
@@ -219,11 +240,20 @@ Six tables are the store's own. The seventh, `truth`, has one row per test order
   New products are over-represented on purpose, to see how the API copes with little data; case weights undo it.
 - Checked by [`test_shop_simulate.py`](../tests/test_shop_simulate.py).
 
+The rules above grew through builds that were measured, reviewed and replaced. What each review found is in the
+[reviews](shop-reviews.md).
+
+[![Four builds in turn. The first, 150 people, had customers too alike. The second, 300 people, had labels that were too loose, such as a printer counted as odd. The third had too few new products and snow shovels sold in spring. In the final build, none of 50 checked pairs was clearly wrong.](architecture/builds.svg)](architecture/builds.svg)
+
 ## 9. What each test condition sees, and how it is scored
 
-The same test orders are asked about several times, with more or less context. A table says this better than a diagram.
+The same test orders are asked about several times, with more or less context. Four versions cover every order:
 
-| Condition | This order | Product's track record | Customer's past orders | Customer figures |
+[![Four versions of a request about the same order: the order alone, with the product record, with the customer's past orders and customer record, and with both plus figures on the customer. All four lead to answers, which are compared.](architecture/ask.svg)](architecture/ask.svg)
+
+All seven, exactly:
+
+| Condition | This order | Product's track record | Customer record and past orders | Customer figures |
 |---|:-:|:-:|:-:|:-:|
 | `no_history` | yes | | | |
 | `product_only` | yes | yes | | |
@@ -234,7 +264,8 @@ The same test orders are asked about several times, with more or less context. A
 | `persona` | | | yes | |
 
 - The first four cover every test order. `raw_stats` and `raw_xml` share one fixed sample of 300, one per customer.
-  `persona` asks once per customer about the person, not about an order.
+  `persona` asks 10 questions once per customer, about the person and not about an order.
+- **The customer record** holds region, loyalty tier, marketing choice and the date the account was opened.
 - **Past orders** are the latest 100 lines at most, in whole orders. If there are older ones, the request adds only how
   many, and the date of the first.
 - **Customer figures** cover *all* past orders, as a shop's own would: return rates, sizes kept and sent back, usual
@@ -255,10 +286,10 @@ Then three numbers meet for each order:
 - **Said against true chance:** is the likelihood honest, on average and in the right order?
 - **Said against what happened:** do orders that came back get higher likelihoods than orders that were kept?
 - **One order proves nothing.** "30%" is neither right nor wrong for a single order, so everything is compared in
-  groups, with uncertainty worked out by redrawing whole customers and
-  allowing for products that occur more than once.
+  groups. Uncertainty comes from redrawing whole customers, and is widened for products that occur more than once. Shares
+  near 0% or 100% also get a Wilson or Newcombe interval, because redrawing alone is too narrow there.
 - **Is it out of character?** The main test takes one product ordered by two customers, one it fits and one it does not,
-  and asks who is rated more out of character. It is compared with a simple rule: how rarely does this customer buy such things?
+  and asks who is rated more out of character (first diagram below). It is compared with a simple rule: how rarely does this customer buy such things?
   Only pairs count where the history speaks for the fitting customer, and where the other one has bought in that category too.
 - **Outside such pairs, the order alone gives a little away,** because everyday goods are never the odd ones. The report
   works out how much, and shows it beside those figures.
@@ -267,12 +298,22 @@ Then three numbers meet for each order:
 - **The true chance is the ceiling.** Luck aside, nothing can beat it, and it uses facts the store does not have. Scores are read
   against it and against the simple rivals, never against 100%.
 - **Verdicts first.** The report opens with seven questions, each judged *holds up*, *falls short* or *undecided* by
-  marks [fixed before the full run](shop-goals.md). None holds up unless the model is clearly better than guessing.
+  marks [fixed before the full run](shop-goals.md). None holds up unless the model is clearly better than guessing. Question 5
+  can be decided only for a nearly perfect model, and with seven verdicts one lucky one would be no surprise.
   The [spec](shop-spec.md#yardsticks) says how the marks are read.
 - **`report.md` and `report.json` come from one computation**, so text and charts cannot disagree. The keys are listed at
   the top of [`score.py`](../gd2/shop/score.py).
 - Checked by [`test_shop_score.py`](../tests/test_shop_score.py), with made-up models that are perfect, random, biased or
-  prejudiced: the text must say so each time.
+  prejudiced: the text must say so each time. That made-up set is easier than the real one.
+
+One pair, as the model meets it. Product, price and offer are the same; the date can differ, and in 45 of
+297 pairs the size does too. The request also holds each customer's record:
+
+[![The same bag of dry cat food is ordered by customer A, who bought a cat toy, and customer B, who bought parrot toys. The API is asked about each whether the order is out of character. Rating B higher is right, and guessing gets half of the pairs right.](architecture/pair.svg)](architecture/pair.svg)
+
+And the way from answers to a verdict:
+
+[![Google's answers, the rivals' answers and the true odds are compared in groups by distance, order and pairs. The customers are redrawn 1,000 times to see how much could be luck. The result is held against pass marks written down before the run, and the verdict is holds up, undecided or falls short.](architecture/verdict.svg)](architecture/verdict.svg)
 
 ## Regenerating the diagrams
 
@@ -285,10 +326,12 @@ cd docs/architecture
 node $ARCHIFY/archify/bin/archify.mjs finalize <type> src/<name>.<type>.json /tmp/<name>.html --quality showcase --json
 node $ARCHIFY/archify/bin/export-svg.mjs /tmp/<name>.html /tmp/<name>.svg auto
 python slim.py /tmp/<name>.svg <name>.svg
+cp /tmp/<name>.html ../site/<name>.html
 ```
 
 - The first command checks the layout and builds an interactive page. The second exports the picture, which follows
   light or dark mode. The third removes embedded fonts that these diagrams do not use.
-- Diagrams are kept about 460 units wide so that the text stays readable on a phone. Split a diagram rather than
-  widen it.
-- When code changes, change the diagram's source first, then this page.
+  The fourth updates the website's interactive version.
+- Diagrams are 320 units wide at most, so that all text is readable on a phone without zooming. Split a diagram rather
+  than widen it.
+- When code changes, change the diagram's source first, then this page and the [guide on the website](site/index.html).

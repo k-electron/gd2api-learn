@@ -2,57 +2,62 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
+    "parentHref": "index.html#life",
     "title": "From a life to a return",
     "locale": "en",
     "output": "life.html",
     "quality_profile": "showcase",
     "legend": {
       "mode": "hidden"
-    }
+    },
+    "viewBox": [
+      320,
+      628
+    ]
   },
   "components": [
     {
       "id": "who",
       "type": "database",
       "label": "One person",
-      "sublabel": "tastes, family, means, temperament",
+      "sublabel": "tastes, family, money, temperament",
       "pos": [
-        30,
-        56
+        12,
+        14
       ],
       "size": [
-        252,
-        56
+        296,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "pace",
       "type": "backend",
-      "label": "Pace drifts",
-      "sublabel": "some years busy",
+      "label": "Pace",
+      "sublabel": "busy years",
       "pos": [
-        30,
-        156
+        12,
+        102
       ],
       "size": [
-        118,
-        56
+        92,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "taste",
       "type": "backend",
-      "label": "Tastes drift",
-      "sublabel": "emphasis shifts",
+      "label": "Tastes",
+      "sublabel": "they shift",
       "pos": [
-        164,
-        156
+        114,
+        102
       ],
       "size": [
-        118,
-        56
+        92,
+        52
       ],
       "icon": "none"
     },
@@ -60,14 +65,14 @@
       "id": "year",
       "type": "backend",
       "label": "Calendar",
-      "sublabel": "seasons, sales",
+      "sublabel": "sales",
       "pos": [
-        298,
-        156
+        216,
+        102
       ],
       "size": [
-        118,
-        56
+        92,
+        52
       ],
       "icon": "none"
     },
@@ -75,44 +80,44 @@
       "id": "when",
       "type": "backend",
       "label": "Make the orders",
-      "sublabel": "which days, which items; some wait for sales",
+      "sublabel": "which days, which items",
       "pos": [
-        30,
-        256
+        12,
+        190
       ],
       "size": [
-        386,
-        56
+        296,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "rebuy",
       "type": "backend",
-      "label": "Rebuy",
+      "label": "Refill",
       "sublabel": "ran out",
       "pos": [
-        30,
-        356
+        12,
+        278
       ],
       "size": [
-        86,
-        56
+        68,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "want",
       "type": "backend",
-      "label": "Want",
-      "sublabel": "fits them",
+      "label": "Wish",
+      "sublabel": "own taste",
       "pos": [
-        130,
-        356
+        88,
+        278
       ],
       "size": [
-        86,
-        56
+        68,
+        52
       ],
       "icon": "none"
     },
@@ -120,44 +125,44 @@
       "id": "gift",
       "type": "backend",
       "label": "Gift",
-      "sublabel": "for others",
+      "sublabel": "others",
       "pos": [
-        230,
-        356
+        164,
+        278
       ],
       "size": [
-        86,
-        56
+        68,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "whim",
       "type": "backend",
-      "label": "Whim",
-      "sublabel": "unlike them",
+      "label": "Odd",
+      "sublabel": "impulse",
       "pos": [
-        330,
-        356
+        240,
+        278
       ],
       "size": [
-        86,
-        56
+        68,
+        52
       ],
       "icon": "none"
     },
     {
       "id": "odds",
       "type": "backend",
-      "label": "True chance of a return",
-      "sublabel": "misfit, fault, listing, price, habit, gift, whim",
+      "label": "True odds of a return",
+      "sublabel": "fit, faults, price, habit, listing",
       "pos": [
-        30,
-        466
+        12,
+        366
       ],
       "size": [
-        386,
-        56
+        296,
+        52
       ],
       "icon": "none"
     },
@@ -165,14 +170,14 @@
       "id": "draw",
       "type": "backend",
       "label": "Draw the outcome",
-      "sublabel": "at random, with that chance",
+      "sublabel": "at random, with those odds",
       "pos": [
-        30,
-        566
+        12,
+        464
       ],
       "size": [
-        386,
-        56
+        296,
+        52
       ],
       "icon": "none"
     },
@@ -180,14 +185,14 @@
       "id": "kept",
       "type": "database",
       "label": "Kept",
-      "sublabel": "in orders",
+      "sublabel": "goes in the record",
       "pos": [
-        30,
-        666
+        12,
+        556
       ],
       "size": [
-        176,
-        56
+        138,
+        52
       ],
       "icon": "none"
     },
@@ -195,14 +200,14 @@
       "id": "back",
       "type": "database",
       "label": "Returned",
-      "sublabel": "in orders and returns",
+      "sublabel": "with a reason",
       "pos": [
-        240,
-        666
+        170,
+        556
       ],
       "size": [
-        176,
-        56
+        138,
+        52
       ],
       "icon": "none"
     }
@@ -308,7 +313,7 @@
       "id": "odds-draw",
       "from": "odds",
       "to": "draw",
-      "label": "p_return",
+      "label": "say 22%",
       "variant": "emphasis"
     },
     {

@@ -12,15 +12,94 @@
   },
   "layout": {
     "mode": "grid",
-    "entityW": 190,
+    "entityW": 240,
     "gapX": 36,
-    "gapY": 44
+    "gapY": 36
   },
   "entities": [
     {
+      "id": "returns",
+      "label": "returns",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "order_id",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "orders.order_id"
+        },
+        {
+          "name": "line_id",
+          "key": "pk"
+        },
+        {
+          "name": "returned_at"
+        },
+        {
+          "name": "reason"
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "label": "orders",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "order_id",
+          "key": "pk"
+        },
+        {
+          "name": "customer_id",
+          "key": "fk",
+          "references": "customers.customer_id"
+        },
+        {
+          "name": "ordered_at"
+        },
+        {
+          "name": "gift_option"
+        },
+        {
+          "name": "ship_to"
+        },
+        {
+          "name": "lines"
+        }
+      ]
+    },
+    {
+      "id": "customers",
+      "label": "customers",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "customer_id",
+          "key": "pk"
+        },
+        {
+          "name": "account_opened"
+        },
+        {
+          "name": "region"
+        },
+        {
+          "name": "loyalty_tier"
+        },
+        {
+          "name": "marketing_opt_in"
+        }
+      ]
+    },
+    {
       "id": "checkouts",
       "label": "checkouts",
-      "row": 0,
+      "row": 3,
       "col": 0,
       "attributes": [
         {
@@ -49,8 +128,8 @@
     {
       "id": "truth",
       "label": "truth (hidden)",
-      "row": 0,
-      "col": 1,
+      "row": 4,
+      "col": 0,
       "attributes": [
         {
           "name": "checkout_id",
@@ -78,34 +157,42 @@
       ]
     },
     {
-      "id": "customers",
-      "label": "customers",
-      "row": 1,
+      "id": "product_months",
+      "label": "product_months",
+      "row": 5,
       "col": 0,
       "attributes": [
         {
-          "name": "customer_id",
+          "name": "sku",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "products.sku"
+        },
+        {
+          "name": "month",
           "key": "pk"
         },
         {
-          "name": "account_opened"
+          "name": "units_sold"
         },
         {
-          "name": "region"
+          "name": "units_returned"
         },
         {
-          "name": "loyalty_tier"
+          "name": "reasons"
         },
         {
-          "name": "marketing_opt_in"
+          "name": "returned_by_month"
         }
       ]
     },
     {
       "id": "products",
       "label": "products",
-      "row": 1,
-      "col": 1,
+      "row": 6,
+      "col": 0,
       "attributes": [
         {
           "name": "sku",
@@ -136,93 +223,6 @@
         },
         {
           "name": "attributes"
-        }
-      ]
-    },
-    {
-      "id": "orders",
-      "label": "orders",
-      "row": 2,
-      "col": 0,
-      "attributes": [
-        {
-          "name": "order_id",
-          "key": "pk"
-        },
-        {
-          "name": "customer_id",
-          "key": "fk",
-          "references": "customers.customer_id"
-        },
-        {
-          "name": "ordered_at"
-        },
-        {
-          "name": "gift_option"
-        },
-        {
-          "name": "ship_to"
-        },
-        {
-          "name": "lines"
-        }
-      ]
-    },
-    {
-      "id": "product_months",
-      "label": "product_months",
-      "row": 2,
-      "col": 1,
-      "attributes": [
-        {
-          "name": "sku",
-          "key": [
-            "pk",
-            "fk"
-          ],
-          "references": "products.sku"
-        },
-        {
-          "name": "month",
-          "key": "pk"
-        },
-        {
-          "name": "units_sold"
-        },
-        {
-          "name": "units_returned"
-        },
-        {
-          "name": "reasons"
-        },
-        {
-          "name": "returned_by_month"
-        }
-      ]
-    },
-    {
-      "id": "returns",
-      "label": "returns",
-      "row": 3,
-      "col": 0,
-      "attributes": [
-        {
-          "name": "order_id",
-          "key": [
-            "pk",
-            "fk"
-          ],
-          "references": "orders.order_id"
-        },
-        {
-          "name": "line_id",
-          "key": "pk"
-        },
-        {
-          "name": "returned_at"
-        },
-        {
-          "name": "reason"
         }
       ]
     }

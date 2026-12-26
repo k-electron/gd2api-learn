@@ -1,11 +1,14 @@
 # The site
 
-The web page that shows the architecture diagrams and the results of the shop test. GitHub Pages serves the `docs`
+The website: a guide to how the test works, and the results of the shop test. GitHub Pages serves the `docs`
 folder of `main`; `docs/index.html` leads here, and whatever is pushed appears within a few minutes. Plain files with
 relative links, so any other static host will do too.
 
-- `index.html`: the diagrams. Shows the interactive `<name>.html` files beside it (1.2 MB each); the first command
-  under *Regenerating the diagrams* in [the guide](../architecture.md) makes them.
+- `index.html`: the guide, for software engineers, with the exact details in collapsed parts. It shows the pictures from
+  `../architecture/`, and links each to its interactive version, the `<name>.html` files beside it (1.2 MB each, loaded
+  only when opened). *Regenerating the diagrams* in the [technical guide](../architecture.md) makes both. The page holds
+  numbers from the shop data, pass marks and the one order in `example.json`, but no other results; when data or marks change, it must change too. Links such as
+  `#shop` or `#quota` lead to a diagram.
 - `results.html`: the results, in plain words and with charts. Reads `results.json` beside it, a copy of a run's
   `report.json`, and says so when there is none. Every sentence that states a result is computed from that file. Data
   from a mock run gets a large MOCK banner. The page can be replaced at any time, also while a run rewrites the data.
