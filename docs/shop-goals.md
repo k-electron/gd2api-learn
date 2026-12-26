@@ -103,3 +103,34 @@ results, and both changes can only make a verdict harder to reach.
 - **2026-12-26, display only.** A difference or interval end that would round to zero is now shown with enough digits to
   see its sign (-0.004, not +0.00). Question 2's explanation now says when the measured value is below the regression,
   but not clearly so. No number, mark or verdict changed.
+
+## An extra test: Google against a GBM (planned 2026-12-26)
+
+**Added after the results of the full run were known**, because the regression is not the strongest rival for a table.
+Written before any GBM was trained. It gets its own two questions; the seven above and their verdicts stay as they are.
+
+A **GBM** (gradient boosted decision trees) is the usual first choice for predicting from tables.
+
+- **GBM alone.** Learns from the same 16,019 past purchases as the regression, all at least 30 days old at the first test
+  order (2026-09-02), and from what the store recorded, never from the true odds. Its columns are the regression's, plus
+  the two simple measures of how unusual an order is.
+- **GBM + Google.** Google has to answer for past purchases too, or nothing can learn how far to trust it. So a new run asks the
+  `full` request about 3,000 of the 4,059 past purchases of the last 12 months before that date, drawn at random, each as the store saw it at
+  that moment. A small regression then combines the GBM's estimate with Google's answers: the chance of a return, the risk
+  score and the chance that the order is out of character. For the 3,000, the GBM's estimate comes from
+  a copy that has not seen that customer.
+- **The control** is the same small regression without Google's answers. Only a gain over the control is Google's doing.
+
+**Settings** are chosen on past purchases only. The 900 test orders are scored once, with the final settings.
+
+| # | Question | Holds up if | Falls short if |
+|---|---|---|---|
+| G1 | Does Google (`full`) keep up with a GBM trained on the shop's past? | rank correlation with the true odds at least level with the GBM | clearly below the GBM |
+| G2 | Do Google's answers improve the GBM? | the interval of the gain in rank correlation over the control excludes zero | no gain |
+
+As before, "clearly" means a 95% interval that excludes zero, and the rest is undecided. Reported beside it, deciding nothing: the same
+differences on actual returns (AUROC and skill), and on out-of-character orders.
+
+**Known limits, in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so
+there is little to learn from for just the orders where Google sees something the GBM may not. The rules of the
+simulator are mostly sums of effects, which suits a regression; a GBM may not beat it here.
