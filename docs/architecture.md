@@ -357,9 +357,15 @@ the seven others and their verdicts stay. The plan is in the [goals](shop-goals.
   estimate for each test order and each recent past purchase. It is needed again only when the store changes; a hash in the file makes sure of that.
 - **Blind until complete.** `gd2 shop report --run-dir runs/<folder> --past-run runs/<past folder>` adds the comparison. While either run is unfinished,
   the report says what it is waiting for and shows no figure of it. Once it has worked, `past_run.json` in the run's folder remembers the second folder.
-- **Known limits:** about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there is little to learn from on those. And the simulator's
+- **Limits known in advance:** about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there is little to learn from on those. And the simulator's
   odds are mostly a sum of effects, which suits a regression; a GBM may have no edge.
-- The exact columns, settings and marks are in the [spec](shop-spec.md#gbm). The outcome is on the [results page](site/results.html).
+- The exact columns, settings and marks are in the [spec](shop-spec.md#gbm).
+- **Outcome: both undecided.** In rank correlation with the true odds, Google measured slightly below the GBM (-0.014, 95% interval -0.032 to +0.004). Adding
+  its answers to the GBM brought +0.0006 over the control (-0.0045 to +0.0057). That interval leaves out the luck of which 3,000 purchases
+  the regressions learned from, so a modest gain or loss is not excluded. The numbers are in the [goals](shop-goals.md#outcome-2026-12-26), more on the [results page](site/results.html) and in the
+  [findings](site/findings.html).
+- **The run on past purchases** is `runs/live-shop-past-20261226-054349`: 3,000 requests, 18.1 million input tokens, no errors, almost ten and a half hours
+  with short stops for restarts.
 - Checked by [`test_shop_gbm.py`](../tests/test_shop_gbm.py) and [`test_shop_score_gbm.py`](../tests/test_shop_score_gbm.py): no column holds anything later than the
   order, no customer is in two folds, and combining gains from a useful signal and not from noise.
 

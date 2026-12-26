@@ -362,6 +362,9 @@ In `full`, P(returned) rises with its own P(atypical) (correlation 0.21), and fo
 | customer's own rate | 900 | 0.59 (0.55 to 0.63) | 0.149 (0.118 to 0.177) | 0.1% (-4.7% to 5.0%) | 0.11 (0.10 to 0.12) | 0.29 (0.23 to 0.35) |
 | regression, ledger only | 900 | 0.71 (0.68 to 0.75) | 0.134 (0.110 to 0.156) | 10.3% (1.6% to 17.4%) | 0.08 (0.07 to 0.09) | 0.70 (0.66 to 0.73) |
 | regression, ledger and track record | 900 | 0.72 (0.69 to 0.76) | 0.130 (0.106 to 0.152) | 13.0% (4.0% to 20.3%) | 0.07 (0.06 to 0.07) | 0.74 (0.70 to 0.77) |
+| GBM | 900 | 0.73 (0.69 to 0.76) | 0.128 (0.105 to 0.149) | 14.3% (4.9% to 21.7%) | 0.06 (0.06 to 0.07) | 0.75 (0.71 to 0.77) |
+| GBM, control | 900 | 0.73 (0.69 to 0.76) | 0.128 (0.105 to 0.149) | 14.3% (5.4% to 21.5%) | 0.06 (0.06 to 0.07) | 0.75 (0.71 to 0.77) |
+| GBM + Google | 900 | 0.73 (0.69 to 0.77) | 0.127 (0.105 to 0.148) | 14.8% (6.0% to 22.2%) | 0.06 (0.06 to 0.07) | 0.75 (0.71 to 0.77) |
 | true odds (ceiling) | 900 | 0.80 (0.76 to 0.83) | 0.114 (0.092 to 0.133) | 23.6% (14.8% to 31.7%) | 0 | 1 |
 
 Rows with a different n cover different orders, so do not compare them here; the paired tables above do.
@@ -371,6 +374,7 @@ Rows with a different n cover different orders, so do not compare them here; the
 - Orders by one customer are alike, and so are orders of one product. The intervals allow for both.
 - The store-wide and category rates come from these customers' own past orders. *Steadied* means that a product with few sales starts from the rate of the version it replaces, or else of its subcategory.
 - The true odds use hidden facts and are out of reach for everyone else.
+- The GBM, its control and GBM + Google are explained under "An extra test" below.
 
 **Yes/no question or 5-level risk score?** The model was asked both in one request.
 
@@ -385,7 +389,86 @@ In `full`, AUROC does not separate the two. Each risk level covers a fifth of th
 
 ## An extra test: Google against a GBM
 
-The comparison with a GBM (gradient boosted decision trees) is waiting: 2,965 of 3,000 past purchases are answered.
+**This test was added after the results of the full run were known.** Its plan and pass marks were fixed in `docs/shop-goals.md` before any GBM was trained. The seven verdicts above do not depend on it.
+
+A **GBM** (gradient boosted decision trees) is the usual first choice for predicting from tables. This one learned from 16,019 past purchases of the shop. **GBM + Google** is a small regression that combines its estimate with Google's three answers to the `full` request: the chance of a return, the risk score and the chance that the order is out of character. **The control** is the same regression without Google's answers, so only a gain over the control is Google's doing.
+
+Both regressions learned from 3,000 past purchases, 417 of them returned, that Google was asked about too.
+
+| # | Question | Verdict | Why |
+|---|---|---|---|
+| G1 | Does Google (`full`) keep up with a GBM trained on the shop's past? | **undecided** | Rank correlation: -0.01 against the GBM (95% CI -0.03 to +0.004). The measured value is slightly below the GBM, but not clearly so: the interval includes zero. Against guessing: rank correlation 0.73 (95% CI 0.70 to 0.76) on the test orders. |
+| G2 | Do Google's answers improve the GBM? | **undecided** | Rank correlation changes by +0.001 against the control (95% CI -0.004 to +0.01). Against guessing: rank correlation 0.75 (95% CI 0.71 to 0.77) on the test orders. |
+
+"Clearly" and "better than guessing" mean the same as above. The intervals count which test orders were drawn, not which past purchases the regressions learned from, so for GBM + Google they are too narrow. Everything below decides nothing.
+
+**Each on its own, on the same orders.**
+
+| Source | n | Rank correlation | AUROC | Skill | Gap to true odds | Returns caught in the riskiest 10% |
+|---|---|---|---|---|---|---|
+| `full` | 900 | 0.73 (0.70 to 0.76) | 0.73 (0.69 to 0.76) | 13.8% (5.3% to 20.2%) | 0.07 (0.06 to 0.08) | 26.8% (18.8% to 36.3%) |
+| regression, ledger and track record | 900 | 0.74 (0.70 to 0.77) | 0.72 (0.69 to 0.76) | 13.0% (4.0% to 20.3%) | 0.07 (0.06 to 0.07) | 24.8% (15.7% to 35.4%) |
+| GBM | 900 | 0.75 (0.71 to 0.77) | 0.73 (0.69 to 0.76) | 14.3% (4.9% to 21.7%) | 0.06 (0.06 to 0.07) | 26.2% (18.8% to 37.0%) |
+| GBM, control | 900 | 0.75 (0.71 to 0.77) | 0.73 (0.69 to 0.76) | 14.3% (5.4% to 21.5%) | 0.06 (0.06 to 0.07) | 26.2% (18.8% to 37.0%) |
+| GBM + Google | 900 | 0.75 (0.71 to 0.77) | 0.73 (0.69 to 0.77) | 14.8% (6.0% to 22.2%) | 0.06 (0.06 to 0.07) | 27.7% (19.4% to 36.9%) |
+| true odds (ceiling) | 900 | 1.00 | 0.80 (0.76 to 0.83) | 23.6% (14.8% to 31.7%) | 0.00 | 37.6% (26.3% to 45.5%) |
+
+**Differences on the same orders.** Above 0 favours the first of the two, except for the gap, where below 0 does.
+
+| Orders | Comparison | n | Rank correlation | AUROC | Skill | Gap to true odds |
+|---|---|---|---|---|---|---|
+| All test orders | `full` minus GBM | 900 | -0.01 (-0.03 to +0.004) | -0.001 (-0.02 to +0.02) | -0.5 pts (-3.5 pts to +2.7 pts) | +0.004 (-0.001 to +0.01) |
+| All test orders | GBM minus regression, ledger and track record | 900 | +0.01 (-0.00004 to +0.02) | +0.01 (-0.003 to +0.01) | +1.2 pts (-0.6 pts to +2.8 pts) | -0.001 (-0.004 to +0.002) |
+| All test orders | GBM + Google minus GBM, control | 900 | +0.001 (-0.004 to +0.01) | +0.001 (-0.003 to +0.01) | +0.6 pts (-0.3 pts to +1.3 pts) | -0.001 (-0.003 to +0.001) |
+| All test orders | GBM + Google minus GBM | 900 | +0.001 (-0.004 to +0.01) | +0.001 (-0.003 to +0.01) | +0.6 pts (-0.3 pts to +1.4 pts) | -0.002 (-0.003 to -0.0002) |
+| All test orders | GBM + Google minus `full` | 900 | +0.01 (-0.0001 to +0.03) | +0.003 (-0.01 to +0.02) | +1.0 pts (-1.4 pts to +3.3 pts) | -0.01 (-0.01 to -0.002) |
+| Out of character | `full` minus GBM | 297 | -0.04 (-0.07 to -0.01) | +0.003 (-0.03 to +0.03) | +0.4 pts (-2.0 pts to +3.1 pts) | -0.003 (-0.01 to +0.01) |
+| Out of character | GBM minus regression, ledger and track record | 297 | +0.001 (-0.01 to +0.01) | +0.01 (-0.01 to +0.02) | +1.7 pts (+0.5 pts to +2.9 pts) | -0.005 (-0.01 to -0.001) |
+| Out of character | GBM + Google minus GBM, control | 297 | +0.01 (-0.002 to +0.02) | +0.01 (-0.002 to +0.01) | +0.3 pts (-0.4 pts to +1.0 pts) | +0.001 (-0.001 to +0.003) |
+| Out of character | GBM + Google minus GBM | 297 | +0.01 (-0.002 to +0.02) | +0.01 (-0.002 to +0.01) | -0.3 pts (-1.0 pts to +0.6 pts) | +0.005 (+0.003 to +0.01) |
+| Out of character | GBM + Google minus `full` | 297 | +0.05 (+0.02 to +0.07) | +0.004 (-0.02 to +0.03) | -0.6 pts (-2.6 pts to +1.3 pts) | +0.01 (+0.002 to +0.01) |
+| New customers | `full` minus GBM | 204 | +0.02 (-0.02 to +0.06) | +0.02 (-0.01 to +0.04) | +0.2 pts (-4.2 pts to +4.7 pts) | -0.01 (-0.02 to +0.004) |
+| New customers | GBM minus regression, ledger and track record | 204 | +0.02 (-0.0004 to +0.04) | +0.0005 (-0.02 to +0.02) | +1.2 pts (-1.7 pts to +3.6 pts) | +0.003 (-0.004 to +0.01) |
+| New customers | GBM + Google minus GBM, control | 204 | +0.003 (-0.01 to +0.02) | +0.01 (-0.002 to +0.02) | +1.3 pts (-0.1 pts to +2.7 pts) | -0.002 (-0.01 to +0.001) |
+| New customers | GBM + Google minus GBM | 204 | +0.003 (-0.01 to +0.02) | +0.01 (-0.002 to +0.02) | +0.9 pts (-0.3 pts to +2.2 pts) | -0.003 (-0.01 to +0.0002) |
+| New customers | GBM + Google minus `full` | 204 | -0.02 (-0.04 to +0.01) | -0.01 (-0.03 to +0.02) | +0.7 pts (-2.7 pts to +4.1 pts) | +0.002 (-0.005 to +0.01) |
+| New products | `full` minus GBM | 124 | -0.03 (-0.10 to +0.02) | -0.02 (-0.07 to +0.03) | +1.6 pts (-7.0 pts to +13.1 pts) | -0.003 (-0.02 to +0.01) |
+| New products | GBM minus regression, ledger and track record | 124 | +0.01 (-0.02 to +0.04) | +0.003 (-0.03 to +0.04) | +0.5 pts (-2.5 pts to +3.7 pts) | -0.004 (-0.01 to +0.001) |
+| New products | GBM + Google minus GBM, control | 124 | -0.01 (-0.03 to +0.01) | -0.01 (-0.03 to +0.01) | +0.2 pts (-1.8 pts to +2.3 pts) | -0.001 (-0.01 to +0.003) |
+| New products | GBM + Google minus GBM | 124 | -0.01 (-0.03 to +0.01) | -0.01 (-0.03 to +0.01) | +0.4 pts (-1.7 pts to +3.5 pts) | -0.002 (-0.01 to +0.002) |
+| New products | GBM + Google minus `full` | 124 | +0.03 (-0.02 to +0.08) | +0.01 (-0.03 to +0.05) | -1.1 pts (-9.9 pts to +5.5 pts) | +0.001 (-0.01 to +0.01) |
+
+Clear differences in rank correlation: out of character, `full` against GBM (-0.04); out of character, GBM + Google against `full` (+0.05). With 20 comparisons, one or two can look clear by luck.
+
+**Same product, two customers.** In 297 pairs, one customer the product fits and one it does not. How much higher is the chance of a return rated for the one it does not fit?
+
+| Source | Unfitting minus fitting customer | Minus the true difference |
+|---|---|---|
+| `full` | +1.5 pts (+0.5 pts to +2.4 pts) | -22.3 pts (-24.1 pts to -20.6 pts) |
+| regression, ledger and track record | +1.0 pts (+0.03 pts to +2.0 pts) | -22.8 pts (-24.6 pts to -21.0 pts) |
+| GBM | +1.3 pts (+0.3 pts to +2.3 pts) | -22.5 pts (-24.2 pts to -20.8 pts) |
+| GBM, control | +1.3 pts (+0.3 pts to +2.2 pts) | -22.5 pts (-24.3 pts to -20.8 pts) |
+| GBM + Google | +0.9 pts (-0.1 pts to +1.8 pts) | -22.9 pts (-24.6 pts to -21.2 pts) |
+| true odds (ceiling) | +23.8 pts (+22.0 pts to +25.5 pts) | - |
+
+**What the regressions learned.** Weights per standard deviation: further from 0 means more influence. The three answers overlap, so they share their influence, and one alone says little.
+
+| Regression | GBM's estimate | Google: chance of a return | Google: risk score | Google: out of character |
+|---|---|---|---|---|
+| GBM, control | +1.02 | - | - | - |
+| GBM + Google | +0.76 | +0.30 | +0.01 | -0.03 |
+
+**On past purchases.** The GBM's settings were chosen on 4,390 later past purchases, 626 of them returned, never on test orders. Log loss punishes confident misses; lower is better. The choice was made on these figures, which flatters the GBM a little.
+
+| Source | Log loss | AUROC |
+|---|---|---|
+| GBM | 0.345 | 0.772 |
+| regression, ledger and track record | 0.345 | 0.771 |
+| store-wide rate | 0.410 | 0.500 |
+
+GBM minus regression, log loss: -0.0002 (-0.002 to +0.002).
+
+**Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there was little to learn from for just the orders where Google may see something the GBM does not. And the simulator's rules are mostly sums of effects, which suits a regression.
 
 ## Errors, speed and tokens
 

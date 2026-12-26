@@ -148,3 +148,39 @@ simulator are mostly sums of effects, which suits a regression; a GBM may not be
   0.0003 at most in the better direction (the customer's counts). That is within noise, and it was not used.
 - **Level with the regression too:** 0.3451 against 0.3453. On these columns there is little left for a GBM to find.
 - **Stricter than the plan:** G1 and G2 can hold up only if the estimate in question is also clearly better than guessing, like the seven questions.
+
+### Outcome (2026-12-26)
+
+Google answered for all 3,000 past purchases, 417 of them returned. Then the 900 test orders were scored.
+
+| Rank correlation with the true odds | Value | 95% interval |
+|---|---|---|
+| Google (`full`) | 0.732 | 0.696 to 0.764 |
+| GBM | 0.746 | 0.713 to 0.775 |
+| The control | 0.746 | 0.713 to 0.775 |
+| GBM + Google | 0.747 | 0.715 to 0.775 |
+
+| # | Difference | Value | 95% interval | Verdict |
+|---|---|---|---|---|
+| G1 | Google minus GBM | -0.014 | -0.032 to +0.004 | **undecided** |
+| G2 | GBM + Google minus the control | +0.0006 | -0.0045 to +0.0057 | **undecided** |
+
+- **G1 in plain words:** Google, without training on this shop, sorted the orders by risk almost as well as a GBM that learned from 16,019 of its
+  purchases. Its requests did hold return rates that our code computed from the shop's past. It measured slightly lower, so it does not
+  hold up. The interval includes zero, so it does not clearly fall short either.
+- **G2 in plain words:** we measured no gain worth the name from adding Google's answers. The verdict is undecided only because +0.0006 is above zero.
+- **The G2 interval is too narrow to rule out a gain.** It counts which test orders were drawn, not which 3,000 purchases the small
+  regression learned from. With those redrawn as well (1,500 redraws by customer, added after scoring), the range is about -0.06 to +0.03. The result also leans on the
+  regression's penalty: 10, set on 2026-12-25 and used unchanged. With a penalty of 1 the gain would have been -0.004, with 100 +0.018.
+- **Hindsight, not a finding:** a plain average of the GBM's and Google's chances ranked the test orders slightly better than the GBM, 0.756
+  against 0.746 (+0.010, 95% interval +0.0005 to +0.020). We tried it after seeing the results. On actual returns the gain is not clear (AUROC +0.004, -0.004 to
+  +0.012), and on the 3,000 past purchases the average did slightly worse than the GBM (log loss 0.339 against 0.338). It would need a
+  fresh test, planned in advance.
+- **On actual returns** no difference is clear either. AUROC: Google minus GBM -0.001 (-0.017 to +0.015), GBM + Google minus the control +0.001
+  (-0.003 to +0.006). Skill: -0.5 points (-3.5 to +2.7) and +0.6 points (-0.3 to +1.3).
+- **On the 297 out-of-character orders,** deciding nothing: Google sorted clearly worse than the GBM, -0.039 (-0.071 to -0.008), and its answers brought the
+  GBM no clear gain, +0.007 (-0.002 to +0.015). The report makes 20 such comparisons, so one or two can look clear by luck.
+- **Unchanged:** the seven verdicts. Nothing in the plan, its marks, the GBM or the scoring was changed after the test orders were scored. The report got one
+  explaining sentence, about the intervals; no number changed.
+
+This holds for this invented shop, whose rules are ours. The full tables are in the [report](../runs/live-shop-20261225-230122/report.md), under "An extra test".

@@ -24,8 +24,8 @@ relative links, so any other static host will do too.
   it was chosen. Its list of past orders is shortened, and says so. The page shows it only beside the run it names;
   otherwise it takes an order from `results.json`.
 - `findings.html`: the written discussion of the finished run `live-shop-20261225-230122`: the short version, good news, bad
-  news and what is mixed or undecided, advice, and what the test cannot show. It is static and written by hand, in the look of
-  `results.html`. Its numbers are frozen to that run and do not follow `results.json`, so a new run needs a new text. Most come
+  news and what is mixed or undecided, the extra test against a GBM, advice, and what the test cannot show. It is static and written by hand, in the look of
+  `results.html`. Its numbers are frozen to that run, and for the extra test also to `live-shop-past-20261226-054349`. They do not follow `results.json`, so a new run needs a new text. Most come
   from the run's `report.json`. Those that are not in there are named under *The numbers behind this page*.
 - `findings.json` (optional): `{"href": "findings.html", "summary": "One sentence."}` adds a link to the written
   discussion near the top of the results. A key `findings` in `results.json` with the same content does too. The page shows
@@ -55,11 +55,17 @@ How `results.html` words and colours the results, all by fixed rules in the page
 - **The extra test, Google against a GBM**, was added after the first results were known. So G1 and G2 stand in a box with a broken
   border, in their own section and behind a link under the scoreboard; the count of the seven verdicts leaves them out. Their news
   starts with "Extra test". G1 is good news only when Google is clearly ahead of the GBM, mixed when it is level, and bad when clearly behind.
-  G2 is good when the gain over the control is clear, mixed when luck could explain it, and bad when no gain is measured. On actual
+  G2 is good when the gain over the control is clear, mixed when luck could explain it, and bad when no gain is measured. A
+  measured gain of at most 0.005 is called practically none, and is mixed. This limit (`TINY` in the
+  script) was chosen after the result was known, and the page says so. It changes wording and colour, no verdict. The interval of the gain
+  leaves out the luck of which past purchases the combination learned from, so the page never uses it to rule a gain out, and says so. When
+  nothing speaks for Google, a box under the two verdicts says so outright. Scores there have three digits, because the differences are small. On actual
   returns, only a clear difference gets a colour other than mixed. For the same product and two customers, the colour goes by
   the distance from the true difference in points, with the marks above. When Google is clearly worse than the GBM on orders out of
-  character, it is one step harsher; when clearly better, bad becomes mixed. In the charts of that section, blue uses Google's answers and grey does not.
-  While `gbm.status` is `waiting`, the section says so with the number of answers so far, and shows no score; without the key it is hidden.
+  character, it is one step harsher; when clearly better, bad becomes mixed. Such a clear difference also gets an entry in the news, with the
+  number of side comparisons and the warning that some look clear by luck. In the charts of that section, blue uses Google's answers and grey does not.
+  The published results hold the finished comparison (`gbm.status` is `ready`). For a run whose past purchases are not all
+  answered, it is `waiting`: the section then shows the number of answers so far and no score. Without the key it is hidden.
 - **Two rivals, two names:** "the regression" is the logistic regression of the seven questions, "the GBM" is the one of the extra test.
 - **What it guesses about the customer** (`persona`) had no pass mark, so it has no verdict and no row on the scoreboard. It
   is good or bad news per fact, against always giving the commonest answer.
@@ -73,7 +79,7 @@ needs a new checksum. Without it the charts are missing, but every sentence and 
 Google Fonts.
 
 While a run is unfinished, the page shows how many requests are answered, calls every verdict provisional, and looks for
-a new `results.json` every 2 minutes without moving the reader. After that it looks every 15 minutes, for as long as the
+a new `results.json` every 2 minutes without moving the reader. After that it looks every 15 minutes, but only while a
 comparison with a GBM is waiting. **Only a finished run counts.** This keeps the
 file current, and stops when the run is finished; publishing it is a separate step:
 

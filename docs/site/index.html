@@ -305,7 +305,7 @@ If the answers do not improve when the past orders are added, we see no sign tha
 own library here, because it can retry up to four times without telling the caller, and our count would then be wrong.</p>
 <p>The free tier allows 200 requests and 50,000 input tokens a minute, and 10,000 requests a day. A token is a piece of text, often a short word or part of one.
 We stop at 80% of each limit. For our requests the tokens are the bottleneck: the 4,500 requests about the test orders came to 10.7 million of them and took about five and a half hours.</p>
-<p>There are two kinds of run. One asks about the test orders and ends in a report. The other asks about 3,000 past purchases, and its answers feed the <a href="#rival">comparison with a GBM</a>. Both take the same path:</p>
+<p>There are two kinds of run. One asks about the test orders and ends in a report. The other asks about 3,000 past purchases, and its answers feed the <a href="#rival">comparison with a GBM</a>. Its requests all hold the full information, so those 3,000 came to 18.1 million tokens and took almost ten and a half hours, short stops included. Both take the same path:</p>
 <figure id="run">
 <figcaption>Look at the orange box and the dashed way back. A stopped run loses no saved answer. The same command, given the run's folder, asks only for what is missing. A run on past purchases ends at the purple box and has no report of its own.</figcaption>
 <div class="stage" data-diagram="run"><img src="../architecture/run.svg" width="320" height="448" loading="lazy" alt="Items are loaded and shared among four workers, which send them through one client. Each answer is saved in the run folder, from which the report is made. If the quota or a crash stops the run, it continues with only the rest."></div>
@@ -435,9 +435,16 @@ So there are two regressions. The control gets the GBM's estimate only, and the 
 second does clearly better than the control, Google's answers are the reason.</p>
 <h3>Tuned on the past, scored once</h3>
 <p>A GBM has settings, such as the number of trees and how large each may grow. We chose them on past purchases only: learn from the older ones, then
-see which settings predict the following year best. The test orders played no part, and are scored once, with the final settings. Had we picked the settings that do best on the test orders,
+see which settings predict the following year best. The test orders played no part, and were scored once, with the final settings. Had we picked the settings that do best on the test orders,
 the score would partly be luck.</p>
-<p>The report shows nothing of this comparison until every past purchase has been asked about. The outcome then appears on the <a href="results.html">results page</a>.</p>
+<p>The report showed nothing of this comparison until Google had answered for all 3,000 past purchases.</p>
+<h3>What came out</h3>
+<p>Both questions are <strong>undecided</strong>. We score how well the ratings put risky orders above safe ones: 0 is guessing, and 1 is the order of the true odds.</p>
+<ul>
+<li><strong>Google alone scored 0.732, and the GBM 0.746.</strong> Google measured slightly lower. It got no training here, but its requests held return rates our code computed from the shop's past. The difference is small enough to be luck (&minus;0.014, 95% interval &minus;0.032 to +0.004).</li>
+<li><strong>Adding Google's answers to the GBM changed next to nothing</strong> (+0.0006 over the control, 95% interval &minus;0.0045 to +0.0057). That range leaves out the luck of which 3,000 purchases the regression learned from, so a modest gain or loss is not excluded.</li>
+</ul>
+<p>So in this invented shop, Google came close to a trained GBM but did not beat it, and we found no solid evidence that adding it helps. More is on the <a href="results.html">results page</a> and in the <a href="findings.html">findings</a>.</p>
 <details><summary>The GBM comparison, exactly</summary>
 <ul>
 <li><strong>Training data:</strong> the 16,019 purchases (order lines) that the regression learns from too, all at least 30 days old at the first test order, so that returns are on record. The target is the recorded outcome, never the true odds.</li>
@@ -466,7 +473,7 @@ the score would partly be luck.</p>
 <li><strong>AI made the people.</strong> They may be tidier than real ones, and perhaps easier for another AI to read.</li>
 <li><strong>Some labels are debatable.</strong> Whether an order is out of character is partly opinion, and no human has checked.</li>
 <li><strong>No model could match the true odds from shop records alone.</strong> They depend on hidden facts such as how readily a person sends things back. Part of any gap is therefore not the model's fault.</li>
-<li><strong>The GBM comparison can learn little about odd orders.</strong> About 3 in 100 past purchases are out of character, against 33 in 100 test orders. Google's answers may matter most on those orders, and the regression that weighs them sees few.</li>
+<li><strong>The GBM comparison can learn little about odd orders.</strong> About 3 in 100 past purchases are out of character, against 33 in 100 test orders. The regression that weighs Google's answers saw few of them, so it could have missed a gain on just those orders.</li>
 <li><strong>It is one model, at one time.</strong> Each request is asked once, in one wording of the questions.</li>
 </ul>
 

@@ -1597,7 +1597,8 @@ class Report:
             f"Both regressions learned from {learned['complete']:,} past purchases, {learned['returns']:,} of them returned"
             + (f". Google was asked about {learned['planned']:,}; {lost:,} without a complete answer are left out." if lost else ", that Google was asked about too.")]
         out += self.verdict_table(got["verdicts"])
-        out += ["\"Clearly\" and \"better than guessing\" mean the same as above. Everything below decides nothing.", "", "**Each on its own, on the same orders.**"]
+        out += ["\"Clearly\" and \"better than guessing\" mean the same as above. The intervals count which test orders were drawn, not which past purchases "
+                "the regressions learned from, so for GBM + Google they are too narrow. Everything below decides nothing.", "", "**Each on its own, on the same orders.**"]
         out += table(["Source", "n", *MEASURE_NAMES.values(), "Returns caught in the riskiest 10%"], [
             [name(x), s["n"], *(cell(*s[k], pct if k == "skill" else two) for k in MEASURE_NAMES), cell(*s["caught_10"], pct)] for x, s in got["sources"].items()])
 

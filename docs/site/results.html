@@ -613,6 +613,15 @@ const oddOrders = (data, lead) => {
   const own = mixed(list, (o) => o.said), truth = mixed(list, (o) => o.odds);
   return { said: own, truth, miss: own - truth, share: total(list) / total(all), tested: list.length / all.length };
 };
+/** The extra test turns on differences in the third decimal, so it shows them. */
+const third = (x) => x == null ? "n/a" : signed(x, x && Math.abs(x) < 0.001 ? 4 : Math.abs(x) < 0.1 ? 3 : 2);
+const score3 = (x) => x == null ? "n/a" : (x < 0 && Math.abs(x) >= 0.0005 ? MINUS : "") + Math.abs(x).toFixed(3);
+const share1 = (x) => x == null ? "n/a" : (100 * x).toFixed(1) + "%";
+/** A measured gain up to this size is called practically none. For the wording and colour only; it decides no verdict, and says nothing on how large the gain could be. */
+const TINY = 0.005;
+const tiny = (d) => d.value > 0 && d.value <= TINY;
+/** The interval of a gain over the control holds the learned weights fixed, so it is too narrow. */
+const narrow = (g) => `That range counts only the luck of which test orders we drew, not of which ${g.learned ? g.learned.complete.toLocaleString("en") + " " : ""}past purchases the combination learned from.`;
 const FEW = `Fewer than ${MIN_ORDERS} orders: too few to rely on.`;
 
 // --- the page ----------------------------------------------------------------------------------
@@ -944,23 +953,23 @@ function build(data, example) {
   /** What the two charts of the extra test show, by the same rules as `shows`. */
   const against = {
     order({ g, plus, few, n, cards, rows }, what) {
-      const s = g.sources, on = what === "rank", put = on ? score : pct, all = rows("all"), [level, gain] = [all.level[what], all.gain[what]], given = (key) => s[key][what].value;
-      const [own, other] = given("full") == null || given("gbm") == null ? [given("full"), given("gbm")].map(put) : on ? pair(given("full"), given("gbm")) : [given("full"), given("gbm")].map((x) => pct(x) === "n/a" ? "n/a" : pct(given("full")) === pct(given("gbm")) && given("full") !== given("gbm") ? pct1(x) : pct(x));
-      const figures = [on ? "By the true odds, it scores " : "Of all pairs of one returned and one kept order, it puts the returned one higher in ", fig(own, "said"), ", the GBM ", on ? "" : "in ", fig(other, "plain"), ", the regression ", on ? "" : "in ", fig(put(given("logistic_full")), "plain"), ` and ${plus} `, on ? "" : "in ", fig(put(given("gbm_google")), "said"), "."];
+      const s = g.sources, on = what === "rank", put = on ? score3 : share1, all = rows("all"), [level, gain] = [all.level[what], all.gain[what]], given = (key) => s[key][what].value;
+      const figures = [on ? "By the true odds, it scores " : "Of all pairs of one returned and one kept order, it puts the returned one higher in ", fig(put(given("full")), "said"), ", the GBM ", on ? "" : "in ", fig(put(given("gbm")), "plain"), ", the regression ", on ? "" : "in ", fig(put(given("logistic_full")), "plain"), ` and ${plus} `, on ? "" : "in ", fig(put(given("gbm_google")), "said"), "."];
       if (few) return { tone: "early", say: [figures, `That rests on ${count(n, "order")}, too few to rely on.`] };
       if (level.value == null || gain.value == null) return { tone: same("full") ? "bad" : "early", say: [same("full") ? "It gave every order the same answer, so it cannot sort them." : "One of the scores is missing, so there is nothing to compare."] };
-      const show = on ? signed : signedPoints, a = side(wide(level.ci)), b = side(wide(gain.ci)), luck = (d) => plausible(d.ci, on ? signed : inPoints);
+      const show = on ? third : signedPoints, size = (x) => show(Math.abs(x)).replace("+", ""), a = side(wide(level.ci)), b = side(wide(gain.ci)), luck = (d) => plausible(d.ci, on ? third : inPoints), little = tiny(gain);
       const first = { 1: ["It is ", html("strong", {}, "clearly ahead of the GBM"), `, by ${show(level.value).replace("+", "")}${luck(level)}, without any training on this shop.`],
         [-1]: ["It is ", html("strong", {}, "clearly behind the GBM"), `: ${show(level.value)}${luck(level)}. In this shop, a model trained on its own past sorts better.`],
-        0: ["It is ", html("strong", {}, "about level with the GBM"), level.value === 0 ? "." : `: the difference, ${show(level.value)}, could be luck.`] }[a];
-      const none = gain.value <= 0 && b === 0, second = b > 0 ? ["Adding its answers to the GBM ", html("strong", {}, "clearly helps"), `: ${show(gain.value)}${luck(gain)}.`]
+        0: ["It is ", html("strong", {}, level.value === 0 ? "level with the GBM" : `slightly ${level.value > 0 ? "ahead of" : "behind"} the GBM`), level.value === 0 ? "." : `: ${show(level.value)}, which could be luck.`, wide(level.ci) && ` Anything from ${size(level.ci[0])} behind to ${size(level.ci[1])} ahead is plausible.`] }[a];
+      const none = gain.value <= 0 && b === 0, second = little ? ["Adding its answers to the GBM brought ", html("strong", {}, b > 0 ? "a clear, but very small gain" : "practically no gain"), `: ${show(gain.value)}${luck(gain)}.`]
+        : b > 0 ? ["Adding its answers to the GBM ", html("strong", {}, "clearly helps"), `: ${show(gain.value)}${luck(gain)}.`]
         : b < 0 ? ["Adding its answers to the GBM ", html("strong", {}, "clearly hurts"), `: ${show(gain.value)}${luck(gain)}.`]
         : none ? ["Adding its answers to the GBM brings ", html("strong", {}, "no measured gain"), `: ${show(gain.value)}${luck(gain)}.`]
-        : ["Adding its answers to the GBM ", html("strong", {}, "may help"), `, but the gain, ${show(gain.value)}, could be luck.`];
-      const tones = on ? cards.map((c) => c.tone) : [a, b].map((x) => ({ 1: "good", [-1]: "bad", 0: "mixed" })[x]), weak = on && cards.some((c) => c.v.skill?.decided);
-      return { tone: tones[0] === tones[1] ? tones[0] : "mixed", say: [figures, first, second, weak && "But not every score here is clearly better than guessing.", !on && "What came back holds luck, so small differences are harder to see here than against the true odds."] };
+        : ["Adding its answers to the GBM ", html("strong", {}, "may help"), `, but the gain could be luck: ${show(gain.value)}${luck(gain)}.`];
+      const tones = on ? cards.map((c) => c.tone) : [a, b].map((x, i) => i && little ? "mixed" : ({ 1: "good", [-1]: "bad", 0: "mixed" })[x]), weak = on && cards.some((c) => c.v.skill?.decided);
+      return { tone: tones[0] === tones[1] ? tones[0] : "mixed", say: [figures, first, second, wide(gain.ci) && narrow(g) + (b === 0 ? " So this test cannot rule out a modest gain or loss." : " So it is less sure than it looks."), weak && "But not every score here is clearly better than guessing.", !on && "What came back holds luck, so small differences are harder to see here than against the true odds."] };
     },
-    odd({ g, plus, rows }) {
+    odd({ g, plus, rows, compared }) {
       const s = g.lift.sources, of = (key) => s[key].lift.value, truth = of("ceiling"), miss = Math.abs(s.full.minus_true.value), odd = rows("out_of_character");
       const say = [["For the customer it does not suit, the true odds of a return are ", fig(points(truth), "odds"), truth < 0 ? " lower. " : " higher. ", "Its likelihood ", Math.abs(of("full")) < 0.0005 ? "does not change" : [of("full") > 0 ? "rises by " : "falls by ", fig(points(of("full")), "said")], ", the GBM's ", Math.abs(of("gbm")) < 0.0005 ? "does not change" : [of("gbm") > 0 ? "rises by " : "falls by ", fig(points(of("gbm")), "plain")], `, and that of ${plus} `, Math.abs(of("gbm_google")) < 0.0005 ? "does not change" : [of("gbm_google") > 0 ? "rises by " : "falls by ", fig(points(of("gbm_google")), "said")], "."]];
       let tone = toneOf(miss);
@@ -968,8 +977,9 @@ function build(data, example) {
       if (odd && !odd.few && odd.level.rank.value != null) {
         const a = side(wide(odd.level.rank.ci)), b = side(wide(odd.gain.rank.ci));
         if (tone === "good" && a < 0 || tone === "bad" && a > 0) tone = "mixed"; else if (tone === "mixed" && a < 0) tone = "bad";
-        say.push([`Among the ${count(odd.n, "out-of-character order")} alone, it sorts by risk `, html("strong", {}, { 1: "clearly better than", [-1]: "clearly worse than", 0: "about level with" }[a]), ` the GBM (${signed(odd.level.rank.value)}${a || odd.level.rank.value === 0 ? "" : ", which could be luck"}).`],
-          odd.gain.rank.value != null && `There, adding its answers to the GBM ${b > 0 ? "clearly helps" : b < 0 ? "clearly hurts" : odd.gain.rank.value <= 0 ? "brings no measured gain" : "may help, but that could be luck"} (${signed(odd.gain.rank.value)}).`);
+        say.push([`Among the ${count(odd.n, "out-of-character order")} alone, it sorts by risk `, html("strong", {}, { 1: "clearly better than", [-1]: "clearly worse than", 0: "about level with" }[a]), ` the GBM (${third(odd.level.rank.value)}${a || odd.level.rank.value === 0 ? "" : ", which could be luck"}).`],
+          odd.gain.rank.value != null && `There, adding its answers to the GBM ${b > 0 ? "clearly helps" : b < 0 ? "clearly hurts" : odd.gain.rank.value <= 0 ? "brings no measured gain" : b === 0 && tiny(odd.gain.rank) ? "brings practically no gain" : "may help, but that could be luck"} (${third(odd.gain.rank.value)}).`,
+          (a || b) && `These are 2 of ${compared} side comparisons, and about 1 in 20 looks clear by luck.`);
       }
       return { tone, say };
     },
@@ -1333,21 +1343,25 @@ function build(data, example) {
         news.push([first && same("full") ? "bad" : "mixed", `Extra test: ${first ? "whether it keeps up with a GBM" : "whether its answers improve a GBM"} cannot be judged${first && same("full") ? ", because it gave every order the same answer" : ""}.`]);
         return { ...card, big: "No figure", text: true, than: first && same("full") ? "Every order got the same answer." : "This cannot be judged." };
       }
-      const way = side(wide(d.ci)), weak = v.skill?.decided, back = (first ? rows("all").level : rows("all").gain).auroc, sure = back?.value == null ? null : side(wide(back.ci)), range = plausible(d.ci, signed);
-      // As in questions 2 to 4: a difference counts for or against it when it is clear, and no measured gain is bad.
-      card.tone = first ? way < 0 ? "bad" : way > 0 && !weak ? "good" : "mixed" : d.value <= 0 ? "bad" : way > 0 && !weak ? "good" : "mixed";
-      tags.push({ tone: card.tone, text: first ? { 1: "clearly ahead of the GBM", [-1]: "clearly behind the GBM", 0: "about level with the GBM" }[way] : d.value <= 0 ? way < 0 ? "clearly worse with its answers" : "no gain measured" : way > 0 ? "clear gain" : "could be luck" });
+      const way = side(wide(d.ci)), weak = v.skill?.decided, back = (first ? rows("all").level : rows("all").gain).auroc, sure = back?.value == null ? null : side(wide(back.ci)), range = plausible(d.ci, third), little = !first && tiny(d);
+      // As in questions 2 to 4: a difference counts for or against it when it is clear, and no measured gain is bad. Practically none is mixed, because this test cannot rule out a modest one.
+      card.tone = first ? way < 0 ? "bad" : way > 0 && !weak ? "good" : "mixed" : d.value <= 0 ? "bad" : way > 0 && !weak && !little ? "good" : "mixed";
+      tags.push({ tone: card.tone, text: first ? { 1: "clearly ahead of the GBM", [-1]: "clearly behind the GBM", 0: d.value === 0 ? "level with the GBM" : `slightly ${d.value > 0 ? "ahead of" : "behind"} the GBM, could be luck` }[way] : d.value <= 0 && way < 0 ? "clearly worse with its answers" : little ? way > 0 ? "clear, but very small gain" : "practically no gain measured" : d.value <= 0 ? "no gain measured" : way > 0 ? "clear gain" : "could be luck" });
       if (weak) tags.push({ tone: "mixed", text: "not clearly better than guessing" });
       if (sure != null) tags.push(first ? { tone: { 1: "good", [-1]: "bad", 0: "mixed" }[sure], text: { 1: "clearly ahead on actual returns", [-1]: "clearly behind on actual returns", 0: "about level on actual returns" }[sure] }
         : { tone: { 1: "good", [-1]: "bad", 0: "mixed" }[sure], text: { 1: "clear gain on actual returns", [-1]: "clearly worse on actual returns", 0: "no clear gain on actual returns" }[sure] });
-      const [own, other] = pair(v.numbers.rank.value, v.numbers.rank.value - d.value);
-      news.push([card.tone, first ? `Extra test: it sorts orders by risk ${{ 1: "clearly better than", [-1]: "clearly worse than", 0: "about level with" }[way]} a GBM, the usual choice for tables: ${own} against ${other}.${way ? "" : d.value === 0 ? "" : " The difference could be luck."}`
-        : d.value <= 0 ? `Extra test: its answers ${way < 0 ? "make a GBM sort orders clearly worse" : "bring a GBM no measured gain"}: ${signed(d.value)} on the ordering score${range}.`
-        : `Extra test: its answers ${way > 0 ? "clearly improve a GBM" : "may improve a GBM, but that could be luck"}: ${signed(d.value)} on the ordering score${range}.`]);
-      return first ? { ...card, big: own, than: `ordering score. The GBM: ${other}` } : { ...card, big: signed(d.value), than: "change in the GBM's ordering score" + (([a, b]) => a === b ? "" : `, from ${a} to ${b}`)(pair(v.numbers.control_rank.value, v.numbers.rank.value)) };
+      const [own, other] = [v.numbers.rank.value, v.numbers.rank.value - d.value].map(score3);
+      news.push([card.tone, first ? `Extra test: at sorting orders by risk, it is ${{ 1: "clearly better than", [-1]: "clearly worse than", 0: d.value === 0 ? "level with" : `slightly ${d.value > 0 ? "ahead of" : "behind"}` }[way]} a GBM, the usual choice for tables: ${own} against ${other}.${way || d.value === 0 ? "" : " The difference could be luck."}`
+        : little ? `Extra test: ${way > 0 ? "its answers bring a GBM a clear, but very small gain" : "we measured practically no gain from adding its answers to a GBM"}: ${third(d.value)} on the ordering score.${way > 0 ? "" : " This test cannot rule out a modest gain or loss."}`
+        : d.value <= 0 ? `Extra test: its answers ${way < 0 ? "make a GBM sort orders clearly worse" : "bring a GBM no measured gain"}: ${third(d.value)} on the ordering score${range}.`
+        : `Extra test: its answers ${way > 0 ? "clearly improve a GBM" : "may improve a GBM, but that could be luck"}: ${third(d.value)} on the ordering score${range}.`]);
+      return first ? { ...card, big: own, than: `ordering score. The GBM: ${other}` } : { ...card, big: third(d.value), than: "change in the GBM's ordering score" + (([a, b]) => a === b ? "" : `, from ${a} to ${b}`)([v.numbers.control_rank.value, v.numbers.rank.value].map(score3)) };
     });
-    cards.forEach((c) => c.tags[0] && short.push(c.tags[0].text.includes("GBM") ? c.tags[0] : { ...c.tags[0], text: "its answers added to the GBM: " + c.tags[0].text.replace(" with its answers", "") }));
-    return { title, plus, g, n, few, news, short, cards, rows };
+    const odd = rows("out_of_character"), apart = odd && !odd.few && !few ? side(wide(odd.level.rank.ci)) : 0;
+    const compared = Object.values(g.differences).reduce((sum, d) => sum + (d.enough ? d.rows.length : 0), 0);
+    if (apart) news.push([apart > 0 ? "good" : "bad", `Extra test: among out-of-character orders alone, it sorts by risk clearly ${apart > 0 ? "better" : "worse"} than the GBM (${third(odd.level.rank.value)}). That is one of ${compared} side comparisons, and about 1 in 20 looks clear by luck.`]);
+    cards.forEach((c) => c.tags[0] && short.push(c.tags[0].text.includes("the GBM") ? c.tags[0] : { ...c.tags[0], text: "its answers added to the GBM: " + c.tags[0].text.replace(" with its answers", "") }));
+    return { title, plus, g, n, few, news, short, cards, rows, compared };
   }
 
   function rival() {
@@ -1366,6 +1380,11 @@ function build(data, example) {
     const card = (c, i) => html("li", { class: c.v.verdict }, html("div", { class: "block", style: `--i: ${i}` }, icon(c.v.verdict, 26), VERDICT[c.v.verdict]),
       html("div", { class: "what" }, html("div", { class: "name" }, c.name), html("div", { class: "result" }, html("p", { class: "figure" + (c.text ? " text" : "") }, c.big), html("p", { class: "than" }, c.than)), chips(c.tags)));
 
+    // What it comes to, where nothing speaks for the API: said outright, whatever the verdicts are called.
+    const [g1, g2] = x.cards, close = g1.d?.value != null && Math.abs(g1.d.value) <= 0.05 && !same("full"), idle = !x.few && g1.d?.value != null && g2.d?.value != null && side(wide(g1.d.ci)) <= 0 && g1.d.value <= 0 && (side(wide(g2.d.ci)) <= 0 || tiny(g2.d));
+    const upshot = idle && mind(html("strong", {}, `In this shop, nothing shows that ${who} beats a GBM${tiny(g2.d) || g2.d.value <= 0 ? " or makes one better" : ""}. `), "That is no proof that it cannot. ",
+      close && `For balance: it came close without any training on this shop. But its request holds counts and return rates that our code worked out from the shop's history. `, "If you have a table and know how past cases ended, start with a GBM.");
+
     // the main chart, against the true odds or against what came back
     const KEYS = [["full", "said"], ["gbm_google", "said"], ["gbm", "plain"], ["logistic_full", "plain"]], answer = () => against.order(x, chosen.gbm);
     const box = insight(answer(), "Each row sorts the same orders by risk, and further right is better. Blue rows use ", `${its} answers, grey ones do not. `, "The line is what this many orders leave plausible. The verdicts go by the differences on the same orders, not by whether two lines overlap. The control is left out, because it sorts orders exactly as the GBM does.");
@@ -1373,10 +1392,10 @@ function build(data, example) {
       const on = chosen.gbm === "rank", rows = [...KEYS, ...(on ? [] : [["ceiling", "odds"]])].map(([key, series]) => [key, series, s[key][chosen.gbm]]).filter(([, , v]) => v.value != null);
       const low = Math.min(...rows.map(([, , v]) => wide(v.ci)?.[0] ?? v.value)), from = on ? low < 0 ? -1 : 0 : low < 0.5 ? 0 : 0.5;
       const versus = (key) => { const d = g.differences.all.rows.find((r) => key === "full" ? r.a === "full" && r.b === "gbm" : key === "gbm_google" ? r.a === key && r.b === "gbm_control" : key === "logistic_full" && r.b === key && r.a === "gbm")?.[chosen.gbm]; return d?.value == null ? null : d; };
-      const show = on ? signed : signedPoints, NOTE = { full: "against the GBM", gbm_google: "against the control", logistic_full: "the GBM against it" };
+      const show = on ? third : signedPoints, NOTE = { full: "against the GBM", gbm_google: "against the control", logistic_full: "the GBM against it" };
       return dots("gbm", answer().say, { from, to: 1, ticks: from === -1 ? [0, 0.5] : from === 0.5 ? [0.5, 0.75] : [0, 0.25], format: on ? score : pct, refs: [on ? { value: 0, name: "guessing" } : { value: 0.5, name: "coin flip, 50%" }],
         rows: rows.map(([key, series, v]) => ({ name: key === "ceiling" ? "True odds, the ceiling" : NAMES[key], note: { gbm: "learned from the shop's past", logistic_full: "learned from the shop's past", full: "no training on this shop" }[key], marks: [{ series, value: v.value, ci: v.ci }],
-          tip: () => { const d = versus(key); return tip(NAMES[key], [[on ? score(v.value) : pct1(v.value), on ? "ordering score" : "of pairs with the returned order higher"], wide(v.ci) && [between(v.ci, on ? score : pct1), "plausible range"], d && [show(d.value), NOTE[key] + plausible(d.ci, on ? signed : inPoints)], [pct(s[key].caught_10.value), "of returns caught when checking the riskiest 10%"]].filter(Boolean),
+          tip: () => { const d = versus(key); return tip(NAMES[key], [[on ? score3(v.value) : share1(v.value), on ? "ordering score" : "of pairs with the returned order higher"], wide(v.ci) && [between(v.ci, on ? score3 : share1), "plausible range"], d && [show(d.value), NOTE[key] + plausible(d.ci, on ? third : inPoints)], [pct(s[key].caught_10.value), "of returns caught when checking the riskiest 10%"]].filter(Boolean),
             d && key !== "logistic_full" && { 1: "Clearly better.", [-1]: "Clearly worse.", 0: "Not clearly different." }[side(wide(d.ci))]); } })) });
     };
     const buttons = [["rank", "Against the true odds"], ["auroc", "Against actual returns"]].map(([what, name]) => {
@@ -1392,11 +1411,13 @@ function build(data, example) {
     const top = step * Math.max(1, Math.ceil(Math.max(...ends) / step - 1e-9));
 
     const GROUP = { all: "All test orders", out_of_character: "Out of character", new_customers: "New customers", new_products: "Just-launched products" }, w = g.weights, t = g.validation;
+    const ahead = g.differences.all.rows.find((r) => r.a === "gbm" && r.b === "logistic_full")?.rank.value;
     const reach = (d) => Math.max(0.02, 1.15 * Math.max(...[d.value, ...(wide(d.ci) ?? [])].map(Math.abs)));
     const lost = learned.planned - learned.complete;
     section("gbm", title, why,
       g.shuffled && mind(html("strong", {}, "MOCK. The GBM's estimates are swapped among the orders here,"), " so its scores mean nothing. They only show that the page works."),
       html("div", { class: "extra" }, html("p", {}, later), html("ol", { class: "board" }, x.cards.map(card))),
+      upshot,
       what,
       html("h3", {}, "Who sorts orders by risk best?"),
       html("div", { class: "switch", role: "group", "aria-label": "What the order is compared with" }, buttons),
@@ -1408,23 +1429,24 @@ function build(data, example) {
         dots("lift", lift.say, { from: down, to: top, ticks: [0, step], format: (v) => String(Math.round(100 * v)).replace("-", MINUS), refs: [{ value: 0, name: "no difference, in points" }],
           rows: lifts.map(([key, series]) => ({ name: NAMES[key], marks: [{ series, ...L[key].lift }],
             tip: () => tip(NAMES[key], [[signedPoints(L[key].lift.value), "for the customer it does not suit"], wide(L[key].lift.ci) && [between(L[key].lift.ci, inPoints), "plausible range"], key !== "ceiling" && L[key].minus_true.value != null && [signedPoints(L[key].minus_true.value), "against the true difference"]].filter(Boolean)) })) })],
-      mind(html("strong", {}, "What limits this test. "), "Past purchases rarely are out of character, but a third of the test orders are, so there was little to learn from for just those. And our simulator's rules are mostly sums of effects. That suits a regression, and leaves a GBM little extra to find."),
+      mind(html("strong", {}, "What limits this test. "), "Past purchases rarely are out of character, but a third of the test orders are, so there was little to learn from for just those. And our simulator's rules are mostly sums of effects. That suits a regression, and leaves a GBM little extra to find", ahead > 0 && ahead < 0.02 ? `: it scores only ${third(ahead).replace("+", "")} higher than the regression. ` : ". ", "Another table could turn out differently."),
       statistics([
-        ...g.verdicts.flatMap((v) => [[`${v.number}, the marks.`, `${plainText(v.question)} Holds up if: ${plainText(v.holds_up_if)}. Falls short if: ${plainText(v.falls_short_if)}. It can hold up only if it is also clearly better than guessing.`], [`${v.number}, as scored.`, plainText(v.why)]]),
+        ...g.verdicts.flatMap((v) => [[`${v.number}, the marks.`, `${plainText(v.question)} Holds up if: ${plainText(v.holds_up_if)}. Falls short if: ${plainText(v.falls_short_if)}. It can hold up only if it is also clearly better than guessing.`], [`${v.number}, as scored.`, ((d) => d?.value == null ? plainText(v.why) : `Difference in rank correlation ${third(d.value)} (${interval(d.ci, third)}): ${VERDICT[v.verdict].toLowerCase()}.`)(v.numbers.minus_gbm ?? v.numbers.gain)]]),
         ["Measures.", "Ordering score: Spearman's rank correlation with the true odds. Actual returns: AUROC. Differences are paired on the same orders. Only the ordering score decides the verdicts."],
+        ["The gain over the control.", `Its 95% interval counts only the luck of which test orders we drew, not of which past purchases the combination learned from. The true range is wider. "Practically no gain" is said when the measured gain is at most ${third(TINY)} on the ordering score, or ${100 * TINY} points on actual returns. We chose that limit after seeing the result; it affects wording and colour, not the verdicts.`],
         ["GBM.", `LightGBM, learned from ${learned.gbm_lines.toLocaleString("en")} past purchases, never from the true odds. Its settings were chosen on ${t.scored_lines.toLocaleString("en")} later past purchases, never on test orders. There, its log loss was ${t.gbm.log_loss.toFixed(4)}, the regression's ${t.logistic_full.log_loss.toFixed(4)}; lower is better.`],
         [`${plus} and the control.`, `Two small regressions, learned from ${learned.complete.toLocaleString("en")} past purchases with an answer, ${learned.returns.toLocaleString("en")} of them returned${lost > 0 ? `; ${lost.toLocaleString("en")} without a complete answer are left out` : ""}. For these, the GBM's estimate comes from a copy that has not seen the customer.`],
         ["What they learned.", `Weights per standard deviation. The control: GBM ${signed(w.gbm_control.gbm)}. ${plus}: GBM ${signed(w.gbm_google.gbm)}, chance of a return ${signed(w.gbm_google.returned)}, risk score ${signed(w.gbm_google.return_risk)}, out of character ${signed(w.gbm_google.atypical)}. The three answers overlap, so one alone says little.`]],
         table(["On the same orders", "Ordering score", "95% interval", "AUROC", "95% interval", "Miss per order", "Caught in riskiest 10%", "95% interval", "Orders"], Object.entries(s).map(([key, v]) =>
-          [NAMES[key], score(v.rank.value), between(v.rank.ci, score), score(v.auroc.value), between(v.auroc.ci, score), points(v.gap.value), pct1(v.caught_10.value), between(v.caught_10.ci, pct1), v.n])),
+          [NAMES[key], score3(v.rank.value), between(v.rank.ci, score3), score3(v.auroc.value), between(v.auroc.ci, score3), points(v.gap.value), pct1(v.caught_10.value), between(v.caught_10.ci, pct1), v.n])),
         table(["Difference", "Orders", "Number", "Ordering score", "95% interval", "AUROC", "95% interval"], Object.entries(g.differences).flatMap(([group, d]) => d.rows.map((row) =>
-          [`${NAMES[row.a]} minus ${NAMES[row.b]}`, (GROUP[group] ?? group) + (d.enough ? "" : " (too few)"), d.n, signed(row.rank.value), between(row.rank.ci, signed), signed(row.auroc.value), between(row.auroc.ci, signed)]))),
+          [`${NAMES[row.a]} minus ${NAMES[row.b]}`, (GROUP[group] ?? group) + (d.enough ? "" : " (too few)"), d.n, third(row.rank.value), between(row.rank.ci, third), third(row.auroc.value), between(row.auroc.ci, third)]))),
         g.lift.pairs > 0 && table(["Same product, two customers", "Unsuited minus suited", "95% interval", "Against the true difference", "95% interval"], lifts.map(([key]) =>
           [NAMES[key], signedPoints(L[key].lift.value), between(L[key].lift.ci, inPoints), ...(key === "ceiling" ? ["", ""] : [signedPoints(L[key].minus_true.value), between(L[key].minus_true.ci, inPoints)])]))));
     // Where the two differences lie against their marks
     const own = x.cards.filter((c) => !c.text);
-    if (own.length) $("gbm").querySelector(".extra").append(html("details", {}, html("summary", {}, "How sure are these two verdicts?"), own.map((c) => gauge({ name: c.v.number === "G1" ? `${c.v.number}: difference to the GBM` : `${c.v.number}: difference that ${its} answers make`, from: -reach(c.d), to: reach(c.d), value: c.d.value, ci: c.d.ci, format: signed, ticks: [[0, "0"]], ends: ["worse", "better"], zones: [[0, "falls_short"], [Infinity, "holds_up"]] })),
-      html("p", { class: "gaugenote" }, "The pin is the measured difference, the line the plausible range. G1 holds up if the pin is at 0 or above, and falls short if the whole line is below. G2 holds up if the whole line is above 0, and falls short if the pin is at 0 or below.")));
+    if (own.length) $("gbm").querySelector(".extra").append(html("details", {}, html("summary", {}, "How sure are these two verdicts?"), own.map((c) => gauge({ name: c.v.number === "G1" ? `${c.v.number}: difference to the GBM` : `${c.v.number}: difference that ${its} answers make`, from: -reach(c.d), to: reach(c.d), value: c.d.value, ci: c.d.ci, format: third, ticks: [[0, "0"]], ends: ["worse", "better"], zones: [[0, "falls_short"], [Infinity, "holds_up"]] })),
+      html("p", { class: "gaugenote" }, "The pin is the measured difference, the line the plausible range. G1 holds up if the pin is at 0 or above, and falls short if the whole line is below. G2 holds up if the whole line is above 0, and falls short if the pin is at 0 or below. The line of G2 counts only the luck of which test orders we drew, so the true range is wider.")));
   }
 
   function guesses() {

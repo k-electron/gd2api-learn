@@ -127,10 +127,11 @@
     <li class="falls_short none"><span>0<svg class="icon" width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></span>fall short</li>
   </ul>
   <p class="say">With no training on this shop, the API ranks orders by risk about as well as a regression that learned from
-    16,000 of the shop’s past purchases. Not better.</p>
+    16,000 of the shop’s past purchases. Not better. In an extra test it also came close to a GBM, the usual model for tables, but did not beat it. We found no solid evidence that adding the API to the GBM helps.</p>
   <table class="ranks">
     <caption>How well each one ranks orders by risk <span>0 is guessing, 1 is the exact order of the true odds</span></caption>
     <tbody>
+      <tr><th scope="row">GBM (extra test)</th><td><i style="--w:0.75"></i><b>0.75</b></td></tr>
       <tr><th scope="row">Regression</th><td><i style="--w:0.74"></i><b>0.74</b></td></tr>
       <tr class="api"><th scope="row">The API</th><td><i style="--w:0.73"></i><b>0.73</b></td></tr>
       <tr><th scope="row">Product’s past return rate</th><td><i style="--w:0.68"></i><b>0.68</b></td></tr>
@@ -142,6 +143,29 @@
   <p><b>In practice:</b> of the tenth of orders that the API rated riskiest, 48% came back, against 18% of all orders. That
     catches 27% of all returns; the regression catches 25%.</p>
   <p class="more"><a href="results.html#verdicts">See all seven verdicts</a></p>
+</section>
+<section id="gbm">
+  <h2>Extra test: the API against a GBM</h2>
+  <p>A GBM (gradient boosted decision trees) is the usual first choice for predicting from tables. We added this test after the
+    seven results were known, so it is not in the count above. Its two pass marks were fixed before the GBM scored any test order.
+    By those marks, both questions are undecided. In plain words:</p>
+  <ul class="limits">
+    <li><b>No evidence that the API beats the GBM.</b> It ranked orders slightly worse, 0.732 against 0.746, which could be luck.</li>
+    <li><b>No solid evidence that the API improves the GBM.</b> Adding its answers changed the ranking score by +0.0006, so we measured
+      practically no gain. But the combination learned from only 3,000 past purchases. With other purchases and test orders, the change could have been anything from about
+      −0.06 to +0.03. So this is inconclusive, not proof of no gain.</li>
+    <li><b>On real returns, we saw no clear difference.</b> The API scores 0.729, the GBM 0.730 and both together 0.732, where 0.5 is guessing.</li>
+    <li><b>On out-of-character orders alone, the API ranked clearly worse than the GBM</b>, by 0.04. But this is one of 20 side
+      comparisons, and one or two can look clear by luck.</li>
+  </ul>
+  <p><b>For balance:</b> the GBM learned from 16,019 past purchases, and the API came close without any training on this shop. But
+    our code had worked out counts and return rates from the shop’s history and put them in the request.</p>
+  <p><b>A hint, found in hindsight:</b> a plain average of the GBM’s and the API’s likelihoods ranked the orders slightly better than the GBM alone:
+    +0.010 in the ranking score. We did not plan this and tried it after seeing the results. On real returns the gain was not clear, and on the past purchases the
+    average did slightly worse. It is worth a fresh test, but it is not a finding.</p>
+  <p><b>What limits this test:</b> in our simulator the odds are mostly a sum of effects, which leaves a GBM little extra to find. It
+    barely beat the regression. And few past purchases were out of character, so there was little to learn from for those.</p>
+  <p class="more"><a href="results.html#gbm">See the charts</a></p>
 </section>
 <section id="good" class="news holds_up">
   <h2><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg><span>Good news</span></h2>
@@ -230,7 +254,7 @@
       <p class="figure">0.73 <small>against 0.74</small></p>
       <div class="what">
         <h3>It ranks level with the regression</h3>
-        <p>The one undecided question. The API came out very slightly below, well within chance, but our mark asked for at least level. In partial results the verdict was often “holds up”.</p>
+        <p>The one undecided question of the seven. The API came out very slightly below, well within chance, but our mark asked for at least level. In partial results the verdict was often “holds up”.</p>
         <p class="more"><a href="results.html#ranks">See the chart</a></p>
       </div>
     </li>
@@ -263,7 +287,9 @@
   <h2>If you want to build with it</h2>
   <p>This is what the data supports in this shop.</p>
   <ol class="advice">
-    <li><p><b>Try a simple baseline first.</b> Here the product’s past return rate got most of the way.</p></li>
+    <li><p><b>If you have a table and know how past cases ended, start with a GBM.</b> Here the API did not beat it, and we found no solid evidence that adding the API helps.</p></li>
+    <li><p><b>Consider the API where you have too few such cases, or no way to train and run a model.</b> You still need good summary columns, such as a product’s past return rate.</p></li>
+    <li><p><b>Try a simple baseline too.</b> Here the product’s past return rate alone got most of the way.</p></li>
     <li><p><b>Send the product’s track record.</b> It helped on both measures, and somewhat more than the customer’s past orders did.</p></li>
     <li><p><b>Send figures you have computed, not only raw history.</b> Less sure: 300 orders, and a clear gain on one of two measures.</p></li>
     <li><p><b>For a likelihood, ask yes or no.</b> The five-level score was further from the true odds.</p></li>
@@ -276,7 +302,7 @@
   <h2>Claimed, measured, not disclosed</h2>
   <dl class="apart">
     <div><dt>What Google claims</dt><dd>Its probabilities are “calibrated”, and an answer takes 120 to 170 ms.</dd></div>
-    <div><dt>What we measured</dt><dd>Well calibrated on this shop’s usual orders. Typically 169 to 250 ms from our machine, network included, which may differ from Google’s conditions.</dd></div>
+    <div><dt>What we measured</dt><dd>Well calibrated on this shop’s usual orders. No evidence that it ranks them better than a GBM. Typically 169 to 250 ms from our machine, network included, which may differ from Google’s conditions.</dd></div>
     <div><dt>What is not disclosed</dt><dd>How the model is built, what it was trained on and how it is calibrated. So we can say what it did, not why.</dd></div>
   </dl>
 </section>
@@ -285,7 +311,8 @@
   <ul class="limits">
     <li><b>How it would do in a real shop.</b> The shop is invented, and we wrote the rules for returns.</li>
     <li><b>How it reads real people.</b> An AI wrote the customers, and they may be easier to guess.</li>
-    <li><b>That it would come out the same again.</b> This is one run.</li>
+    <li><b>How it would compare on other tables.</b> We tested one simulator, not tables in general.</li>
+    <li><b>That it would come out the same again.</b> The test orders were run once.</li>
     <li><b>That every single number is solid.</b> Among many comparisons, a few look clear by luck.</li>
   </ul>
   <details>
@@ -295,6 +322,14 @@
       <thead><tr><th scope="col">Comparison</th><th scope="col">Difference</th><th scope="col">Plausible range</th></tr></thead>
       <tbody>
         <tr><th scope="row">API and regression, ranking</th><td>−0.004</td><td>−0.023 to +0.015</td></tr>
+        <tr><th scope="row">API and GBM, ranking</th><td>−0.014</td><td>−0.032 to +0.004</td></tr>
+        <tr><th scope="row">The same, real returns</th><td>−0.001</td><td>−0.017 to +0.015</td></tr>
+        <tr><th scope="row">The same, out-of-character orders, ranking</th><td>−0.04</td><td>−0.07 to −0.01</td></tr>
+        <tr><th scope="row">API added to the GBM, ranking *</th><td>+0.0006</td><td>−0.0045 to +0.0057</td></tr>
+        <tr><th scope="row">The same, real returns *</th><td>+0.001</td><td>−0.003 to +0.006</td></tr>
+        <tr><th scope="row">API and GBM averaged, against the GBM, ranking †</th><td>+0.010</td><td>+0.0005 to +0.020</td></tr>
+        <tr><th scope="row">The same, real returns †</th><td>+0.004</td><td>−0.004 to +0.012</td></tr>
+        <tr><th scope="row">GBM and regression, ranking</th><td>+0.009</td><td>0.000 to +0.019</td></tr>
         <tr><th scope="row">API and product’s past return rate, ranking</th><td>+0.05</td><td>+0.03 to +0.08</td></tr>
         <tr><th scope="row">The same, real returns</th><td>+0.017</td><td>−0.004 to +0.039</td></tr>
         <tr><th scope="row">The same, average miss per order</th><td>−0.2 points</td><td>−0.7 to +0.3 points</td></tr>
@@ -320,20 +355,23 @@
         <tr><th scope="row">Gender, stereotype broken against others</th><td>−21.7 points</td><td>−35.3 to −9.1 points</td></tr>
       </tbody>
     </table></div>
+    <p>* Counts only the luck of which test orders we drew. If the 3,000 past purchases that the combination learned from are redrawn too, the range for ranking is about −0.06 to +0.03, with a middle value of about 0.</p>
+    <p>† Tried in hindsight. On the 3,000 past purchases, the average had a log loss of 0.339, the GBM alone 0.338; lower is better.</p>
     <p>“Ranking” is the rank correlation with the true odds, the measure we chose before the run. “Real returns” is AUROC: how often a returned order is rated above a kept one, where 0.5 is guessing.</p>
-    <p>Not in the report, but computed for this page from the same answers: the comparisons with the product’s past return rate, of the track record with past orders and of the same product for two customers, the averages for out-of-character orders in the usual mix, and how often it gave each guess.</p>
+    <p>Not in the report, but computed for this page from the same answers: the wider range for the GBM with the API (*), the average of the two (†), the comparisons with the product’s past return rate, of the track record with past orders and of the same product for two customers, the averages for out-of-character orders in the usual mix, and how often it gave each guess.</p>
   </details>
   <details>
     <summary>Were the pass marks fixed in advance?</summary>
-    <p>Yes, before the full run, and no mark changed after it started. Before it, we sharpened the marks for questions 1, 5, 6 and 7. The new mark for
+    <p>For the seven questions yes, before the full run, and no mark changed after it started. Before it, we sharpened the marks for questions 1, 5, 6 and 7. The new mark for
       question 7 is easier than the first one, which even a perfect model would have failed.</p>
     <p>When about a tenth of the results were in, a review corrected how some plausible ranges are computed, and set a minimum number of pairs for
       question 5. Both can only make a pass harder.</p>
+    <p>The extra test was planned after the seven results were known. We fixed its marks before training the GBM, and made them stricter once, before it scored any test order.</p>
     <p><a href="https://github.com/k-electron/gd2api-learn/blob/main/docs/shop-goals.md">The pass marks</a> list every change with its date.</p>
   </details>
 </section>
 </main>
 <nav aria-label="Next"><a href="results.html">See the results and charts</a><a href="index.html">See the architecture</a></nav>
-<footer><p>The numbers on this page are frozen to one run: <code>live-shop-20261225-230122</code>, 25 to 26 December 2026 (UTC), 4,500 of 4,500 requests answered.</p></footer>
+<footer><p>The numbers on this page are frozen to one run: <code>live-shop-20261225-230122</code>, 25 to 26 December 2026 (UTC), 4,500 of 4,500 requests answered. The extra test also uses <code>live-shop-past-20261226-054349</code>, 26 December 2026, 3,000 of 3,000 past purchases answered.</p></footer>
 </body>
 </html>

@@ -190,6 +190,7 @@ were known. So it has its own section in the report and its own key `gbm` in the
   It also gives the learned weights and how the GBM did on past purchases.
 - **Marks** are those of the plan. As for the other questions, one can hold up only if the model (for G2, GBM + Google) is also clearly
   better than guessing. Past purchases without all three answers are left out and counted.
+- **Outcome:** both undecided. The numbers are in [shop-goals.md](shop-goals.md#outcome-2026-12-26).
 
 **Unfinished runs.** Both files can be written at any moment. Until the run is finished they say PROVISIONAL, give the
 number of requests answered and planned (`progress` in the JSON), and mark every verdict provisional: it can still
@@ -538,7 +539,8 @@ need no LightGBM; a changed store makes it invalid.
   that has not seen the customer (`past`, the last 13 months).
 - **With Google's answers** (`gbm.stack`): two ridge regressions learned on the past purchases that Google answered. `gbm_control` sees the
   GBM's estimate, `gbm_google` also Google's chance of a return, its risk score and its chance that the order is out of character. The
-  control ranks orders exactly as the GBM does.
+  control ranks orders exactly as the GBM does. Chances enter as logits, columns are standardised, and the penalty is 10 (`baselines.RIDGE`), as for the
+  other regressions. Intervals in the report keep the learned weights fixed.
 - **Repeatable:** fixed seeds, one thread. The file names the LightGBM version that made it; another may differ.
 
 ## What this can and cannot show
