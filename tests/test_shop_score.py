@@ -891,6 +891,10 @@ def test_report_json_holds_the_numbers_of_the_report(world, tmp_path):
     groups = data["pairs"]["full"]
     assert groups["hinted"]["n"] == groups["clean"]["n"] + groups["both"]["n"]
     dots = data["checkouts"]
+    column = {name: [row[i] for row in dots["rows"]] for i, name in enumerate(dots["columns"])}
+    off = sum(w * abs(p - q) for w, p, q in zip(column["weight"], column["full"], column["true_odds"])) / sum(column["weight"])
+    shown = [x for x in leaves(data["scores"]["full"]) if x == pytest.approx(off, abs=1e-3)]
+    assert shown, "the weighted distance to the true odds must be the one in the scores"
     assert len(dots["rows"]) == 5 * CUSTOMERS and all(len(x) == len(dots["columns"]) for x in dots["rows"])
     assert not re.search(r'"(?!p95")[pck]\d+(-\d+)?"', json.dumps(data))  # no ids of people or orders
 

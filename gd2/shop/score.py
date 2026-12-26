@@ -31,7 +31,7 @@ number cannot be computed. A source is a condition (`full`, `raw`, ...) or a sim
   stereotypes    {source: {breaks, fits: n, rate, ci; difference}}, on hinted pairs
   splits         {tenure, product_age, has_predecessor, breaks_type: {group: {source: scores}}};
                  `steady` is 1 or -1 when likelihoods are steadily too high or too low
-  checkouts      {columns, rows}: one row per checkout, for scatter plots
+  checkouts      {columns, rows}: one row per checkout, for scatter plots; `weight` restores the shop's usual mix of orders
   sections       all of report.md: blocks of {text} or {columns, rows}, whose cells hold the raw numbers
 """
 
@@ -1755,7 +1755,7 @@ class Report:
         blocks = [{"title": title + self.tag(), "blocks": [x.data if isinstance(x, Table) else {"text": str(x)} for x in body if x.strip()]}
                   for title, body in self.sections()]
         rows = [[*(c.values["returned"].get(s) for s in ("full", "raw", "logistic_full")), c.odds, c.returned, c.kind, c.tenure, c.age, c.category,
-                 *(c.values["atypical"].get(s) for s in ("full", "raw"))] for c in self.cases.values()]
+                 *(c.values["atypical"].get(s) for s in ("full", "raw")), c.weight] for c in self.cases.values()]
         spotters = [*self.conditions("atypical"), *baselines.ATYPICAL_BASELINES]
         total = lambda key: sum(got[key] for got in asked.values())  # noqa: E731
         return for_json({
@@ -1780,7 +1780,7 @@ class Report:
             "splits": {split: {want: {s: self.group(s, split, want) for s in dict.fromkeys([self.main, "logistic_full"]) if s} for want in wants}
                        for split, (_, wants) in SPLITS.items()},
             "checkouts": {"columns": ["full", "raw", "logistic_full", "true_odds", "returned", "kind", "tenure", "product_age", "category",
-                                      "atypical_full", "atypical_raw"], "rows": rows},
+                                      "atypical_full", "atypical_raw", "weight"], "rows": rows},
             "sections": blocks,
         })
 
