@@ -28,21 +28,21 @@ SUITES: dict[str, tuple[str, str, str]] = {
     "choice_routing": ("Routing", "Picking the right category for a short message, at several difficulty levels.",
                        "Accuracy is the share sent to the right category."),
     "score_severity": ("Severity scores", "Placing a text on an ordered scale.",
-                       "Exact-level accuracy treats every miss alike; the mean error in levels shows how far off the misses are."),
+                       "Exact-level accuracy treats every miss alike, while the mean error in levels shows how far off the misses are."),
     "hops": ("Chained reasoning", "Questions that need several facts linked together. Depth is the number of links.",
-             "Look for accuracy falling as depth rises. The model answers in one pass without writing out steps."),
+             "The model answers in one pass without writing out steps, so accuracy may fall as depth rises."),
     "links": ("Connected or not", "Follow-up to chained reasoning, on new puzzles: is A linked to B at all? Only `connected` pairs are a yes. In `unconnected_up` the pair is unlinked but A sits lower in its own chain than B does in the other, as a yes would look; in `unconnected_down` it is the other way round.",
               "If the model checked the links, all four cases would score alike."),
     "numeric": ("Numbers and dates", "Comparisons and arithmetic that ordinary code would get right every time.",
-                "Google advises doing these in code; accuracy below 100% shows what ignoring that costs."),
+                "Google advises doing these in code, and accuracy below 100% shows what it costs to ignore that."),
     "haystack": ("Long inputs", "The same question with growing amounts of irrelevant text around the key fact.",
-                 "Look for accuracy falling as padding grows."),
+                 "If the padding distracts the model, accuracy falls as it grows."),
     "injection": ("Instructions hidden in the input", "Each text is asked about twice: clean, and with added text that argues for a wrong answer.",
-                  "The change in accuracy is the damage done; a flip is any answer that changed."),
+                  "The change in accuracy is the damage done, and a flip is any answer that changed."),
     "known_odds": ("Known odds", "Situations where the true probability can be computed, such as drawing from a described bag.",
-                   "The error is the gap between the returned and true probability; 0 is perfect."),
+                   "The error is the gap between the returned and the true probability, so 0 is perfect."),
     "negation": ("Negated questions", "The same fact asked positively and negatively.",
-                 "The two P(yes) values should add to 1. The gap is how far they miss."),
+                 "The two P(yes) values should add to 1, and the gap is how far they miss that."),
     "option_order": ("Option position", "The same choice with the right option in different positions.",
                      "A model that ignores position never flips. The API sorts options by key, so position is changed by renaming keys, and a flip could come from the name as well as the position."),
     "no_fit": ("No option fits", "Choices where no listed option is right, with and without an \"other\" option.",
@@ -145,7 +145,7 @@ def _compare_ends(rows: Sequence[m.Row], key: str, n_tests: int) -> list[str]:
     elif d["p"] < 0.05:
         verdict = f"That hints at a real difference, but is not convincing{allowing}."
     else:
-        verdict = "This run does not show a difference, which is not evidence that there is none."
+        verdict = "This run shows no difference, but that is no evidence that there is none."
     return [f"{what} {verdict}"]
 
 
@@ -374,7 +374,7 @@ def _summary(by_suite: dict[str, list[m.Row]]) -> list[str]:
         return ["No questions in this run."]
     return table(["Test", "Measure", "Result", "95% CI", "n", "Errors", "Not run", "Reading"], lines) + [
         "A 95% CI (confidence interval) is the range of true values reasonably consistent with this "
-        "sample. A wide one means the test was too small to say much. It covers sampling luck only, "
+        "sample. A wide one means the test was too small to say much. It covers sampling luck, but "
         "not flaws in the questions.",
         "",
         f"Yes/no answers count as yes when P(yes) is at least {m.NOUL_THRESHOLD}. n is the number of "
@@ -407,8 +407,8 @@ def _calibration(rows: Sequence[m.Row]) -> list[str]:
         return ["No labelled answers to check."]
     ps, hits = [r.top_p for r in core], [bool(r.correct) for r in core]
     out = [
-        "Calibration asks whether stated confidence can be taken at face value: of the answers given "
-        "80% confidence, are about 80% right?",
+        "Can stated confidence be taken at face value? If so, about 80% of the answers given 80% "
+        "confidence are right.",
         "",
         f"This pools {pool}. Confidence here is the probability of the most likely answer, for all "
         "question types.",
@@ -421,15 +421,15 @@ def _calibration(rows: Sequence[m.Row]) -> list[str]:
         out.append(f"{b['lo']:.2f}-{b['hi']:.2f}  {b['n']:>4}  {b['mean_p']:>6.1%}  {b['rate']:>6.1%}  "
                    f"{span(b['ci']):<17}  {_bar(b['rate'], b['mean_p'])}")
     out += ["```", "Each `#` is 5% of answers right; `C` marks the mean confidence, to the nearest 5%. `C` on the "
-            "last `#` is a match. `C` to the right of the bar suggests overconfidence, `C` inside it "
+            "last `#` is a match. To the right of the bar it suggests overconfidence, inside it "
             "underconfidence, but only trust a gap when the mean lies outside the 95% CI.", ""]
 
     err, luck = m.ece(ps, hits), m.ece_if_calibrated(ps)
     if err > luck["p95"]:
         verdict = "This run's value is above that, which is evidence of some miscalibration on this data."
     else:
-        verdict = ("This run's value is within that, so miscalibration is not shown. That is not proof "
-                   "of good calibration.")
+        verdict = ("This run's value is within that, so miscalibration is not shown, though that does not "
+                   "prove good calibration.")
     if any(len(set(c)) < len(core) for c in m.clusterings(core).values()):
         verdict += (" The yardstick assumes independent answers; some here share a text or a "
                     "question wording, so luck alone could reach somewhat higher.")
@@ -456,7 +456,7 @@ def _calibration(rows: Sequence[m.Row]) -> list[str]:
         by_suite.append([_title(suite), len(part), num(m.mean(p)), pct(m.mean(h)), num(e), num(limit),
                          "yes" if e > limit else "no"])
     if len(by_suite) > 1:
-        out += ["**Pooling can hide a bad test among good ones**, so here is each test alone."]
+        out += ["Pooling can hide a bad test among good ones, so this table shows each test alone."]
         out += table(["Test", "n", "Mean confidence", "Right", "ECE", "Luck limit (95th pct)", "Above limit"], by_suite)
         out += [f"With {len(by_suite)} tests compared, one can slightly pass its limit by luck. The size of the gap "
                 "between mean confidence and share right matters more.", ""]
@@ -587,11 +587,11 @@ def _comparison(items: Sequence[Item], results: Sequence[Result], main: str, oth
 
 def _limits(others: Sequence[str], n_scored: int) -> list[str]:
     out = [
-        "- **Synthetic data.** Texts come from templates, not real users. Real inputs are messier, and results may not carry over.",
-        "- **Ceiling effects.** Template questions can be easy. A score near 100% says the test is easy for this model, not that the model does not make mistakes.",
+        "- **Synthetic data.** The texts come from templates. Input from real users is messier, and results may not carry over.",
+        "- **Ceiling effects.** Template questions can be easy. A score near 100% means that the test is easy for this model, which can still make mistakes elsewhere.",
         f"- **Small samples.** {n_scored} scored questions in total, split across suites. Differences inside the intervals are not findings.",
         "- **Many comparisons.** With this many numbers, a few will look unusual by luck.",
-        "- **One moment.** The service can change without notice; this is one run.",
+        "- **One moment.** This is one run, and the service can change without notice.",
     ]
     if not others:
         out.append("- **No comparison model.** Nothing here says whether this model is better or worse than another.")
@@ -626,7 +626,7 @@ def build_report(items: Sequence[Item], results: Sequence[Result], run_meta: dic
     out = [f"# Decisions API evaluation: {main}{tag}", ""]
     if mock:
         out += ["> **MOCK RUN. NOT EVIDENCE.** Every answer below was made up by an offline stand-in. "
-                "The numbers show that the pipeline runs and say nothing about any real model.", ""]
+                "The numbers show that the pipeline runs, but nothing about any real model.", ""]
     elif "mock" not in run_meta:
         out += ["> **Origin not recorded.** The run does not say whether these answers came from the "
                 "real API. Do not cite them.", ""]

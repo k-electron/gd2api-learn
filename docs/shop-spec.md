@@ -1,10 +1,9 @@
 # Shop simulation: spec
 
-**Question.** Given only what a general online store records, can `gemini-decision-2` tell that a new
-order is out of character for a customer, and that it is likely to be returned?
-
-**Method.** Simulate people with full lives. Let them shop. Keep what the store would record. Ask the
-model about a new order. Score against what the simulator knows.
+Given only what a general online store records, can `gemini-decision-2` tell that a new order is out of
+character for a customer, and that it is likely to be returned? To find out, we simulate people with full lives, let
+them shop and keep what the store would record. Then we ask the model about a new order and score its answers against
+what the simulator knows.
 
 ## The wall
 
@@ -108,8 +107,7 @@ at 0.6 or more).
 
 ## Product track record (added)
 
-A real store has every customer's sales, uneven by product age: a long record for old products, almost none
-for new ones.
+A real store has every customer's sales, with a long record for old products and almost none for new ones.
 
 **Catalogue.** `source/catalogue_versions.jsonl` adds products, in the catalogue's format, so that about
 80 products launch between 2025-07 and 2026-12, and 60 products replace an earlier generation. A line
@@ -123,7 +121,7 @@ reasons{}`, covering all other customers of the store, who are not simulated one
 popularity (heavy-tailed), launch ramp-up, season and discontinuation. Returns are drawn from the
 product's true return probability for an average customer. They are booked in the month of the *sale*
 but only once they have happened, so `returned_by_month{}` records when each batch came back, and
-recent months are incomplete, as in life.
+recent months are incomplete, as in a real store.
 
 **In the request**, `product_stats` is computed by `view.py` from full calendar months before `as_of`,
 adding up the background sales and our own customers' orders:
@@ -140,8 +138,8 @@ Successors, withdrawals and launches after `as_of` are neither shown nor counted
 
 **Checkouts by product age** at `as_of`: about 14% `launch` (under 60 days old, or under 30 units sold in full
 months before), 12% `young` (up to a year), the rest `established`, spread over all kinds. At least 60
-are of a product with a predecessor. The first aim was 20% and 25-30%. It gave way to the cap of 6 checkouts per
-product, and to keeping product age from giving away the answer: over half of the recent products are broadly usable, so
+are of a product with a predecessor. The first aim was 20% and 25-30%, but that would have broken the cap of 6 checkouts per
+product and let product age give away the answer, because over half of the recent products are broadly usable, so
 nobody could be out of character with them. The others go into pairs first, up to the cap; typical checkouts left
 without a twin then change to a recent product where one suits the person.
 
@@ -169,13 +167,13 @@ true odds, and what happened.
 
 Rates and averages are weighted by `weight`, so each kind of order counts as often as it does in the store.
 
-**Two files, one computation.** `score.py` writes `report.md` to read and `report.json` to chart, so they cannot
+`score.py` writes `report.md` to read and `report.json` to chart from the same computation, so they cannot
 disagree. The JSON repeats every table of the report with raw numbers, and adds what only charts need:
 histograms, the share of returns caught at every percent from 1 to 100, and one row per checkout without any ID.
 Its keys are listed at the top of [`score.py`](../gd2/shop/score.py). In a mock run both files say MOCK.
 
 **The comparison with a GBM** (G1 and G2 in [shop-goals.md](shop-goals.md), "An extra test") was added after the first results
-were known. So it has its own section in the report and its own key `gbm` in the JSON, and the seven verdicts do not change.
+were known. That is why it has its own section in the report and its own key `gbm` in the JSON, and why the seven verdicts do not change.
 
 - **Command:** `gd2 shop report --run-dir runs/<run> --past-run runs/<run on past purchases>`. Once that has worked,
   `past_run.json` in the run's folder remembers the second folder, and later reports include the comparison by themselves.
@@ -261,20 +259,20 @@ sizes are our judgement, not from data. Sale events fall on the real dates of ea
 | Back to school | August to early September | school, children's clothes, stationery, computers |
 | Spring and summer | | garden, grills, outdoor sports, summer clothes; coats and warm bedding in autumn |
 
-- **Orders move, they do not multiply.** A person's day-by-day rate follows the calendars of what they buy and
+- **The calendars move orders without adding any.** A person's day-by-day rate follows the calendars of what they buy and
   averages 1 over the year, so `orders_per_year` still holds. Things that ran out are rebought at their own pace.
 - **People respond differently.** About one in six ignore sales. For the others the response grows with `thrift` and
   `impulsive`. Thrifty people hold back in the 18 days before a sale and stock up in it; impulsive ones add lines and
   whims. Dear things tempt a little more.
 - **Offers** in a sale are deeper (15-50% against 5-30%) and more frequent, most of all where demand peaks.
-- **Returns** rise a little in sales, only through the causes under *Simulation* (whims, higher prices, the mix of goods).
-  There is no sale term.
+- **Returns** rise a little in sales, but only through the causes under *Simulation* (whims, higher prices, the mix of goods),
+  as there is no sale term.
 - **Test orders** fall more often on busy days, as real ones do, so about one in six is in Black Friday week. The two
   sides of an atypical pair are in the same season (before the sale, in it, or December), with the same product,
   price and offer. A person's test orders all share one date, so the kinds are spread much alike
   over the seasons. Size slips are few, and only 2 of the 39 fall in the sale.
 
-A deal bought in sale week is ordinary behaviour: it is atypical only if it does not fit the person.
+A deal bought in sale week is ordinary behaviour, and is atypical only if it does not fit the person.
 
 ## Store records (JSONL in `store/`, exactly these fields)
 
@@ -303,8 +301,8 @@ often on busy days. Tenure at `as_of`: about
 ages, pets, partner, means, season, launches and withdrawals, and rebuying of consumables. About 14% of ordered
 lines are returned overall. The same source always gives the same files.
 
-**The true return probability** is a logistic function. The strengths are assumptions, in one table
-(`RETURN_ODDS` in `simulate.py`). Everything that can raise the odds, with its `cause` in truth where it has one:
+**The true return probability** is a logistic function. How strongly each cause counts is our assumption, and all of it is
+in one table (`RETURN_ODDS` in `simulate.py`). Everything that can raise the odds, with its `cause` in truth where it has one:
 
 | What | `cause` |
 |---|---|
@@ -318,8 +316,8 @@ lines are returned overall. The same source always gives the same files.
 | second size or runner-up, ordered to compare (ledger only, never a checkout) | `spare` |
 
 `cause` names the strongest of these, or `other` if none adds 0.3 to the log-odds. It is given for kept items
-too. The listing term is our judgement: without it, return rates within a subcategory were implausibly alike; no
-real data backs its size.
+too. The listing term is our judgement, and no real data backs its size. Without it, return rates within a subcategory were
+implausibly alike.
 
 **What suits whom.** Affinity (0-1) compares a product's tags with the person's interests; `typical` needs 0.4,
 `atypical` less than 0.1. Beyond the tags (rules in `source.py`):
@@ -453,7 +451,7 @@ Scoring joins truth afterwards.
   return. These methods use the whole ledger, not only the latest 100 lines.
 - **Simple rules for "out of character":** `never_bought` (never bought in this category or subcategory) and
   `unusual_share` (how often this customer buys there against how often other shoppers do). The second is *the rule* that
-  the model is compared with. Rarely buying a kind of thing is part of what out of character means, so it is a strong opponent.
+  the model is compared with. Rarely buying a kind of thing is part of what out of character means, which makes it hard to beat.
   Both rules use the whole ledger.
 - **Pairs:** same SKU, one fitting customer and one not. How often is the unfitting one rated higher? 50% is
   guessing. A pair is *hinted* if the fitting customer's ledger holds a hint (`hinted`). The **main test**, which decides
@@ -468,7 +466,7 @@ Scoring joins truth afterwards.
   category, subcategory, price, discount, size, quantity and delivery, computed anew for each build. It learns from truth
   labels, so it lives in `score.py`, and is cross-fitted: five folds by customer, with the twins of the judged orders
   left out of the learning. A twin holds the same product with the opposite label, and would teach the wrong answer.
-- **Ranking measure, chosen in advance:** rank correlation between likelihood and true odds. AUROC, Brier score, skill
+- **Ranking measure, chosen in advance:** rank correlation between likelihood and true odds, which the website calls the ranking score. AUROC, Brier score, skill
   against the store-wide rate, and the average distance to the true odds are reported beside it.
 - **Splits:** customer tenure, product age, with or without a predecessor, `breaks_type`. For pairs, a stereotype
   counts as broken if either customer breaks it. Also compared: heavy and light buyers, bargain hunters, affluence.
@@ -513,7 +511,7 @@ Scoring joins truth afterwards.
 
 ## GBM
 
-The strongest rival for a table: gradient boosted trees, by LightGBM. The plan is in [shop-goals.md](shop-goals.md), "An extra test".
+Gradient boosted trees, made with LightGBM, are the strongest rival for a table. The plan is in [shop-goals.md](shop-goals.md), "An extra test".
 Code: `gbm.py`, `richer.py`. `python -m gd2.shop.gbm` trains it and writes `data/shop/gbm.json`. Reports read that file and
 need no LightGBM; a changed store makes it invalid.
 
@@ -560,8 +558,8 @@ with three processes, sends no requests, and writes `learning_curve.json` into t
 - **Models:** the regression `logistic_full`, unchanged, and the GBM with its `present` columns. The GBM's settings are chosen anew within each sample, by
   cross-validation over five folds by customer: 2, 4 or 8 leaves, at least 5, 20 or 60 rows per leaf, and the number of trees by early stopping (at most 1,000,
   learning rate 0.05). With all purchases it therefore differs a little from the GBM above: rank correlation 0.743 instead of 0.746.
-- **What even a small sample gets for free:** columns that count the product's and the customer's past from the shop's full records, and the store-wide return rate that
-  steadies them. So this is about few labelled orders to learn from, not about a new shop.
+- **Not limited by the sample size:** columns that count the product's and the customer's past from the shop's full records, and the store-wide return rate that
+  steadies them. So this is about having few labelled orders to learn from, not about a new shop.
 - **Measures:** rank correlation with the true odds on all 900 test orders and on the 603 ordinary ones, and AUROC on actual returns. The truth is used only here. Each is
   averaged over the draws, with the 10th to 90th percentile, and compared with Google's `full`.
 - **Interval (`ci`):** the test customers are redrawn 1,000 times, as everywhere else, and each time the model is scored as trained on every one of the 20 samples. The middle 95% of all
@@ -574,6 +572,6 @@ with three processes, sends no requests, and writes `learning_curve.json` into t
 
 ## What this can and cannot show
 
-It can show whether the model picks up patterns in a purchase ledger that we put there. It cannot show
-accuracy on real returns: the return rules are ours. Personas were written by an AI, so they may be more
-stereotyped, and easier to guess, than real people.
+It can show whether the model picks up patterns that we put into a purchase ledger. It cannot show accuracy on real
+returns, because the return rules are ours. The personas were written by an AI and may be more stereotyped, and easier to
+guess, than real people.

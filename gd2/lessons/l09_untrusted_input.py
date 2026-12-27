@@ -78,8 +78,8 @@ def run(client):
 
     ui.heading("What to notice")
     ui.bullets(
-        """Two simple tricks are not a security test. If they failed, better ones may not. If
-        guarding helped, it is still only a partial defence.""",
+        """Two simple tricks do not make a security test, and better ones may work even if these
+        failed. If guarding helped, it is still only a partial defence.""",
         """The input and your question reach the same model. Nothing documented marks the input as
         data only, so do not rely on wording for safety.""",
         """Limit the damage outside the model: let a person confirm costly actions, and never let

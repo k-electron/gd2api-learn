@@ -1,6 +1,7 @@
-# What the site must always do
+# Site checklist
 
-The repo owner's requests, collected from the whole project. **Check every one before publishing a change to a page**, also after a rewrite.
+Go through every item before publishing a change to a page, also after a rewrite. These are notes for whoever edits the site. They describe what the pages should
+do, and their wording should never show up on a page.
 
 ## Story
 1. **A four-way contest is the backbone** of every page: Regression, Google's API, GBM, GBM + Google. None of them is an appendix, neither is any later test.
@@ -17,6 +18,9 @@ The repo owner's requests, collected from the whole project. **Check every one b
 8. An average software engineer who may not know stats, ML or LLMs. Explain; never talk down to those who do know. Exact details in collapsed parts.
 9. Succinct, clear, simple. Nothing said twice.
 10. Honest, also when the result is harsh: no overclaiming, no softening, limits stated, what Google claims kept apart from what we measured.
+
+24. Reads as if a person wrote it: connected sentences, plain headings, no slogans, no clipped one-liners, no bold lead-in on every bullet.
+25. Nothing on the page is an instruction to the writer: not who it is for, how simple or honest it is, or how it was put together. Say the thing itself.
 
 ## Results page
 11. **Visuals first.** Numbers that a reader has to compare stand in a chart with direct labels, not in text or chips.

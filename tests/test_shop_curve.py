@@ -118,7 +118,7 @@ def test_from_run_to_report(run, world):  # noqa: F811
     now = json.loads((run / "report.json").read_text())
     assert now["learning_curve"] == made
     assert made["google"]["rank"] == now["scores"]["full"]["rank"]["value"] and made["google"]["auroc"] == now["scores"]["full"]["auroc"]["value"]
-    assert "not a verdict" in section((run / "report.md").read_text(), score.HISTORY)
+    assert "without a verdict" in section((run / "report.md").read_text(), score.HISTORY)
     # Nothing else in the report changes.
     now["sections"] = [s for s in now["sections"] if not s["title"].startswith(score.HISTORY)]
     assert now | {"learning_curve": None} == plain

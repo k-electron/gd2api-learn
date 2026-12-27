@@ -98,7 +98,7 @@ def run(client):
     ui.heading("What to notice")
     ui.say(f"""
         Without `other`, the model reported the problem {forced['choice']!r} with confidence
-        {forced['confidence']:.3f} for a message that reports no problem. A choice compares your options with
-        each other. It does not say whether any of them is good. Unless your options cover every
-        case, add an `other`.
+        {forced['confidence']:.3f} for a message that reports no problem. A choice only compares your options with
+        each other and cannot tell you whether any of them is good. Unless your options cover
+        every case, add an `other`.
     """)

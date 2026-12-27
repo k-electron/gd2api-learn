@@ -98,7 +98,7 @@ def test_the_section_and_its_data():
     assert got["verdicts"][0]["numbers"]["minus_gbm"] == first["rank"] and got["verdicts"][1]["numbers"]["gain"] == groups["all"]["rows"][2]["rank"]
 
     text = "\n".join(report.against_gbm())
-    assert "added after the results of the full run were known" in text and "100 without a complete answer are left out" in text
+    assert "We added this test after the results of the full run were known" in text and "100 without a complete answer are left out" in text
     assert "New products (too few to tell)" in text and "new products, " not in text  # no word on whether that is clear
 
 

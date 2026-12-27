@@ -184,7 +184,7 @@ def test_difference_is_tested_not_read_off_overlapping_intervals():
     text = build_report(*hops(19, 12), META)
     assert "overlap" not in text
     assert "Fisher exact test, p=0.020, n=40. A gap this large is unlikely to be luck." in text
-    assert "does not show a difference, which is not evidence that there is none" in build_report(*hops(19, 18), META)
+    assert "shows no difference, but that is no evidence that there is none" in build_report(*hops(19, 18), META)
 
 
 def test_several_comparisons_are_allowed_for():

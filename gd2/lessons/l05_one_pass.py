@@ -86,7 +86,7 @@ def run(client):
 
     ui.heading("What to notice")
     ui.bullets(
-        f"""{n} questions per depth is a demonstration, not a measurement. Another set of notes could
+        f"""With only {n} questions per depth this is just a demonstration, and another set of notes could
         look different. The `hops` suite in `gd2 eval` asks more.""",
         """If a result does fall with depth, that fits the single-pass explanation but does not
         prove it. We see only inputs and outputs.""",

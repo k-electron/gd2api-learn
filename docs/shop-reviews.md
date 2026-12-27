@@ -1,7 +1,8 @@
 # Independent reviews of the shop data
 
-A fresh subagent reads the data without our conclusions and tries to break it. Reviewer and authors are
-the same kind of AI, so shared blind spots are possible. Label errors are estimates from small samples.
+Each review was done by a fresh AI agent that read the data without knowing our conclusions and tried to break it.
+It is the same kind of AI that made the data, so the two may share blind spots. Label errors are estimates from
+small samples.
 
 | | Build | Verdict | Leaks | Headline label error |
 |---|---|---|---|---|
@@ -12,41 +13,43 @@ the same kind of AI, so shared blind spots are possible. Label errors are estima
 
 ## Review 1: what changed
 
-Test orders that nothing in the history supports are flagged (`hinted`) and scored apart; odd orders no longer
-carry gift options; hints must concern the product; clothes for a partner come in the partner's size.
+Test orders that nothing in the history supports are now flagged (`hinted` is false for them) and scored apart. Odd orders no longer
+carry gift options, a hint has to concern the product, and clothes for a partner come in the partner's size.
 
 ## Review 2: what it found
 
-1. "Fitting" was too loose: any product for a child of the right age counted, such as soccer cleats
-   because there is a teenager.
-2. Some "odd" orders were odd for nobody: printers, headphones, water bottles.
+1. "Fitting" was too loose. Any product for a child of the right age counted, so soccer cleats fitted a
+   customer just because there was a teenager in the house.
+2. Some "odd" orders were for things that are odd for nobody, such as printers, headphones and water bottles.
 3. Twenty products made up 40% of the test orders, and the uncertainty ranges ignored this.
 4. With deep sale discounts, date and discount together would have given odd orders away.
-5. Small absurdities: small-breed food for a police shepherd, sizes far off, three phones in 16 months.
+5. There were small absurdities, such as small-breed food for a police shepherd, sizes far off, and three phones in
+   16 months.
 
 It also put the best possible score at about 90-95% of headline pairs. The simple "never bought this
-category" rule already gets about 85%, so there is little room between a simple rule and a perfect reader.
+category" rule already gets about 85%, which leaves little room above it.
 
 ## Review 2, second pass (`8f45e15`): fit to run
 
-- **Labels:** in 2 of 70 fresh pairs (3%, interval 1-10%) one side was clearly wrong; counting debatable ones, 11
-  of 70 (16%).
-- **Leaks:** none. Date, discount and sale status give nothing away.
-- **Pairs aside,** the order alone hints a little at whether it is odd (0.60 where 0.50 is chance), because everyday
-  goods are never odd. Scores outside pairs must be read against 0.60.
-- **Question 5 was nearly impossible to pass,** because a simple rule had become too good. Its main test was changed
-  before the run; see [the goals](shop-goals.md).
-- **Small errors in the calendar:** snow shovels sold in spring, sunscreen in December.
-- **Too few new products** among the test orders (17%). The next build raised this to 25%; the affected checks were
+In 2 of 70 fresh pairs (3%, interval 1-10%) one side was clearly wrong. Counting debatable ones, it was 11 of 70 (16%).
+There were no leaks, and date, discount and sale status give nothing away. Outside the pairs, the order alone hints a
+little at whether it is odd (0.60 where 0.50 is chance), because everyday goods are never odd. Scores outside pairs
+must be read against 0.60.
+
+The review also turned up things to fix:
+
+- Question 5 was nearly impossible to pass, because a simple rule had become too good. Its main test was changed
+  before the run (see [the goals](shop-goals.md)).
+- The calendar had small errors, with snow shovels sold in spring and sunscreen in December.
+- Only 17% of the test orders were for new products. The next build raised this to 25%, and the affected checks were
   repeated in review 3.
 
 ## Review 3: the build for the live run (`49a4cd6`)
 
-- **Mechanical checks:** the rebuild is identical, every recomputed figure matches, and nothing leaks.
-- **Labels:** 50 fresh pairs, 30 of them on new products. None clearly wrong, about 6 debatable.
-- **Price levels** differ within a demographic group as much as in earlier builds, although one test limit had been
-  loosened. One group is narrow: 18-29 with a partner, 10 people.
-- **Scoring:** the marks of questions 6 and 7 needed repair; see [the goals](shop-goals.md).
+The rebuild is identical, every recomputed figure matches, and nothing leaks. Of 50 fresh pairs, 30 of them on new
+products, none was clearly wrong and about 6 were debatable. Price levels differ within a demographic group as much as in
+earlier builds, although one test limit had been loosened. The one narrow group is 18-29 with a partner, with 10 people.
+The marks of questions 6 and 7 needed repair (see [the goals](shop-goals.md)).
 
 ### What this data can decide
 

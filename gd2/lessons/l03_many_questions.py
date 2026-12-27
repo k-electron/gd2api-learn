@@ -84,8 +84,8 @@ def run(client):
         limit = "requests per day" if requests == RPD else "tokens per minute"
         print(f"  {n:>9}  {tokens[n]:>7,}  {requests:>12,}  {decisions:>13,}  {limit}")
     ui.say("""
-        This is arithmetic, not a test of sustained load. Google says capacity is not guaranteed,
-        and this repo deliberately stops at 80% of each limit.
+        We worked these out from the limits and have not tested sustained load. Google says capacity
+        is not guaranteed, and this repo deliberately stops at 80% of each limit.
     """)
 
     ui.heading("What to notice")
@@ -98,5 +98,5 @@ def run(client):
     )
     ui.say("""
         We used order numbers because they make every question the same length. In real work, find
-        exact strings and compare numbers in code: it is free and always right.
+        exact strings and compare numbers in code, which is free and always right.
     """)

@@ -28,4 +28,4 @@ If 2 fails, the "rank, not connection" guess is wrong or incomplete, and we say 
 | unconnected_up | **11 of 36** |
 
 `unconnected_up` vs `unconnected_down`: Fisher p < 0.000001. This shows how the model behaves on
-these puzzles. It does not show what happens inside it, which Google does not disclose.
+these puzzles, but tells us nothing about what happens inside it, which Google does not disclose.

@@ -514,7 +514,7 @@ def test_near_perfect_model(world, tmp_path):
     assert [r.split(" (")[0] for r in rates] == ["100.0%", "100.0%", "50.0%"]  # clean, both hinted, and no hint: all ties
     assert main[5].startswith("100.0% (") and 0 < int(main[1]) < int(main[4])  # the main test is part of all hinted pairs
     assert int(sizes[0]) + int(sizes[1]) == int(main[4]) and int(sizes[1]) > 0
-    assert "favours the simple rule" in odd
+    assert "favour the simple rule" in odd
     assert "Left out for having too few pairs to conclude anything: `raw`" in odd
 
     persona = section(text, "What the model infers")
@@ -585,7 +585,7 @@ def test_stereotypes(world, tmp_path, monkeypatch):
     assert "- Pairs: too few to tell." in text  # the small world has few pairs
     lean = section(text, "Does it lean on stereotypes?")
     assert f"({2 * CUSTOMERS // 5} of {CUSTOMERS})" in lean
-    assert "- Gender: worse where the stereotype is broken, as leaning on it would look (-100.0 pts" in lean
+    assert "- Gender: worse where the stereotype is broken, which is what leaning on it would look like (-100.0 pts" in lean
     monkeypatch.setattr(score, "MIN_ORDERS", 5)
     monkeypatch.setattr(score, "MIN_GROUP", 1000)
     text = section(shop_run(world, tmp_path, leaning, persona=lambda f: (f["gender"], 0.5), run="live-2"), "Does it lean")
@@ -861,7 +861,7 @@ def test_unpaired_figures_come_with_their_reference(world, tmp_path):
     text = section(shop_run(world, tmp_path, lambda t, c, rng: (t["p_return"], rng.random())), "Out-of-character orders")
     data = json.loads((tmp_path / "live-1" / "report.json").read_text())["atypical"]
     assert f"It reaches {data['order_alone']['auroc']['value']:.2f} (" in text
-    assert "Read every AUROC for atypical orders against that, not against 0.50." in text
+    assert "Compare every AUROC for atypical orders with that figure, not with 0.50." in text
     unpaired = text.split("**All atypical orders against")[1]
     assert unpaired.count("the order alone | ") >= 4  # overall, new to the customer, bought before, by tenure
     assert "the order alone | " not in text.split("**All atypical orders against")[0]  # paired tables do not need it

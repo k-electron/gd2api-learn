@@ -41,9 +41,9 @@ MESSAGES = {
 
 def run(client):
     ui.say("""
-        The model answers the question you wrote, not the one you meant. We ask five questions
-        about three messages: a vague and a strict version of the same question, and a question
-        next to its negation.
+        The model can only go by the question as you wrote it. To see how much that matters, we ask
+        five questions about three messages, pairing vague and strict versions of the same question
+        and putting one question next to its negation.
     """)
     p = {}
     for i, (name, (text, _)) in enumerate(MESSAGES.items()):
@@ -70,8 +70,8 @@ def run(client):
     ui.say(f"""
         On "maybe", the plain refund question gave {p['maybe']['refund']:.3f} and the strict one
         {p['maybe']['refund_strict']:.3f}. For "urgent", the vague and strict answers differ by up to
-        {max(abs(p[m]['urgent'] - p[m]['urgent_strict']) for m in MESSAGES):.3f}. The vague version is not wrong. It answers a
-        definition you never saw.
+        {max(abs(p[m]['urgent'] - p[m]['urgent_strict']) for m in MESSAGES):.3f}. The vague version is not wrong, but it uses
+        a definition you never get to see.
     """)
     ui.pause()
 
@@ -96,6 +96,6 @@ def run(client):
         """Write criteria that a stranger could apply without asking you anything. Decide the
         borderline cases there.""",
         """Google advises positive wording over negation. For "not X", ask for X and subtract the answer
-        from 1. That always adds up.""",
-        "Three messages show the idea. To choose between two wordings, compare them on labelled examples.",
+        from 1, which always adds up.""",
+        "Three messages are enough to show the idea, but to choose between two wordings, compare them on labelled examples.",
     )

@@ -93,16 +93,19 @@ How the API would do in a real shop. Personalities, tastes, incomes and return b
 ## Changes during the run
 
 2026-12-25, after about 10% of the full run, when partial results were already visible: a statistical review found
-that intervals shrank to nothing near 0% and 100%, and that question 5 could be judged on a handful of pairs. Shares
-and the differences in questions 5 and 6 now get intervals that stay honest there, and question 5 needs at least 30
-main pairs (question 6 already needed 30 in each group). No pass mark changed, nothing was tuned to the partial
-results, and both changes can only make a verdict harder to reach.
+that intervals shrank to nothing near 0% and 100%, and that question 5 could be judged on a handful of pairs. Shares and
+the differences in questions 5 and 6 now get intervals that no longer shrink there, and question 5 needs at least 30 main
+pairs (question 6 already needed 30 in each group). We changed no pass mark and tuned nothing to the partial results,
+and both changes can only make a verdict harder to reach.
 
 ## Changes after the run
 
-- **2026-12-26, display only.** A difference or interval end that would round to zero is now shown with enough digits to
-  see its sign (-0.004, not +0.00). Question 2's explanation now says when the measured value is below the regression,
-  but not clearly so. No number, mark or verdict changed.
+2026-12-26, display only: a difference or interval end that would round to zero is now shown with enough digits to see its
+sign (-0.004, not +0.00). Question 2's explanation now says when the measured value is below the regression, but not
+clearly so. No number, mark or verdict changed.
+
+2026-12-27, wording only: the explanations in the report and the outcomes below were reworded. Again no number, mark or
+verdict changed.
 
 ## An extra test: Google against a GBM (planned 2026-12-26)
 
@@ -165,27 +168,34 @@ Google answered for all 3,000 past purchases, 417 of them returned. Then the 900
 | G1 | Google minus GBM | -0.014 | -0.032 to +0.004 | **undecided** |
 | G2 | GBM + Google minus the control | +0.0006 | -0.0045 to +0.0057 | **undecided** |
 
-- **G1 in plain words:** Google, without training on this shop, sorted the orders by risk almost as well as a GBM that learned from 16,019 of its
-  purchases. Its requests did hold return rates that our code computed from the shop's past. It measured slightly lower, so it does not
-  hold up. The interval includes zero, so it does not clearly fall short either.
-- **G2 in plain words:** we measured no gain worth the name from adding Google's answers. The verdict is undecided only because +0.0006 is above zero.
-- **The G2 interval is too narrow to rule out a gain.** It counts which test orders were drawn, not which 3,000 purchases the small
-  regression learned from. With those redrawn as well (1,500 redraws by customer, added after scoring), the range is about -0.06 to +0.03. The result also leans on the
-  regression's penalty: 10, set on 2026-12-25 and used unchanged. With a penalty of 1 the gain would have been -0.004, with 100 +0.018.
-- **Hindsight, not a finding:** a plain average of the GBM's and Google's chances ranked the test orders slightly better than the GBM, 0.756
-  against 0.746 (+0.010, 95% interval +0.0005 to +0.020). We tried it after seeing the results. On actual returns the gain is not clear (AUROC +0.004, -0.004 to
+Google sorted the orders by risk almost as well as a GBM that learned from 16,019 of this shop's purchases, without any training
+on the shop itself. Its requests did hold return rates that our code computed from the shop's past. For G1 it measured slightly lower than
+the GBM, so it does not hold up, and because the interval includes zero, it does not clearly fall short either.
+
+For G2, we measured no gain worth the name from adding Google's answers. The verdict is undecided only because +0.0006 is above zero.
+The interval is too narrow to rule out a gain, though. It counts which test orders were drawn, but not which 3,000 purchases the small
+regression learned from. With those redrawn as well (1,500 redraws by customer, added after scoring), the range is about -0.06 to +0.03.
+The result also leans on the regression's penalty of 10, which was set on 2026-12-25 and used unchanged. With a penalty of 1 the gain would
+have been -0.004, with 100 +0.018.
+
+We also looked at a few things that count towards no verdict.
+
+- On actual returns, no difference is clear either. AUROC: Google minus GBM -0.001 (-0.017 to +0.015), GBM + Google minus the control +0.001
+  (-0.003 to +0.006). Skill: -0.5 points (-3.5 to +2.7) and +0.6 points (-0.3 to +1.3).
+- On the 297 out-of-character ("odd") orders, Google sorted clearly worse than the GBM, -0.039 (-0.071 to -0.008), and its answers brought the
+  GBM no clear gain, +0.007 (-0.002 to +0.015). The report makes 20 such comparisons, so one or two can look clear by luck.
+- Weighted to the shop's real mix, with 3% odd orders instead of 33% (computed after scoring), Google's ranking is clearly behind both trained models, by -0.026 to the GBM
+  (about -0.049 to -0.005) and -0.027 to the regression (about -0.048 to -0.005). On the 603 ordinary orders, adding Google measured +0.006, about -0.008 to +0.011 once the
+  3,000 purchases are redrawn too.
+- A plain average of the GBM's and Google's chances ranked the test orders slightly better than the GBM, 0.756
+  against 0.746 (+0.010, 95% interval +0.0005 to +0.020). This is hindsight and not a finding, because we tried it after seeing the results. On actual returns the gain is not clear (AUROC +0.004, -0.004 to
   +0.012), and on the 3,000 past purchases the average did slightly worse than the GBM (log loss 0.339 against 0.338). It would need a
   fresh test, planned in advance.
-- **On actual returns** no difference is clear either. AUROC: Google minus GBM -0.001 (-0.017 to +0.015), GBM + Google minus the control +0.001
-  (-0.003 to +0.006). Skill: -0.5 points (-3.5 to +2.7) and +0.6 points (-0.3 to +1.3).
-- **On the 297 out-of-character orders,** deciding nothing: Google sorted clearly worse than the GBM, -0.039 (-0.071 to -0.008), and its answers brought the
-  GBM no clear gain, +0.007 (-0.002 to +0.015). The report makes 20 such comparisons, so one or two can look clear by luck.
-- **Weighted to the shop's real mix,** with 3% odd orders instead of 33%, and computed after scoring: Google's ranking is clearly behind both trained models, by -0.026 to the GBM (about -0.049 to -0.005) and -0.027 to the regression
-  (about -0.048 to -0.005). On the 603 ordinary orders, adding Google measured +0.006, about -0.008 to +0.011 once the 3,000 purchases are redrawn too.
-- **Unchanged:** the seven verdicts. Nothing in the plan, its marks, the GBM or the scoring was changed after the test orders were scored. The report got one
-  explaining sentence, about the intervals; no number changed.
 
-This holds for this invented shop, whose rules are ours. The full tables are in the [report](../runs/live-shop-20261225-230122/report.md), under "An extra test".
+The seven verdicts are unchanged. Nothing in the plan, its marks, the GBM or the scoring was changed after the test orders were scored. The report got one
+explaining sentence, about the intervals, and no number changed.
+
+All of this holds for this invented shop, whose rules are ours. The full tables are in the [report](../runs/live-shop-20261225-230122/report.md), under "An extra test".
 
 ## A second extra test: how much history does a trained model need? (planned 2026-12-26)
 
@@ -233,22 +243,23 @@ The answer, as ranges of sizes:
 | Regression | rank correlation, 603 ordinary orders | 1,000 | 4,000 and 8,000 | 16,019 |
 | Regression | AUROC on actual returns | 500 | they do not cross | no size |
 
-- **In plain words:** without training on this shop, Google did about as well as a GBM that had learned from several thousand of its purchases. Up to about 500 labelled past orders it was the better choice; from
-  about 8,000 on, a trained model is; in between, both are worth a test.
-- **On ordinary orders,** 97% of this shop's, the GBM's average caught up after 2,000 to 4,000 purchases, and with all 16,019 both trained models are clearly ahead.
-- **Even with all 16,019,** neither model is clearly ahead on all 900 orders.
-- **On actual returns** the same picture is fainter, because outcomes are partly luck: Google's clear lead over the GBM ends at about 100. The sizes above are about ranking.
-- **The first thing to beat needs no training:** the product's past return rate alone reaches 0.679, more than a GBM that had learned from 500 purchases (0.663). Google is above it.
+Without training on this shop, Google did about as well as a GBM that had learned from several thousand of its purchases. Up to about 500 past purchases
+it was the better choice, and from about 8,000 on a trained model is. In between, both are worth a test. Even with all 16,019, neither model is clearly ahead on all
+900 orders.
+
+On ordinary orders, 97% of this shop's, the GBM's average caught up after 2,000 to 4,000 purchases, and with all 16,019 both trained models are clearly ahead.
+On actual returns the same picture is fainter, because outcomes are partly luck, and Google's clear lead over the GBM ends at about 100. The sizes above are about ranking.
+
+The product's past return rate, which needs no training, already reaches 0.679 on its own. That is more than a GBM that had learned from 500 purchases (0.663), but less than Google.
 
 **Refined after a first look:** how the interval is computed. The first version paired each resample of the customers with one random sample of purchases, and its answer for the GBM at 1,000 flipped with the random seed; the first run
 said "clearly ahead up to 1,000". Now every resample is scored on all 20 samples, which gives 500, with 1,000 too close to call. Nothing else in the plan was changed.
 
-**Limits.**
+**Limits.** This is one invented shop, and the results on these test orders were known before. In another shop the lines will cross at other sizes. None of it changes a verdict.
+It is also about having few labelled purchases to learn from, not about a shop without records, because product return rates came from the full sales record for all methods.
 
-- One invented shop, and test orders whose results were known before. In another shop the lines will cross at other sizes. This changes no verdict.
-- Few labelled orders, not a shop without records: product return rates came from the full sales record, for all methods.
-- With all purchases, the GBM scores 0.743 here and 0.746 in the main comparison, because its settings were chosen in a different way: by cross-validation over customers, not on the last settled year.
-- The regression's penalty of 10, kept from the main comparison, is too weak for small samples, so its curve is a little harsh there.
+With all purchases, the GBM scores 0.743 here and 0.746 in the main comparison, because its settings were chosen
+in a different way, by cross-validation over customers and not on the last settled year. The regression's penalty of 10, kept from the main comparison, is too weak for small samples, so its curve is a little harsh there.
 
 **Checked with separate code,** on samples of its own with 100, 500, 1,000, 2,000, 4,000 and 8,000 purchases, 20 each: the GBM with three fixed settings, the regression with five penalties from 10 to 1,000. Up to 4,000 purchases none of
 these, even when picked in hindsight, reached Google's average on all 900 orders (best: 0.709 with 2,000, 0.727 with 4,000). A stronger penalty lifts the regression from 0.43 to 0.58 with 100 purchases and from 0.62 to 0.67 with 1,000, and brings nothing from 4,000 on.

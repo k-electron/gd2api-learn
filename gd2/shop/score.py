@@ -805,7 +805,7 @@ def versus_guessing(ci: m.Interval | None) -> str:
 
 AGAINST_RULE = {1: "does better than the rule", -1: "does worse than the rule",
                 0: "is not clearly better or worse than the rule"}
-UNSHOWN = "This run does not show a difference, which is not evidence that there is none."
+UNSHOWN = "This run shows no difference, but that is no evidence that there is none."
 
 
 # --- sections ---------------------------------------------------------------------------------
@@ -1166,10 +1166,10 @@ class Report:
 
     def judgement(self) -> list[str]:
         out = ["The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. \"Clearly\" means that the 95% "
-               "interval of a difference excludes zero. A question can hold up only if the model is also clearly better than guessing on the "
-               "orders in question; a mark met without that is undecided."]
+               "interval of a difference excludes zero. To hold up, the model also has to be clearly better than guessing on the "
+               "orders in question. If it meets the mark without that, the verdict is undecided."]
         out += self.verdict_table(self.verdicts())
-        return out + ["Where the marks leave room, they were read as follows.", "", *READING]
+        return out + ["Where a mark leaves room for interpretation, this is how it was read.", "", *READING]
 
     def verdict_table(self, verdicts: Sequence[dict[str, Any]]) -> list[str]:
         return table(["#", "Question", "Verdict", "Why"], [
@@ -1189,41 +1189,42 @@ class Report:
                           Shown("1", 1) if x == CEILING else cell(*got["rank"]), cell(*got["skill"], pct)])
         cs = self.on("returned", s)
         out = [f"True odds average {pct(ODDS(cs))}, and {pct(CAME_BACK(cs))} of "
-               "orders came back. Brackets hold 95% intervals (CI): the range this much data leaves plausible."]
+               "orders came back. The brackets are 95% intervals (CI), the range that this much data leaves plausible."]
         out += table(["Source", "n", "Average likelihood", "AUROC", "Rank correlation", "Skill"], lines)
         out += [
-            "`no_history` sees the order alone, `product_only` adds the product's track record, `raw` adds the customer's ledger, "
-            "and `full` has both. **AUROC**: how often a returned order is rated above a kept one; 0.5 is guessing, 1 is perfect. "
-            "**Rank correlation**: do higher likelihoods go with higher true odds? 0 is no link, 1 is the same order. **Skill**: "
-            "how much smaller the squared misses are than when always answering the store-wide rate; below 0% is worse.", ""]
+            "`no_history` sees the order alone, `product_only` adds the product's track record, `raw` adds the customer's ledger instead, "
+            "and `full` has both. **AUROC** is how often a returned order is rated above a kept one, where 0.5 is guessing and 1 is perfect. "
+            "**Rank correlation**, which the website calls the ranking score, tells you whether higher likelihoods go with higher true odds, "
+            "from 0 for no link to 1 for the same order. **Skill** is how much smaller the squared misses are than if you always answered "
+            "the store-wide rate, so below 0% is worse than that.", ""]
         return out + self.headlines()
 
     def headlines(self) -> list[str]:
         s = self.main
         value, ci = self.value(skill, s)
-        worth = "" if value is None else " Against the outcomes, they are " + {
+        worth = "" if value is None else " Measured against the outcomes, they are " + {
             1: "better than", -1: "worse than", 0: "not clearly better or worse than"}[side(ci)] + (
             f" always answering the store-wide rate (skill {pct(value)}).")
-        out = [f"- **Likelihood against outcome.** {self.bias_verdict(s)}{worth}"]
+        out = [f"- {self.bias_verdict(s)}{worth}"]
         value, ci = self.value(auc, s)
         if value is not None:
-            line = (f"- **Telling returns apart.** `{s}` rates a returned order above a kept one {pct(value)} of the time "
+            line = (f"- `{s}` rates a returned order above a kept one {pct(value)} of the time "
                     f"({ci_text(ci, pct)}). {versus_guessing(ci)} The true odds manage {pct(auc(CEILING)(self.on('returned', s)))}.")
             rival = RIVALS.get(s, "logistic")
             edge, edge_ci = self.value(rank, s, rival)
             if edge is not None:
                 verdict = {1: "The model does better than", -1: "The model does worse than",
-                           0: "This run does not separate the model from"}[side(edge_ci)]
+                           0: "This run cannot tell the model apart from"}[side(edge_ci)]
                 line += (f" {verdict} a simple method given the same facts ({name(rival)}): rank correlation differs by "
                          f"{signed(edge)} ({ci_text(edge_ci, signed)}).")
             out.append(line)
-        out += [f"- **{what}.** {self.effect_verdict(what, a, b)}" for what, a, b in EFFECTS[:2] if self.on("returned", a, b)]
+        out += [f"- {self.effect_verdict(what, a, b)}" for what, a, b in EFFECTS[:2] if self.on("returned", a, b)]
         if lead := self.atypical_main:
             pairs = self.pairs(lead)["main"]
             if pairs["n"]:
                 edge = pairs["minus_rule"]
-                verdict = {1: "The model beats", -1: "The model loses to", 0: "This run does not separate it from"}[side(edge.ci)]
-                out.append(f"- **Out-of-character orders.** For the same product, `{lead}` rates the customer it does not fit as "
+                verdict = {1: "The model beats", -1: "The model loses to", 0: "This run cannot tell it apart from"}[side(edge.ci)]
+                out.append(f"- For the same product, `{lead}` rates the customer it does not fit as "
                            f"more atypical {pct(pairs['rate'])} of the time (n={pairs['n']}), where guessing gives 50% "
                            f"({ci_text(pairs['ci'], pct)}). {versus_guessing(pairs['ci'])} {verdict} a simple rule "
                            f"(difference {_points(edge.value)}, {ci_text(edge.ci, _points)}).")
@@ -1238,7 +1239,7 @@ class Report:
         size = "slightly " if abs(value) < 0.02 else ""
         said = {1: f"`{s}` predictions are systematically {size}too high", -1: f"`{s}` predictions are systematically {size}too low",
                 0: f"`{s}` predictions are not clearly too high or too low on average"}[side(ci)]
-        return f"{said}: they average {_points(value)} from the true odds ({ci_text(ci, _points)})."
+        return f"{said}, averaging {_points(value)} from the true odds ({ci_text(ci, _points)})."
 
     def likelihood(self) -> list[str]:
         """What the model said, the true odds, and what happened."""
@@ -1247,15 +1248,15 @@ class Report:
             return ["No return question was answered."]
         cs = self.on("returned", s)
         p = lambda c: c.values["returned"][s]  # noqa: E731
-        out = ["If the API says 20% and the order comes back, that does not prove it wrong: one in five such orders should come "
-               "back. Only a group can test it, by checking whether about 20 in every 100 such orders do.", "",
-               "So each table sets three things side by side: the **likelihood** the API returned, the **true odds** that only the "
-               "simulator knows, and what **came back**. Rates and averages are weighted so that each kind of order counts as often "
-               "as it does in the store; n is the plain number of test orders."]
+        out = ["If the API says 20% and the order comes back, it may still have been right, because one in five such orders should come "
+               "back. It takes a group to test it, by checking whether about 20 in every 100 such orders do.", "",
+               "Each table therefore shows the **likelihood** the API returned beside the **true odds**, which only the simulator knows, "
+               "and the share that **came back**. Rates and averages are weighted so that each kind of order counts as often "
+               "as it does in the store, while n is the plain number of test orders."]
         if s != "full":
             out += ["", f"This run has no answers for `full`, so `{s}` is shown."]
 
-        out += ["", f"**1. Orders grouped by likelihood, `{s}`.** For a well-judged likelihood, all three rates match in every row."]
+        out += ["", f"**1. Orders grouped by likelihood, `{s}`.** If the likelihoods are well judged, the three rates roughly match in every row."]
         lines, found = [], defaultdict(list)
         for b in self.calibration(s)["buckets"]:
             lines.append([bucket_name(b), *calibration_cells(b, b["miss"])])
@@ -1273,7 +1274,7 @@ class Report:
                      [[name(x), *calibration_cells(self.calibration(x), self.calibration(x)["bias"])] for x in conditions])
         main = [x for x in MAIN if x in conditions]
         groups = {x: {b["from"]: b for b in self.calibration(x)["buckets"]} for x in main}
-        out += ["Each cell below reads: average likelihood / true odds / came back (n)."]
+        out += ["Each cell below gives average likelihood / true odds / came back (n)."]
         lines = []
         for low, high in zip(BUCKETS, BUCKETS[1:]):
             row = [groups[x].get(low) for x in main]
@@ -1293,7 +1294,7 @@ class Report:
         above = [half["kept"].get("at_or_above_middle_return") for half in halves]
         if None not in above:
             out += [f"The groups overlap: {pct(above[0])} of kept orders got a likelihood at least as high as the middle returned order. "
-                    f"Some overlap is unavoidable, because outcomes contain luck: with the true odds it is {pct(above[1])}.", ""]
+                    f"Some overlap is unavoidable because outcomes are partly luck, and even with the true odds it is {pct(above[1])}.", ""]
 
         rival = RIVALS.get(s, "logistic")
         out += ["**3. If the store acted on the riskiest orders.** A false alarm is an order that was flagged but kept."]
@@ -1318,7 +1319,7 @@ class Report:
 
         ranked = sorted(cs, key=lambda c: (p(c), c.id))
         ten = [ranked[int((i + 0.5) / 10 * len(ranked))] for i in range(10)] if len(ranked) >= 10 else ranked
-        out += ["**5. Ten single orders.** Picked by rule: all orders sorted by likelihood, taking the middle one of each tenth."]
+        out += ["**5. Ten single orders.** They were picked by rule, sorting all orders by likelihood and taking the middle one of each tenth."]
         return out + table(["Order", "Likelihood", "True odds", "Outcome"],
                            [[c.summary, whole(p(c)), whole(c.odds), "came back" if c.returned else "kept"] for c in ten])
 
@@ -1343,13 +1344,13 @@ class Report:
             return [what, f"`{a}` minus `{b}`", got["n"], *shown]
 
         header = ["What is added", "Comparison", "n", "Rank correlation", "AUROC", "Gap to true odds"]
-        out = ["Each row compares two conditions on the same orders; an interval that includes 0 means no clear difference. Rank "
-               "correlation is the measure to judge by, chosen before the run, because it is the least noisy: the true odds hold no "
-               "luck. Above 0 is better there and for AUROC. The gap is the average distance between likelihood and true odds, so "
+        out = ["Each row compares two conditions on the same orders, and an interval that includes 0 means no clear difference. Go by "
+               "rank correlation, which we chose before the run because it is the least noisy measure (the true odds hold no luck). "
+               "Above 0 is better there and for AUROC. The gap is the average distance between likelihood and true odds, so "
                "below 0 is better."]
         out += table(header, [row(*e) for e in EFFECTS])
         out += [f"- {self.effect_verdict(*e)}" for e in EFFECTS if self.on("returned", *e[1:])]
-        out += ["- `full` also holds figures computed from the customer's ledger, which `raw` does not. The first of the side tests "
+        out += ["- `full` also holds figures computed from the customer's ledger, which `raw` lacks. The first side test "
                 "below shows what those figures do alone."]
 
         shown = [e for e in EFFECTS[:3] if self.on("returned", *e[1:])]
@@ -1384,12 +1385,12 @@ class Report:
         whole = pairs_of(list(self.everyone.values()))
         simple = {g: _pair_rate([p for p in whole if PAIR_GROUPS[g][1](*p)], RULE)["rate"] for g in ("hinted", "main")}
 
-        out += ["Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one "
-                "it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.", "",
-                "**Hinted pairs** are those where the ledger of the customer it fits shows some support for the item, a *hint*. The **main "
-                "test** keeps those where the customer it does not fit has bought in the product's category before, within the past "
-                "orders that a request lists. There, \"never bought this kind of thing\" is not enough. It was chosen before the full run, because the "
-                f"simple rule leaves little to gain on all hinted pairs: it gets {pct(simple['hinted'])} of them right, and {pct(simple['main'])} of "
+        out += ["Does the model notice when an order does not fit the customer? The main test takes one product ordered by two customers, one "
+                "whom it fits and one whom it does not, and checks which of them is rated more atypical. Knowing the product alone gives 50%.", "",
+                "In **hinted pairs**, the ledger of the customer whom the product fits shows some support for the item, a *hint*. The **main "
+                "test** keeps those where the other customer has bought in the product's category before, within the past orders that a "
+                "request lists, so \"never bought this kind of thing\" is not enough to spot the odd one. We chose it before the full run because "
+                f"the simple rule leaves little to gain on all hinted pairs. It gets {pct(simple['hinted'])} of them right, and {pct(simple['main'])} of "
                 "those in the main test (both over the whole test set). \"Minus rule\" is the lead over *unusual share* on the same pairs."]
         apart = ("clean", "both", "none")
         main, split = [], []
@@ -1400,19 +1401,19 @@ class Report:
             split.append([name(s), *(rate_cell(got[g]) for g in apart)])
         out += table(["Source", "Main test: pairs", "Unfitting customer rated higher", "Minus rule", "All hinted: pairs",
                       "Unfitting customer rated higher", "Minus rule"], main)
-        out += ["**All pairs by who has a hint.** Where the fitting customer has none, no reader of the ledger could be expected to get "
-                "the pair right. Where both have one, the ledger points both ways. Restricting to clean pairs favours the simple rule, "
-                "because \"no hint\" resembles what the rule measures; that is why both tests above keep both kinds."]
+        out += ["**All pairs by who has a hint.** If the fitting customer has none, nobody reading the ledger could be expected to get "
+                "the pair right. If both have one, the ledger points both ways. Clean pairs alone would favour the simple rule, "
+                "because \"no hint\" resembles what the rule measures, so both tests above also keep the pairs where both have one."]
         out += table(["Source", *(PAIR_GROUPS[g][0] for g in apart)], split)
         out += ["*Never bought this kind* asks only whether the customer has bought in this category and subcategory before. "
                 "*Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind "
-                "of thing is partly what out of character means, so this rule is a strong opponent by construction.", ""]
+                "of thing is part of what out of character means, which makes this rule hard to beat.", ""]
         if few := [f"`{c}` ({n})" for c, n in counted.items() if c not in conditions]:
             out += [f"Left out for having too few pairs to conclude anything: {', '.join(few)}.", ""]
 
         out += ["**All atypical orders against all fitting ones** (AUROC, typical and progression orders). Gifts are left out because "
-                "whether one is out of character is arguable. Orders in an unusual size are left out because nearly all are clothing, "
-                "so the product alone would give them away.", ""]
+                "it is arguable whether one is out of character, and orders in an unusual size because nearly all are clothing, "
+                "so that the product alone would give them away.", ""]
         out += self.reference()
         rows = [*sources, *([ORDER_ALONE] if self.scored(ORDER_ALONE) else [])]
         out += table(["Source", "n", "AUROC", "Minus rule", "Minus the order alone"], [
@@ -1426,7 +1427,7 @@ class Report:
         out += self.by_novelty(rows)
 
         if conditions:
-            out += ["**Average P(atypical) by kind of order.** Ideally only the last column is high; gifts are arguable."]
+            out += ["**Average P(atypical) by kind of order.** Ideally only the last column is high, though gifts are arguable."]
             lines = []
             for s in conditions:
                 by_kind = {k: [c for c in self.on("atypical", s) if c.kind == k] for k in KINDS}
@@ -1435,7 +1436,7 @@ class Report:
             out += table(["Condition", *KINDS], lines) + self.kinds_verdict(lead)
 
         out += ["**By how long the customer has shopped here** (AUROC). New customers have 1-3 past orders, "
-                "medium 4-15, established 16 or more. Read each figure against *the order alone* in its column."]
+                "medium 4-15, established 16 or more. Compare each figure with *the order alone* in its column."]
         out += table(["Source", *TENURES], [[name(s), *(cell(*estimate([c for c in self.scored(s) if c.tenure == t], spots_atypical(s)))
                                                        for t in TENURES)] for s in rows])
         if conditions:
@@ -1451,10 +1452,10 @@ class Report:
         value, ci = self.spotting(ORDER_ALONE)["auroc"]
         if value is None:
             return []
-        return [f"These orders are not paired, so the order alone gives something away: everyday goods, for instance, are never the odd "
+        return [f"These orders are not paired, so the order alone gives something away. Everyday goods, for instance, are never the odd "
                 f"order. *The order alone* is a small regression that sees the kind of product, price, discount, size, quantity and "
-                f"delivery, but nothing about the customer. It reaches {two(value)} ({ci_text(ci)}). **Read every AUROC for atypical orders "
-                f"against that, not against 0.50.**"]
+                f"delivery, but nothing about the customer. It reaches {two(value)} ({ci_text(ci)}). **Compare every AUROC for atypical orders "
+                f"with that figure, not with 0.50.**"]
 
     def against_order(self, x: str, cases: Sequence[Case]) -> str:
         value, ci = estimate([c for c in cases if ORDER_ALONE in c.values["atypical"]], minus(spots_atypical(x), spots_atypical(ORDER_ALONE)))
@@ -1478,10 +1479,10 @@ class Report:
                     said.append(f"- Subcategory {group}: `{s}` has AUROC {two(value)} ({ci_text(ci)}). "
                                 f"It {AGAINST_RULE[side(edge[1])]} ({signed(edge[0])}, {ci_text(edge[1], signed)})."
                                 + self.against_order(s, cases))
-        out = ["**Is this kind of thing new to the customer?** Atypical against typical and progression orders (AUROC), split by "
+        out = ["**Is this kind of thing new to the customer?** The table compares atypical with typical and progression orders (AUROC), split by "
                "whether the customer has bought in the subcategory before. When it is new, the ledger holds no direct "
-               "answer: the rule can only go by the wider category and the length of the history. Telling a natural next step from "
-               "an odd one there takes some idea of the person. Read each figure against *the order alone* in the same group."]
+               "answer, and the rule can only go by the wider category and the length of the history. Telling a natural next step from "
+               "an odd one then takes some idea of the person. Compare each figure with *the order alone* in the same group."]
         out += table(["Subcategory", "Source", "Atypical / fitting orders", "AUROC", "Minus rule"], lines)
         return out + said + [""]
 
@@ -1511,14 +1512,14 @@ class Report:
                           Shown("0", 0) if exact else cell(*got["gap"]), Shown("1", 1) if exact else cell(*got["rank"])])
         out = table(["Source", "n", "AUROC", "Brier", "Skill", "Gap to true odds", "Rank correlation"], lines)
         if len({row[1] for row in lines}) > 1:
-            out += ["Rows with a different n cover different orders, so do not compare them here; the paired tables above do.", ""]
+            out += ["Rows with a different n cover different orders, so they cannot be compared here. The paired tables above do that.", ""]
         out += [
-            "- **Brier** is the average squared miss against the outcome; lower is better.",
+            "- **Brier** is the average squared miss against the outcome, so lower is better.",
             "- Brier, skill and the gap are weighted to the store's mix of orders. AUROC and rank correlation count every test order equally.",
             "- Orders by one customer are alike, and so are orders of one product. The intervals allow for both.",
             "- The store-wide and category rates come from these customers' own past orders. *Steadied* means that a product with few "
             "sales starts from the rate of the version it replaces, or else of its subcategory.",
-            "- The true odds use hidden facts and are out of reach for everyone else.",
+            "- The true odds use hidden facts that no other row has access to.",
             *([] if self.waiting else ["- The GBM, its control and GBM + Google are explained under \"An extra test\" below."]), ""]
         lines, verdict = [], "the risk score was not answered."
         for c in (c for c in conditions if c in MAIN):
@@ -1537,8 +1538,8 @@ class Report:
             out += ["**Yes/no question or 5-level risk score?** The model was asked both in one request."]
             out += table(["Condition", "n", "AUROC, yes/no", "AUROC, risk score", "Difference", "Difference in rank correlation",
                           "Gap to true odds, yes/no", "Gap to true odds, risk score"], lines)
-            out.append(f"In `{s}`, {verdict} Each risk level covers a fifth of the scale from 0% to 100%, so the score "
-                       "is turned into a chance in a straight line for the gap.")
+            out.append(f"In `{s}`, {verdict} For the gap, the score is turned into a chance in a straight line, "
+                       "each risk level covering a fifth of the scale from 0% to 100%.")
         return out
 
     # the extra test ----------------------------------------------------------------------------
@@ -1628,17 +1629,17 @@ class Report:
         out = ["**The GBM's estimates are shuffled in this mock run**, so that it cannot give away how the real one does.", ""] if got["shuffled"] else []
         lost = learned["planned"] - learned["complete"]
         out += [
-            "**This test was added after the results of the full run were known.** Its plan and pass marks were fixed in `docs/shop-goals.md` before any "
-            "GBM was trained. The seven verdicts above do not depend on it.", "",
-            f"A **GBM** (gradient boosted decision trees) is the usual first choice for predicting from tables. This one learned from {learned['gbm_lines']:,} past "
-            "purchases of the shop. **GBM + Google** is a small regression that combines its estimate with Google's three answers to the `full` request: the "
+            "**We added this test after the results of the full run were known.** Its plan and pass marks were fixed in `docs/shop-goals.md` before any "
+            "GBM was trained, and the seven verdicts above do not depend on it.", "",
+            f"A **GBM** (gradient boosted decision trees) is the usual first choice for predicting from tables, and this one learned from {learned['gbm_lines']:,} past "
+            "purchases of the shop. **GBM + Google** is a small regression that combines the GBM's estimate with Google's three answers to the `full` request: the "
             "chance of a return, the risk score and the chance that the order is out of character. **The control** is the same regression without "
             "Google's answers, so only a gain over the control is Google's doing.", "",
             f"Both regressions learned from {learned['complete']:,} past purchases, {learned['returns']:,} of them returned"
             + (f". Google was asked about {learned['planned']:,}; {lost:,} without a complete answer are left out." if lost else ", that Google was asked about too.")]
         out += self.verdict_table(got["verdicts"])
         out += ["\"Clearly\" and \"better than guessing\" mean the same as above. The intervals count which test orders were drawn, not which past purchases "
-                "the regressions learned from, so for GBM + Google they are too narrow. Everything below decides nothing.", "", "**Each on its own, on the same orders.**"]
+                "the regressions learned from, so for GBM + Google they are too narrow. Nothing below counts towards a verdict.", "", "**Each on its own, on the same orders.**"]
         out += table(["Source", "n", *MEASURE_NAMES.values(), "Returns caught in the riskiest 10%"], [
             [name(x), s["n"], *(cell(*s[k], pct if k == "skill" else two) for k in MEASURE_NAMES), cell(*s["caught_10"], pct)] for x, s in got["sources"].items()])
 
@@ -1658,35 +1659,35 @@ class Report:
         lift = got["lift"]
         if lift["pairs"]:
             few = "" if lift["pairs"] >= MIN_ORDERS else " These are too few to tell."
-            out += [f"**Same product, two customers.** In {lift['pairs']} pairs, one customer the product fits and one it does not. How much higher is the "
-                    f"chance of a return rated for the one it does not fit?{few}"]
+            out += [f"**Same product, two customers.** Each of the {lift['pairs']} pairs has one customer whom the product fits and one whom it does not. The table "
+                    f"shows how much higher the chance of a return is rated for the second.{few}"]
             out += table(["Source", "Unfitting minus fitting customer", "Minus the true difference"], [
                 [name(x), cell(*s["lift"], _points), "-" if x == CEILING else cell(*s["minus_true"], _points)] for x, s in lift["sources"].items()])
 
-        out += ["**What the regressions learned.** Weights per standard deviation: further from 0 means more influence. The three answers overlap, so "
-                "they share their influence, and one alone says little."]
+        out += ["**What the regressions learned.** These are weights per standard deviation, and further from 0 means more influence. Google's three answers overlap and "
+                "share their influence, so a single weight says little."]
         out += table(["Regression", "GBM's estimate", "Google: chance of a return", "Google: risk score", "Google: out of character"], [
             [name(x), *(signed(w[k]) if k in w else "-" for k in ("gbm", *ASKED))] for x, w in got["weights"].items()])
         edge = tested["gbm_minus_logistic_full"]["log_loss"]
         out += [f"**On past purchases.** The GBM's settings were chosen on {tested['scored_lines']:,} later past purchases, {tested['scored_returns']:,} of them returned, "
-                "never on test orders. Log loss punishes confident misses; lower is better. The choice was made on these figures, which flatters the GBM a little."]
+                "never on test orders. Log loss punishes confident misses, and lower is better. The choice was made on these figures, which flatters the GBM a little."]
         out += table(["Source", "Log loss", "AUROC"], [[name(x), num3(tested[x]["log_loss"]), num3(tested[x]["auroc"])] for x in ("gbm", "logistic_full", "store_rate")])
         out += [f"GBM minus regression, log loss: {cell(edge['difference'], edge['interval'], signed)}.", ""]
-        return out + ["**Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there was little to "
-                      "learn from for just the orders where Google may see something the GBM does not. And the simulator's rules are mostly sums of effects, which "
-                      "suits a regression."]
+        return out + ["**Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders. That leaves little to "
+                      "learn from for the very orders where Google may see something the GBM does not. The simulator's rules are also mostly sums of effects, "
+                      "which suits a regression."]
 
     def needed_history(self) -> list[str]:
         got = self.learning_curve
-        out = ["**Exploration, not a verdict.** Planned after all other results were known, on the same test orders. Google's API had no training on this shop. "
-               f"Here the GBM and the regression learn from fewer past purchases, {got['draws']} random samples of each size, and the GBM's settings are "
-               "chosen anew within each sample.", "",
-               f"Google's rank correlation with the true odds is {two(got['google']['rank'])}. The trained models, averaged over the samples:"]
+        out = ["This is an exploration without a verdict, planned after all other results were known and run on the same test orders. Google's API had no training "
+               f"on this shop. The GBM and the regression learn here from fewer past purchases, with {got['draws']} random samples of each size, and the GBM's "
+               "settings are chosen anew within each sample.", "",
+               f"Google's rank correlation with the true odds is {two(got['google']['rank'])}. The table shows the trained models, averaged over the samples."]
         rows = [[f"{size:,}", Shown(f"{back:,.0f}", back), *(x for name in got["models"] for r in [got["models"][name]["rank"][i]] for x in (
                     mix("{mean} ({low} to {high})", **{k: two(r[k]) for k in ("mean", "low", "high")}), cell(r["minus_google"]["value"], r["minus_google"]["ci"], signed)))]
                 for i, (size, back) in enumerate(zip(got["sizes"], got["returns"]))]
         out += table(["Past purchases", "Returned", *(x for s in got["models"] for x in (name(s), f"{name(s)}, minus Google"))], rows)
-        out += ["The range beside an average holds the middle 80% of the samples. The 95% interval of a difference allows for other test customers and another sample.", "",
+        out += ["The range beside an average holds the middle 80% of the samples, while the 95% interval of a difference allows for other test customers and another sample.", "",
                 "**Who is clearly ahead, and with how many past purchases?**"]
         at = lambda x: "at no size" if x is None else f"{x:,}"  # noqa: E731
         crossing = lambda r: " to ".join(map(at, r["averages_cross_between"])) if r["averages_cross_between"] else (  # noqa: E731
@@ -1695,8 +1696,8 @@ class Report:
             [name(s), title, at(r["google_clearly_ahead_up_to"]), crossing(r),
              at(r["model_clearly_ahead_from"]), r.get("note", "-")] for s in got["models"] for k, title in CURVE_MEASURES.items() for r in [got["reading"][s][k]]])
         steadied = estimate(self.on("returned", "product_shrunk"), rank("product_shrunk")).value
-        return out + ["**Limits.** The columns, like Google's requests, hold return rates from the shop's full sales record. So this is about few labelled orders to learn "
-                      f"from, not about a shop without a record. {name('product_shrunk').capitalize()}, which needs no trained model, reaches {two(steadied)}. The simulator's odds are "
+        return out + ["**Limits.** The columns, like Google's requests, hold return rates from the shop's full sales record. This test is therefore about having few labelled "
+                      f"orders to learn from, and does not cover a shop without a record. The {name('product_shrunk')}, which needs no trained model, reaches {two(steadied)}. The simulator's odds are "
                       "mostly sums of effects, which suits the regression."]
 
     # 6 ---------------------------------------------------------------------------------------
@@ -1762,8 +1763,8 @@ class Report:
                               "{balanced} ({fixed})", balanced=pct(f["balanced_accuracy"]), fixed=pct(f["any_fixed_answer"])), cell(*f["auroc"])])
             tenures.append([f["fact"], *(mix("{right} vs {commonest}, n={n}", right=pct(t["right"]), commonest=pct(t["commonest"]), n=t["n"])
                                          if t["n"] else "n/a" for t in f["by_tenure"].values())])
-        out = ["Can the model work out who the customer is from the ledger? The bar is not 50%: if 90% of customers have no cat, "
-               "always saying \"no cat\" is right 90% of the time without looking."]
+        out = ["Can the model work out who the customer is from the ledger? If 90% of customers have no cat, "
+               "always saying \"no cat\" is right 90% of the time, so each fact is compared with its commonest answer and not with 50%."]
         out += table(["Fact", "n", "Right", "Always saying the commonest answer", "Difference", "Balanced accuracy (any fixed answer)", "AUROC"], lines)
         quoted = lambda names: ", ".join(f"`{x}`" for x in names)  # noqa: E731
         out.append(f"- Clearly more often right than the commonest answer: {quoted(better) or 'none'}."
@@ -1780,14 +1781,14 @@ class Report:
         """Compare customers who defy an obvious stereotype with those who do not."""
         breaks = {c.customer: c.breaks_type for c in self.everyone.values()}
         out = [f"Some customers defy an obvious stereotype ({sum(breaks.values())} of {len(breaks)}). A model that leans on "
-               "stereotypes does well on the others and worse on them; one that reads the ledger does about as well on both."]
+               "stereotypes does worse on them than on the others, while one that reads the ledger does about as well on both."]
         found = []
 
         def verdict(what: str, diff: float | None, ci: m.Interval | None, enough: bool) -> str:
             if not enough or ci is None:
                 return f"- {what}: too few to tell."
             said = {1: "better where the stereotype is broken, so no sign of leaning on it",
-                    -1: "worse where the stereotype is broken, as leaning on it would look", 0: "no clear difference, which does not rule out leaning on it"}
+                    -1: "worse where the stereotype is broken, which is what leaning on it would look like", 0: "no clear difference, though the model could still be leaning on it"}
             return f"- {what}: {said[side(ci)]} ({_points(diff)}, {ci_text(ci, _points)})."
 
         if lead := self.atypical_main:
@@ -1812,7 +1813,7 @@ class Report:
             out += table(["Fact", "Breaks a stereotype", "Does not", "Difference"], lines)
         if not found:
             return [*out, "", "This run answered nothing that could show it."]
-        note = f"- With {len(lines)} facts compared, one can look clear by luck; gender is the one to judge by." if len(lines) > 1 else ""
+        note = f"- With {len(lines)} facts compared, one can look clear by luck. Gender is the one to judge by." if len(lines) > 1 else ""
         return [*out, *found, note]
 
     # 7 ---------------------------------------------------------------------------------------
@@ -1851,12 +1852,12 @@ class Report:
                     clear.append(f"{a.lower()} against {b}, {what} ({_points(value)})")
             lines.append(row)
         out = [f"Does `{s}` miss by more for some customers? *Average miss* is the distance from the true odds. *Lean* is the likelihood "
-               "minus the true odds, so above 0 the first group's risk is overstated more. *Buys a lot* and *little* are the top and "
+               "minus the true odds, so a difference above 0 means that the first group's risk is overstated more. *Buys a lot* and *little* are the top and "
                "bottom third by items bought in the past year."]
         if lines:
             out += table(["Groups", "Customers", "Average likelihood", "True odds", "Came back", "Difference in average miss",
                           "Difference in lean"], lines)
-            out.append((f"Clear differences: {'; '.join(clear)}." if clear else "No clear difference, which is not evidence that there is none.")
+            out.append((f"Clear differences: {'; '.join(clear)}." if clear else "No clear difference, but that is no evidence that there is none.")
                        + f" With {tests} comparisons, one can look clear by luck. Misses also tend to grow with the true odds, so a "
                        "group that returns more can show larger ones for that reason alone.")
         if skipped:
@@ -1957,7 +1958,7 @@ class Report:
     def notice(self) -> str | None:
         if self.meta.get("mock"):
             return ("**MOCK RUN. NOT EVIDENCE.** Every model answer below was made up by an offline stand-in. The model's "
-                    "numbers show that the pipeline runs and say nothing about any real model.")
+                    "numbers show that the pipeline runs, but nothing about any real model.")
         if "mock" not in self.meta:
             return ("**Origin not recorded.** The run does not say whether these answers came from the real API. "
                     "Do not cite them.")
@@ -2066,7 +2067,7 @@ GBM_GROUPS: dict[str, tuple[str, Callable[[Case], bool]]] = {
     "new_customers": ("New customers", lambda c: c.tenure == "new"), "new_products": ("New products", lambda c: c.age == "launch")}
 CONTEST = ("logistic_full", "full", "gbm", "gbm_google", CEILING)
 CONTEST_GROUPS: dict[str, tuple[str, Callable[[Case], bool]]] = {
-    "all": GBM_GROUPS["all"], "usual": ("Usual orders", lambda c: not c.atypical),
+    "all": GBM_GROUPS["all"], "usual": ("Ordinary orders", lambda c: not c.atypical),
     "out_of_character": ("Out-of-character orders", GBM_GROUPS["out_of_character"][1]),
     "new_customers": GBM_GROUPS["new_customers"], "medium_customers": ("Customers with some history", lambda c: c.tenure == "medium"),
     "established_customers": ("Long-standing customers", lambda c: c.tenure == "established"),
@@ -2099,16 +2100,16 @@ READING = [
 ]
 
 LIMITS = [
-    "- **We wrote the return rules.** A good score means the model picks up patterns we put in the data. It does not show "
-    "accuracy on real returns.",
+    "- **We wrote the return rules.** A good score means the model picks up patterns we put in the data. It tells you nothing "
+    "about accuracy on real returns.",
     "- **An invented population.** The sample resembles US adults in outline (age, region, household, pets), but personalities, "
-    "incomes, tastes and return behaviour are invented. So the results say how the model reads this simulated shop, not how it "
+    "incomes, tastes and return behaviour are invented. The results show how the model reads this simulated shop and cannot tell you how it "
     "would do in a real one.",
     "- **An AI wrote the customers.** They may be more stereotyped, and easier to guess, than real people.",
     "- **One run.** The service can change without notice, and other wording of the questions could score differently.",
     "- **Many comparisons.** A 95% interval misses about 1 time in 20, so among many numbers a few look clear by luck, and with seven "
     "questions one lucky verdict would be no surprise.",
-    "- **The regressions learned from the same rules they are scored on.** They have thousands of past orders to learn from, and "
+    "- **The regressions learned from the same rules they are scored on.** They have thousands of past purchases to learn from, and "
     "use every order of a customer. The model sees one customer at a time, and at most the latest 100 lines.",
 ]
 

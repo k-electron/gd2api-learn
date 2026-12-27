@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>gd2api-learn findings</title>
-<meta name="description" content="Which orders will come back? What we found when a regression, Google's Gemini Decisions API, a GBM, and the GBM with Google's answers all tried to say, in an invented online shop.">
+<meta name="description" content="Which orders will come back? What we found when a regression, Google's Gemini Decisions API, a GBM, and the GBM combined with Google's answers rated the orders of an invented online shop.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap">
 <style>
@@ -188,8 +188,6 @@
   .apart dt { font-weight: 800; }
   .apart dd { margin: 0; }
   @media (min-width: 760px) { .apart { grid-template-columns: repeat(3, 1fr); } }
-  .limits { margin: 0 0 16px; padding: 0; list-style: none; }
-  .limits li { padding: 8px 0; border-top: 1px solid var(--line); max-width: 68ch; }
 
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
   summary::before { content: "+"; width: 1.2em; flex: none; }
@@ -219,7 +217,7 @@
   <div class="top">
     <div>
       <h1>Four ways to predict a return: what we found</h1>
-      <p class="lede">Which orders will come back? We asked a regression, Google’s Decisions API (<code>gemini-decision-2</code>), a GBM, and the GBM with Google’s answers added. The shop is invented, so we know the true odds of all 900 test orders.</p>
+      <p class="lede">Which orders will come back? We put the question to a regression, Google’s Decisions API (<code>gemini-decision-2</code>), a GBM, and the GBM with Google’s answers added. The shop is invented, so we know the true odds for all 900 test orders.</p>
     </div>
     <nav aria-label="Pages"><a href="results.html">See the results and charts</a><a href="index.html">How the test works</a></nav>
   </div>
@@ -227,23 +225,23 @@
 <main>
 <section id="short">
   <h2>The short answer</h2>
-  <p class="say">Without training, Google ranks ordinary orders, about 97% of this shop’s, by risk about as well as a GBM that learned from 2,000 to 4,000 past purchases. With all 16,019, the GBM and the regression are both
+  <p class="say">About 97% of this shop’s orders are ordinary ones, and without any training on the shop Google ranks them by risk about as well as a GBM that learned from 2,000 to 4,000 past purchases. With all 16,019 to learn from, the GBM and the regression are both
     clearly ahead there. Adding Google to the GBM brought no gain that we could measure.</p>
   <div class="both-sides">
     <div>
-      <h3>No surprise: Google is not ahead</h3>
-      <p>Predicting an outcome from a table, with thousands of past cases to learn from, is home ground for a GBM (gradient boosted decision trees). Even a regression, with one weight per column, does well.</p>
+      <h3>Why Google isn’t ahead</h3>
+      <p>Predicting an outcome from a table with thousands of past cases is what a GBM (gradient boosted decision trees) is made for, and even a regression, with one weight per column, does well at it. So it’s no surprise that Google doesn’t win here.</p>
     </div>
     <div>
-      <h3>Google’s strength: it needs no training here</h3>
-      <p>No labelled past purchases, no training pipeline. With only 500 to learn from, both trained models ranked orders clearly worse. At telling which orders really came back, the lead was smaller.</p>
+      <h3>What Google offers instead</h3>
+      <p>It gets close without labelled past purchases or a training pipeline. When we gave the trained models only 500 purchases to learn from, both ranked orders clearly worse than Google. Its lead was smaller at telling which orders really came back.</p>
     </div>
   </div>
-  <p><b>“No training” is not “no data work”.</b> Our code put return rates and counts from the shop’s history into every request. Without the product’s record, Google falls well behind.</p>
+  <p>You still have to prepare the data. Our code put return rates and counts from the shop’s history into every request, and without the product’s record Google falls well behind.</p>
 </section>
 <section id="contest">
   <h2>The four side by side</h2>
-  <p>The <b>ranking score</b> says how well each one sorts orders from safe to risky: 0 is guessing, 1 is the exact order of the true odds.</p>
+  <p>The <b>ranking score</b> says how well each one sorts orders from safe to risky. Guessing scores 0, and the exact order of the true odds scores 1.</p>
 <div class="pair">
 <div class="zoom"><h3>All 900 test orders</h3>
   <div class="bar"><span class="name"><span class="who"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><span>Regression<small>learned from 16,019</small></span></span></span><span class="plot"><span class="at" style="left:44.5%"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><b>0.74</b></span></span></div>
@@ -260,14 +258,14 @@
   <div class="ends" aria-hidden="true"><span>0.83</span><span>0.89</span></div>
 </div>
 </div>
-  <p><small>Magnified: each scale shows only a small part of 0 to 1. Differences this small can be luck; the next sections tell which are not.</small></p>
-  <p>The other 297 are <b>odd orders</b>: the product suits neither the customer nor anyone they buy for. They are a third of our test, but only about 3% of the shop’s orders.</p>
-  <p><b>In practice:</b> of the tenth of orders that Google rated riskiest, 48% came back, against 18% of all orders.</p>
+  <p><small>Each scale shows only a small part of the range from 0 to 1. Differences this small can be luck; the sections below say which ones are clear.</small></p>
+  <p>The other 297 are <b>odd orders</b>, where the product suits neither the customer nor anyone they buy for. They make up a third of our test but only about 3% of the shop’s orders.</p>
+  <p>Of the tenth of orders that Google rated riskiest, 48% came back, against 18% of all orders.</p>
 </section>
 <section id="curve">
   <h2>How many past purchases does a trained model need?</h2>
-  <p>We trained both models again on smaller samples. By ranking score, Google was clearly ahead of the GBM up to 500 past purchases, and of the regression up to 1,000. On average the GBM caught up between 4,000 and
-    8,000, the regression between 8,000 and 16,019. On ordinary orders alone it took about half as many: 2,000 to 4,000 for the GBM, 4,000 to 8,000 for the regression.</p>
+  <p>We trained both models again on smaller samples. By ranking score, Google was clearly ahead of the GBM up to 500 past purchases, and of the regression up to 1,000. On average the GBM caught up somewhere between 4,000 and
+    8,000, and the regression between 8,000 and 16,019. On ordinary orders alone they needed about half as many: 2,000 to 4,000 for the GBM and 4,000 to 8,000 for the regression.</p>
   <div class="curve" role="img" aria-label="Ranking score by number of past purchases learned from. Regression: 0.41 with 100, 0.44 with 200, 0.56 with 500, 0.61 with 1,000, 0.68 with 2,000, 0.72 with 4,000, 0.73 with 8,000, 0.74 with 16,019. GBM: 0.54 with 100, 0.57 with 200, 0.66 with 500, 0.69 with 1,000, 0.71 with 2,000, 0.73 with 4,000, 0.74 with 8,000, 0.74 with 16,019. Google scores 0.73 with none. The product’s past return rate scores 0.68.">
     <div class="plane">
     <div class="grid" style="top:0%"><span>0.8</span></div><div class="grid" style="top:25%"><span>0.7</span></div><div class="grid" style="top:50%"><span>0.6</span></div><div class="grid" style="top:75%"><span>0.5</span></div><div class="grid" style="top:100%"><span>0.4</span></div>
@@ -282,15 +280,15 @@
     <div class="sizes"><span style="left:0.00%">100</span><span style="left:31.70%">500</span><span style="left:45.36%">1,000</span><span style="left:72.67%">4,000</span><span style="left:100.00%">16,019</span></div>
     <p class="axis">Past purchases the models learned from</p>
   </div>
-  <p>The product’s past return rate needs no training, and it scored higher than a GBM that had learned from 500. Beat that first; Google does.</p>
-  <p><b>What limits this:</b> Google and the models all had return rates from the shop’s full sales record, so this is not a shop without records. At telling which orders really came back, Google’s
-    clear lead over the GBM ends at 100. We added this last, with its plan fixed before the training. In another shop the lines will cross elsewhere.</p>
+  <p>The flat grey line is the product’s past return rate, used as a prediction by itself. It needs no training, and it still scored higher than a GBM that had learned from 500 purchases, so it’s the first thing a model has to beat. Google does beat it.</p>
+  <p>Google and the models all had return rates from the shop’s full sales record, so this doesn’t show what happens in a shop without records. At telling which orders really came back, Google’s
+    clear lead over the GBM ends at 100 past purchases. We added this test last, with its plan fixed before the training. In another shop the lines will cross elsewhere.</p>
   <p class="more"><a href="results.html#curve">Explore the curve</a></p>
 </section>
 <section id="gbm">
-  <h2>Google against fully trained models</h2>
-  <p>On all orders together, Google scores slightly lower, and luck could explain it: both comparisons are undecided. On ordinary and on odd orders
-    taken separately, it is clearly behind both models. The gap is small.</p>
+  <h2>Google against the fully trained models</h2>
+  <p>On all orders together Google scores slightly lower, by so little that luck could explain it, and both comparisons are undecided. On ordinary and on odd orders
+    taken separately it is clearly behind both models, though the gap is small.</p>
 <div class="forest">
   <p class="grp">All 900 orders</p>
   <div class="wh"><span class="name"><span class="who"><span>against the regression</span></span></span><span class="plot" aria-hidden="true"><i style="left:47.6%;width:31.8%"></i><span class="at" style="left:63.1%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.004<small>unclear</small></span></div>
@@ -306,9 +304,9 @@
   <div class="wh"><span class="name"><span class="who"><span>against the GBM</span></span></span><span class="plot" aria-hidden="true"><i style="left:52.2%;width:27.2%"></i><span class="at" style="left:65.4%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">−0.001<small>unclear</small></span></div>
   <div class="scale" aria-hidden="true"><span>← Google behind</span><span>ahead →</span></div>
 </div>
-  <p><small>The dot is Google’s score minus the other model’s. The line is the plausible range (95%); where it does not touch the upright line, the difference is clear. * Measured as how often a returned order is rated above a kept one.</small></p>
-  <h3>Why the total hides it</h3>
-  <p>On odd orders, the true odds of a return average about 40%, and all four say about 20%. All four underrate these orders equally, which blurs small differences.</p>
+  <p><small>The dot is Google’s score minus the other model’s, and the line is the plausible range (95%). Where it does not touch the upright line, the difference is clear. * Measured as how often a returned order is rated above a kept one.</small></p>
+  <h3>Why the gap fades in the total</h3>
+  <p>On odd orders the true odds of a return average about 40%, but all four say about 20%. Because they all underrate these orders by about the same amount, small differences between them blur once everything is added together.</p>
 <div class="bars ">
   <div class="bar"><span class="name"><span class="who"><svg class="mark reg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-reg"/></svg><span>Regression</span></span></span><span class="track"><i class="reg" style="--w:0.4421"></i><b>20%</b></span></div>
   <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API</span></span></span><span class="track"><i class="api" style="--w:0.4541"></i><b>20%</b></span></div>
@@ -316,34 +314,34 @@
   <div class="bar"><span class="name"><span class="who"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-both"/></svg><span>GBM + Google</span></span></span><span class="track"><i class="both" style="--w:0.4391"></i><b>20%</b></span></div>
   <div class="bar"><span class="name"><span class="who"><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg><span>True odds</span></span></span><span class="track"><i class="odds" style="--w:0.8833"></i><b>40%</b></span></div>
 </div>
-  <p>That they come back more often is our own rule in the simulator. No request states it, and past purchases hold few cases to learn it from.</p>
-  <h3>How firm is this?</h3>
-  <p>We set seven questions before the first run. Six hold up; the one about the regression is undecided. Two about the GBM were added later, with their marks fixed before
-    any GBM was trained; both are undecided. We split the orders after the planned test, and among many such comparisons a few can look clear by luck.</p>
+  <p>That odd orders come back more often is a rule we wrote into the simulator. No request states it, and past purchases hold few cases to learn it from.</p>
+  <h3>How sure are we?</h3>
+  <p>We set seven questions before the first run. Six of them hold up, and the one about the regression is undecided. Two more about the GBM came later, with their marks fixed before
+    any GBM was trained, and both are undecided. The split into ordinary and odd orders came after the planned test, and among many such comparisons a few can look clear by luck.</p>
 </section>
 <section id="adding">
   <h2>Does adding Google help the GBM?</h2>
-  <p>We measured no gain: the ranking score changed by +0.0006. A modest gain or loss is not excluded: a small regression learned how far to trust each of the two from only 3,000 past
+  <p>We measured no gain: the ranking score changed by +0.0006. That doesn’t exclude a modest gain or loss. A small regression learned how far to trust each of the two from only 3,000 past
     purchases, and others could have taught it something else. On ordinary orders the change was +0.006, which could be luck for the same reason.</p>
 <div class="forest one">
   <div class="wh"><span class="name">Combined by the small regression</span><span class="plot" aria-hidden="true"><i style="left:62.9%;width:8.5%"></i><span class="at" style="left:67.2%"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16"><use href="#m-both"/></svg></span></span><span class="val">+0.0006<small>luck of the test orders only</small></span></div>
   <div class="wh"><span class="name">The same, with other past purchases to learn from</span><span class="plot" aria-hidden="true"><i style="left:16.7%;width:75.0%"></i></span><span class="val">about 0<small>about −0.06 to +0.03</small></span></div>
-  <div class="wh"><span class="name">Plain 50/50 average, tried in hindsight</span><span class="plot" aria-hidden="true"><i style="left:67.1%;width:16.2%"></i><span class="at" style="left:75.0%"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16"><use href="#m-both"/></svg></span></span><span class="val">+0.010<small>a hint, not a finding</small></span></div>
+  <div class="wh"><span class="name">Plain 50/50 average, tried in hindsight</span><span class="plot" aria-hidden="true"><i style="left:67.1%;width:16.2%"></i><span class="at" style="left:75.0%"><svg class="mark both" width="16" height="16" viewBox="0 0 16 16"><use href="#m-both"/></svg></span></span><span class="val">+0.010<small>only a hint</small></span></div>
   <div class="scale" aria-hidden="true"><span>← worse than the GBM</span><span>better →</span></div>
 </div>
-  <p><b>A hint, found in hindsight:</b> simply averaging the two ranked the test orders slightly better than the GBM alone. On actual returns that was not clear, and on
-    past purchases it did slightly worse. It needs a fresh test.</p>
+  <p>Simply averaging the two ranked the test orders slightly better than the GBM alone, but we only tried that in hindsight. On actual returns the difference was not clear, and on
+    past purchases the average did slightly worse, so it needs a fresh test.</p>
 </section>
 <section id="google">
-  <h2>What makes Google’s answers good or bad</h2>
-  <p>The regression and the GBM only learned to predict returns, so most of these questions went to Google alone. In 14 small tests before the shop, its model was strong at single-step judgments and weak at
-    logic in several steps. See <a href="https://github.com/k-electron/gd2api-learn/blob/main/docs/findings.md">what they found</a>, or try the API yourself in <a href="https://github.com/k-electron/gd2api-learn#use">ten short lessons</a> (<code>gd2 learn</code>).</p>
+  <h2>A closer look at Google’s answers</h2>
+  <p>Most of these questions went to Google alone, since the regression and the GBM only learned to predict returns. Before the shop we also ran 14 small tests, in which its model was strong at single-step judgments and weak at
+    logic in several steps. You can read <a href="https://github.com/k-electron/gd2api-learn/blob/main/docs/findings.md">what they found</a>, or try the API yourself in <a href="https://github.com/k-electron/gd2api-learn#use">ten short lessons</a> (<code>gd2 learn</code>).</p>
   <div class="news holds_up" id="good">
-    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg><span>Good</span></h3>
+    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-9"/></svg><span>Where Google holds up</span></h3>
     <ul>
       <li>
         <div><h4>It makes use of the facts you send</h4>
-        <p>The more of the shop’s history a request held, the better it ranked. At telling which orders really came back, the product’s track record clearly helped; for the customer’s past orders alone we saw no gain.</p></div>
+        <p>The more of the shop’s history a request held, the better Google ranked. The product’s track record also clearly helped at telling which orders really came back. For the customer’s past orders alone we saw no gain there.</p></div>
         <div><p class="mini">Ranking score, by what the request held</p>
 <div class="bars ">
   <div class="bar"><span class="name">The order alone</span><span class="track"><i class="api" style="--w:0.5184"></i><b>0.52</b></span></div>
@@ -354,8 +352,8 @@
       </li>
       <li>
         <div><h4>Its likelihoods mean what they say</h4>
-        <p>On average it was off by 1.4 points; the pass mark was 5. The other three were off by 1.1 to 1.3. What really came back scatters more, as outcomes are partly luck. This holds for the shop’s usual mix,
-          not for odd orders.</p></div>
+        <p>On average it was off by 1.4 points, where the pass mark was 5. The other three were off by 1.1 to 1.3. What really came back scatters more, because outcomes are partly luck. All of this holds for the shop’s usual mix of orders,
+          but not for odd ones.</p></div>
         <div><p class="mini">Orders grouped by what Google said</p>
 <div class="dumb three">
   <div class="db head"><span></span><span></span><span><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg>said</span><span><svg class="mark odds" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-odds"/></svg>true</span><span><svg class="mark back" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-back"/></svg>back</span></div>
@@ -368,8 +366,8 @@
       </li>
       <li>
         <div><h4>It spots odd orders</h4>
-        <p>Two customers order the same product, and it suits only one. On the 99 hard pairs Google beat a simple rule. The lead could be as small as 1 point.</p>
-        <p>Customers who break a stereotype did not confuse it here: 99% right, against 97% for the rest.</p></div>
+        <p>We showed it two customers ordering the same product, which suits only one of them. On the 99 hard pairs Google beat a simple rule, though the lead could be as small as 1 point.</p>
+        <p>Customers who break a stereotype did not confuse it here: it got 99% of those pairs right, against 97% of the rest.</p></div>
         <div><p class="mini">Picked the odd order</p>
 <div class="bars ">
   <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API</span></span></span><span class="track"><i class="api" style="--w:0.9596"></i><b>96%</b></span></div>
@@ -379,8 +377,8 @@
       </li>
       <li>
         <div><h4>It copes with new customers and new products</h4>
-        <p>Its likelihoods still mean what they say there, and for new versions of older products. With long-standing customers, though, it ranks clearly behind the GBM.</p>
-        <p>By category it is mixed: clearly behind the GBM for Baby &amp; Kids, clearly ahead for Beauty &amp; Health. In such small groups a few look clear by luck.</p></div>
+        <p>Its likelihoods still mean what they say there, and for new versions of older products too. With long-standing customers, though, it ranks clearly behind the GBM.</p>
+        <p>Categories vary: it is clearly behind the GBM for Baby &amp; Kids and clearly ahead for Beauty &amp; Health. In groups this small, a few can look clear by luck.</p></div>
         <div><p class="mini">Google’s ranking score minus the GBM’s</p>
 <div class="forest" style="--zero:64.71%">
   <div class="wh"><span class="name">New customers</span><span class="plot" aria-hidden="true"><i style="left:55.3%;width:42.2%"></i><span class="at" style="left:75.2%"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16"><use href="#m-api"/></svg></span></span><span class="val">+0.018<small>unclear</small></span></div>
@@ -392,11 +390,11 @@
     </ul>
   </div>
   <div class="news falls_short" id="bad">
-    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg><span>Bad</span></h3>
+    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg><span>Where Google falls short</span></h3>
     <ul>
       <li>
-        <div><h4>It sees that an order is odd, but hardly rates it riskier</h4>
-        <p>It notices the mismatch, but its likelihood of a return barely moves. The trained models miss this too.</p></div>
+        <div><h4>It hardly rates odd orders as riskier</h4>
+        <p>It notices that the product doesn’t suit the customer, but its likelihood of a return barely moves. The trained models miss this too.</p></div>
         <div><p class="mini">Rise in points when the same product goes to a customer it does not suit</p>
 <div class="bars ">
   <div class="bar"><span class="name"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg><span>Google’s API</span></span></span><span class="track"><i class="api" style="--w:0.05519"></i><b>+1.5</b></span></div>
@@ -405,8 +403,8 @@
       </li>
       <li>
         <div><h4>It guesses income and life events badly</h4>
-        <p>Always giving the commonest answer would be right more often. Google claimed a life event for 54% of customers; 23% had one. It guesses pets well.</p>
-        <p>It got gender right for only 56% of customers who break a stereotype, against 78% of the rest. Leaning on stereotypes would look like this.</p></div>
+        <p>For these two, always giving the commonest answer would be right more often. Google claimed a life event for 54% of customers, when 23% had one. It does guess pets well.</p>
+        <p>It got gender right for only 56% of customers who break a stereotype, against 78% of the rest, which is what leaning on stereotypes would look like.</p></div>
         <div><p class="mini">How often its guess is right</p>
         <p class="key"><span class="who"><svg class="mark api" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-api"/></svg>Google</span><span class="who"><svg class="mark plain" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#m-tick"/></svg>Always the commonest answer</span></p>
 <div class="dumb g">
@@ -421,11 +419,11 @@
     </ul>
   </div>
   <div class="news undecided" id="mixed">
-    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg><span>Mixed</span></h3>
+    <h3><svg class="icon" width="24" height="24" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12"/></svg><span>Mixed result</span></h3>
     <ul>
       <li>
         <div><h4>A yes/no question beat a risk score</h4>
-        <p>We asked for the risk both ways. For a single order, the yes/no likelihood came closer to the true odds. At telling returned orders from kept ones, there was no clear difference.</p></div>
+        <p>We asked for the risk both ways. For a single order, the yes/no likelihood came closer to the true odds. At telling returned orders from kept ones there was no clear difference.</p></div>
         <div><p class="mini">Average distance from the true odds <small>shorter is better</small></p>
 <div class="bars ">
   <div class="bar"><span class="name">Yes/no likelihood</span><span class="track"><i class="api" style="--w:0.5308"></i><b>7 points</b></span></div>
@@ -437,38 +435,29 @@
 </section>
 <section id="build">
   <h2>If you want to build with this</h2>
-  <p>A rule of thumb from this one shop, by the number of past cases whose outcome you know:</p>
+  <p>Going by this one shop, the choice depends on how many past cases you have whose outcome you know:</p>
   <ul class="rule">
     <li class="api"><b>Up to about 500</b>Google did better</li>
     <li><b>In between</b>Test both</li>
     <li class="gbm"><b>From about 8,000</b>Train a model</li>
   </ul>
-  <p>This goes by ranking score; on what really came back, Google’s lead ended sooner. A GBM needed fewer past cases than a regression. If you do not want to build and maintain a model, Google is worth a test at any size:</p>
-  <ul class="limits">
-    <li><b>Send the product’s track record, and figures you have computed.</b> The figures clearly helped on one of two measures, on 300 orders.</li>
-    <li><b>For a likelihood, ask yes or no,</b> not for a score.</li>
-    <li><b>Ask separately whether an order is odd.</b></li>
-    <li><b>JSON or XML: no clear difference.</b> Our XML used about a third more input tokens.</li>
-  </ul>
+  <p>This rule of thumb goes by ranking score; on what really came back, Google’s lead ended sooner. A GBM needed fewer past cases than a regression. If you’d rather not build and maintain a model, Google is worth a test at any size.</p>
+  <p>Send it the product’s track record, along with figures you have computed yourself. Those figures clearly helped on one of two measures, on 300 orders. When you want a likelihood, ask a yes/no question instead of asking for a score, and if you want to know whether an order is odd, ask that separately. We saw no clear difference between JSON and XML, though our XML used about a third more input tokens.</p>
 </section>
 <section id="limits">
-  <h2>What this does not show</h2>
-  <ul class="limits">
-    <li><b>How it would go in a real shop, or on other tables.</b> The shop is invented, we wrote the rules for returns, and an AI wrote the customers.</li>
-    <li><b>How a GBM does on tables in general.</b> Our rules are mostly sums of effects, which suits a regression.</li>
-    <li><b>That it would come out the same again.</b> The test orders were run once.</li>
-  </ul>
+  <h2>Limits</h2>
+  <p>The shop is invented. We wrote the rules for returns and an AI wrote the customers, so a real shop, or another kind of table, could turn out differently. Our rules are mostly sums of effects, which suits a regression, so this isn’t a verdict on GBMs in general either. And we ran the test orders only once, so we can’t say that it would come out the same again.</p>
   <dl class="apart">
     <div><dt>What Google claims</dt><dd>Its probabilities are “calibrated”, and an answer takes 120 to 170 ms.</dd></div>
-    <div><dt>What we measured</dt><dd>Well calibrated on this shop’s usual mix. All 4,500 requests were answered, half of them within 166 to 256 ms, network included.</dd></div>
-    <div><dt>What is not disclosed</dt><dd>How the model is built, what it was trained on and how it is calibrated. So we can say what it did, not why.</dd></div>
+    <div><dt>What we measured</dt><dd>Its probabilities were well calibrated on this shop’s usual mix. All 4,500 requests were answered, half of them within 166 to 256 ms, network included.</dd></div>
+    <div><dt>What is not disclosed</dt><dd>How the model is built, what it was trained on and how it is calibrated. That leaves us able to say what it did, but not why.</dd></div>
   </dl>
 </section>
 <section id="numbers">
   <h2>The numbers behind this page</h2>
   <details>
     <summary>All differences, with their plausible ranges</summary>
-    <p>Each difference is the first minus the second. The plausible range is a 95% interval. For the smaller samples, it also counts the luck of which past purchases were drawn. We say “clearly” only when it excludes no difference. “Ranking” is the rank correlation with the true odds, the measure we chose before the run. “Real returns” is AUROC: how often a returned order
+    <p>Each difference is the first minus the second, and the plausible range is a 95% interval. For the smaller samples, it also counts the luck of which past purchases were drawn. A difference is “clear” only when the range excludes zero. “Ranking” is the rank correlation with the true odds, the measure we chose before the run. “Real returns” is AUROC: how often a returned order
       is rated above a kept one, where 0.5 is guessing.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="The numbers behind this page"><table>
       <thead><tr><th scope="col">Comparison</th><th scope="col">Difference</th><th scope="col">Plausible range</th></tr></thead>
@@ -551,14 +540,14 @@
     <p>§ With other past purchases to learn from drawn too, about −0.008 to +0.011.</p>
     <p>† Tried in hindsight. On the 3,000 past purchases, the average had a log loss of 0.339, the GBM alone 0.338; lower is better.</p>
     <p>‡ Averages over 20 random samples of each size. With 1,000 past purchases, Google and the GBM are too close to call. The GBM’s settings were chosen anew for each sample, so with the full history it scores 0.743 here and 0.746 elsewhere on this page.</p>
-    <p>Most numbers come from <a href="results.json">the data of the results page</a>. Computed for this page from the same answers: the wider range (*), the average of the two (†), the range for GBM + Google on ordinary orders (§), the averages for odd orders, where every order counts alike, the check that
+    <p>Most numbers come from <a href="results.json">the data of the results page</a>. The rest we computed from the same answers: the wider range (*), the average of the two (†), the range for GBM + Google on ordinary orders (§), the averages for odd orders, where every order counts alike, the check that
       the shared mistake blurs the gap (corrected for all, −0.014 against the GBM becomes −0.022), how often Google claimed a life event, and the answer times.</p>
   </details>
   <details>
     <summary>Were the pass marks fixed in advance?</summary>
-    <p>For the seven questions yes, before the full run, and no mark changed after it started. Before it, we sharpened the marks for questions 1, 5, 6 and 7. The new mark for
+    <p>For the seven questions, yes. They were fixed before the full run, and no mark changed after it started. Earlier we had sharpened the marks for questions 1, 5, 6 and 7. The new mark for
       question 7 is easier than the first one, which even a perfect model would have failed.</p>
-    <p>When about a tenth of the results were in, a review corrected how some plausible ranges are computed, and set a minimum number of pairs for
+    <p>When about a tenth of the results were in, we corrected how some plausible ranges are computed and set a minimum number of pairs for
       question 5. Both can only make a pass harder.</p>
     <p>For the two questions about the GBM, we made the marks stricter once, before it scored any test order.</p>
     <p><a href="https://github.com/k-electron/gd2api-learn/blob/main/docs/shop-goals.md">The pass marks</a> list every change with its date.</p>
@@ -566,6 +555,6 @@
 </section>
 </main>
 <nav aria-label="Next"><a href="results.html">See the results and charts</a><a href="index.html">How the test works</a></nav>
-<footer><p>The numbers on this page are frozen to one run: <code>live-shop-20261225-230122</code>, 25 to 26 December 2026 (UTC), 4,500 of 4,500 requests answered. GBM + Google also uses <code>live-shop-past-20261226-054349</code>, 26 December 2026, 3,000 of 3,000 past purchases answered.</p></footer>
+<footer><p>This page describes one run, <code>live-shop-20261225-230122</code> of 25 to 26 December 2026 (UTC), with 4,500 of 4,500 requests answered. GBM + Google also uses <code>live-shop-past-20261226-054349</code>, 26 December 2026, 3,000 of 3,000 past purchases answered.</p></footer>
 </body>
 </html>

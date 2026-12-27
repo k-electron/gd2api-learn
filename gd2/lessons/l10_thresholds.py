@@ -88,16 +88,16 @@ def run(client):
         {probs[i]:.3f} x {fn} = {probs[i] * fn:.2f}.
     """)
 
-    ui.heading("The catch: calibration")
+    ui.heading("Calibration")
     ui.say("""
         The formula is only as good as the probabilities. It assumes that of all messages scored
-        0.1, about 10% really are hazards. Google says the model is calibrated. Nothing in this
-        lesson tests that: these are five messages, and the middle ones have no agreed answer.
+        0.1, about 10% really are hazards. Google says the model is calibrated. This lesson
+        cannot test that with five messages, and the middle ones have no agreed answer anyway.
     """)
     ui.bullets(
         """To see whether calibration held on this repo's synthetic data, run `gd2 eval` and read
         report.md in the run's folder under runs/.""",
-        """Good calibration there does not promise it on your data. Label a sample of your own and
+        """Good calibration there does not guarantee it on your data. Label a sample of your own and
         check, especially near your threshold.""",
         """Google says thresholds must be tuned again when moving from Decision 1. Expect the same
         whenever the model or your wording changes.""",

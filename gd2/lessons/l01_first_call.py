@@ -31,10 +31,10 @@ def run(client):
     )
     ui.bars((k, a["noul"], "P(yes)") for k, a in answers.items())
 
-    ui.heading("P(yes) is not confidence")
+    ui.heading("P(yes) and confidence")
     ui.say("""
         For yes/no questions Google documents confidence as max(p, 1 - p). So a very low P(yes)
-        should come with a HIGH confidence: the model is sure the answer is no.
+        should come with a HIGH confidence, because the model is sure the answer is no.
     """)
     for key, a in answers.items():
         want = max(a["noul"], 1 - a["noul"])

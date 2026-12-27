@@ -145,6 +145,6 @@ def run(client):
         position, and this test cannot tell them apart.
     """)
     ui.say("""
-        Use option keys that say what they mean, and treat renaming one as a change to test again.
-        One example per claim is a demonstration, not proof.
+        Use option keys that say what they mean, and test again whenever you rename one. We tried only
+        one example per claim, so none of this is proof.
     """)

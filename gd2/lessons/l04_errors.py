@@ -79,13 +79,13 @@ def run(client):
     )
     if any(s == 200 for _, s in results):
         ui.say("""
-            An accepted request is the worse outcome: a mistake the server does not report can
-            quietly change your results. Check those requests in your own code.
+            It is worse when a bad request is accepted, because a mistake the server does not report
+            can quietly change your results. Check those requests in your own code.
         """)
     other = sorted({s for _, s in results} - {200, 400})
     if other:
         ui.say(f"""
-            Status {', '.join(map(str, other))} is not a verdict on the request itself. 429 means a
+            Status {', '.join(map(str, other))} says nothing about the request itself. 429 means a
             rate limit, 5xx means trouble at the server, and 0 means no reply arrived. Run the lesson again later.
         """)
     ui.bullets(

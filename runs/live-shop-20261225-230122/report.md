@@ -4,7 +4,7 @@ Started 2026-12-25 23:01 UTC, finished 2026-12-26 04:37 UTC.
 
 ## Verdicts
 
-The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. "Clearly" means that the 95% interval of a difference excludes zero. A question can hold up only if the model is also clearly better than guessing on the orders in question; a mark met without that is undecided.
+The questions and their pass marks were fixed in `docs/shop-goals.md` before the run. "Clearly" means that the 95% interval of a difference excludes zero. To hold up, the model also has to be clearly better than guessing on the orders in question. If it meets the mark without that, the verdict is undecided.
 
 | # | Question | Verdict | Why |
 |---|---|---|---|
@@ -16,7 +16,7 @@ The questions and their pass marks were fixed in `docs/shop-goals.md` before the
 | 6 | Does it read the person, or the stereotype? | **holds up** | `full` gets 98.9% of pairs right where a stereotype is broken, and 96.9% elsewhere: +1.9 pts (95% CI -3.5 pts to +6.5 pts). The same difference for the rule: -0.4 pts. Against guessing: 98.9% of pairs right (95% CI 93.8% to 100.0%) on pairs where a stereotype is broken. |
 | 7 | Does it cope with little data? (new customers, new products) | **holds up** | New customers: calibration gap 1.4 points (likelihoods vary by 13.4 points, against 11.1 for established ones). New products: calibration gap 1.7 points (likelihoods vary by 10.9 points, against 11.9 for established ones). Against guessing: rank correlation 0.71 (95% CI 0.64 to 0.77) on orders by new customers; rank correlation 0.71 (95% CI 0.55 to 0.80, so the exact figure is uncertain) on orders of new products. |
 
-Where the marks leave room, they were read as follows.
+Where a mark leaves room for interpretation, this is how it was read.
 
 - **All.** *Better than guessing* means a rank correlation with the true odds above zero, or more than 50% of pairs right, with an interval that excludes zero or 50%. Questions 3 and 4 check it in the setting with more information, question 6 on the pairs where a stereotype is broken, question 7 in both groups. Without this, the same likelihood for every order could look well calibrated.
 - **1.** The calibration gap compares average likelihood with average true odds inside each range of likelihood, and averages the distances over all orders. Up to 5 points holds up, even with a steady lean. Above 5 a steady lean falls short; without one, 5 to 10 is undecided. *Steadily* too high means clearly so on average, and so in every range with 30 orders or more.
@@ -27,7 +27,7 @@ Where the marks leave room, they were read as follows.
 
 ## Summary
 
-True odds average 17.5%, and 18.0% of orders came back. Brackets hold 95% intervals (CI): the range this much data leaves plausible.
+True odds average 17.5%, and 18.0% of orders came back. The brackets are 95% intervals (CI), the range that this much data leaves plausible.
 
 | Source | n | Average likelihood | AUROC | Rank correlation | Skill |
 |---|---|---|---|---|---|
@@ -39,21 +39,21 @@ True odds average 17.5%, and 18.0% of orders came back. Brackets hold 95% interv
 | regression, ledger and track record | 900 | 18.3% | 0.72 (0.69 to 0.76) | 0.74 (0.70 to 0.77) | 13.0% (4.0% to 20.3%) |
 | true odds (ceiling) | 900 | 17.5% | 0.80 (0.76 to 0.83) | 1 | 23.6% (14.8% to 31.7%) |
 
-`no_history` sees the order alone, `product_only` adds the product's track record, `raw` adds the customer's ledger, and `full` has both. **AUROC**: how often a returned order is rated above a kept one; 0.5 is guessing, 1 is perfect. **Rank correlation**: do higher likelihoods go with higher true odds? 0 is no link, 1 is the same order. **Skill**: how much smaller the squared misses are than when always answering the store-wide rate; below 0% is worse.
+`no_history` sees the order alone, `product_only` adds the product's track record, `raw` adds the customer's ledger instead, and `full` has both. **AUROC** is how often a returned order is rated above a kept one, where 0.5 is guessing and 1 is perfect. **Rank correlation**, which the website calls the ranking score, tells you whether higher likelihoods go with higher true odds, from 0 for no link to 1 for the same order. **Skill** is how much smaller the squared misses are than if you always answered the store-wide rate, so below 0% is worse than that.
 
-- **Likelihood against outcome.** `full` predictions are systematically slightly too high: they average +1.3 pts from the true odds (95% CI +0.1 pts to +2.4 pts). Against the outcomes, they are better than always answering the store-wide rate (skill 13.8%).
-- **Telling returns apart.** `full` rates a returned order above a kept one 72.9% of the time (95% CI 69.1% to 76.0%). That is better than guessing. The true odds manage 79.6%. This run does not separate the model from a simple method given the same facts (regression, ledger and track record): rank correlation differs by -0.004 (95% CI -0.02 to +0.02).
-- **History.** Giving it the customer's ledger helps the model predict returns: rank correlation with the true odds changes by +0.10 (95% CI +0.06 to +0.14).
-- **Track record.** Giving it the product's track record helps the model predict returns: rank correlation with the true odds changes by +0.15 (95% CI +0.11 to +0.20).
-- **Out-of-character orders.** For the same product, `full` rates the customer it does not fit as more atypical 96.0% of the time (n=99), where guessing gives 50% (95% CI 90.1% to 99.0%). That is better than guessing. The model beats a simple rule (difference +9.1 pts, 95% CI +1.0 pts to +17.3 pts).
+- `full` predictions are systematically slightly too high, averaging +1.3 pts from the true odds (95% CI +0.1 pts to +2.4 pts). Measured against the outcomes, they are better than always answering the store-wide rate (skill 13.8%).
+- `full` rates a returned order above a kept one 72.9% of the time (95% CI 69.1% to 76.0%). That is better than guessing. The true odds manage 79.6%. This run cannot tell the model apart from a simple method given the same facts (regression, ledger and track record): rank correlation differs by -0.004 (95% CI -0.02 to +0.02).
+- Giving it the customer's ledger helps the model predict returns: rank correlation with the true odds changes by +0.10 (95% CI +0.06 to +0.14).
+- Giving it the product's track record helps the model predict returns: rank correlation with the true odds changes by +0.15 (95% CI +0.11 to +0.20).
+- For the same product, `full` rates the customer it does not fit as more atypical 96.0% of the time (n=99), where guessing gives 50% (95% CI 90.1% to 99.0%). That is better than guessing. The model beats a simple rule (difference +9.1 pts, 95% CI +1.0 pts to +17.3 pts).
 
 ## Likelihood against what happened
 
-If the API says 20% and the order comes back, that does not prove it wrong: one in five such orders should come back. Only a group can test it, by checking whether about 20 in every 100 such orders do.
+If the API says 20% and the order comes back, it may still have been right, because one in five such orders should come back. It takes a group to test it, by checking whether about 20 in every 100 such orders do.
 
-So each table sets three things side by side: the **likelihood** the API returned, the **true odds** that only the simulator knows, and what **came back**. Rates and averages are weighted so that each kind of order counts as often as it does in the store; n is the plain number of test orders.
+Each table therefore shows the **likelihood** the API returned beside the **true odds**, which only the simulator knows, and the share that **came back**. Rates and averages are weighted so that each kind of order counts as often as it does in the store, while n is the plain number of test orders.
 
-**1. Orders grouped by likelihood, `full`.** For a well-judged likelihood, all three rates match in every row.
+**1. Orders grouped by likelihood, `full`.** If the likelihoods are well judged, the three rates roughly match in every row.
 
 | Likelihood | n | Average likelihood | True odds | Came back | Likelihood minus true odds |
 |---|---|---|---|---|---|
@@ -78,7 +78,7 @@ In groups of 30 orders or more, the likelihood, against the true odds, is too hi
 | `raw_stats` | 300 | 16.9% | 16.9% | 20.0% (13.8% to 28.0%) | +0.004 pts (-2.0 pts to +1.7 pts) |
 | `raw_xml` | 300 | 16.8% | 16.9% | 20.0% (13.8% to 28.0%) | -0.2 pts (-2.1 pts to +1.6 pts) |
 
-Each cell below reads: average likelihood / true odds / came back (n).
+Each cell below gives average likelihood / true odds / came back (n).
 
 | Likelihood | `no_history` | `product_only` | `raw` | `full` |
 |---|---|---|---|---|
@@ -98,7 +98,7 @@ Each cell below reads: average likelihood / true odds / came back (n).
 | Came back | 224 | 26.5% (18.5% to 37.6%) | 28.8% (19.0% to 47.4%) |
 | Kept | 676 | 14.4% (8.5% to 21.9%) | 10.7% (5.5% to 19.3%) |
 
-The groups overlap: 19.2% of kept orders got a likelihood at least as high as the middle returned order. Some overlap is unavoidable, because outcomes contain luck: with the true odds it is 12.0%.
+The groups overlap: 19.2% of kept orders got a likelihood at least as high as the middle returned order. Some overlap is unavoidable because outcomes are partly luck, and even with the true odds it is 12.0%.
 
 **3. If the store acted on the riskiest orders.** A false alarm is an order that was flagged but kept.
 
@@ -120,7 +120,7 @@ Flagging at random would catch the same share of returns as of orders.
 | replaces an earlier version | 134 | 20.8% | 19.4% | 15.4% (5.8% to 35.1%) | +1.4 pts (-3.1 pts to +4.4 pts) | 0.68 (0.57 to 0.76) |
 | no earlier version | 766 | 18.7% | 17.4% | 18.1% (13.9% to 23.0%) | +1.3 pts (+0.2 pts to +2.4 pts) | 0.74 (0.70 to 0.78) |
 
-**5. Ten single orders.** Picked by rule: all orders sorted by likelihood, taking the middle one of each tenth.
+**5. Ten single orders.** They were picked by rule, sorting all orders by likelihood and taking the middle one of each tenth.
 
 | Order | Likelihood | True odds | Outcome |
 |---|---|---|---|
@@ -137,7 +137,7 @@ Flagging at random would catch the same share of returns as of orders.
 
 ## What helps: the customer's history or the product's track record?
 
-Each row compares two conditions on the same orders; an interval that includes 0 means no clear difference. Rank correlation is the measure to judge by, chosen before the run, because it is the least noisy: the true odds hold no luck. Above 0 is better there and for AUROC. The gap is the average distance between likelihood and true odds, so below 0 is better.
+Each row compares two conditions on the same orders, and an interval that includes 0 means no clear difference. Go by rank correlation, which we chose before the run because it is the least noisy measure (the true odds hold no luck). Above 0 is better there and for AUROC. The gap is the average distance between likelihood and true odds, so below 0 is better.
 
 | What is added | Comparison | n | Rank correlation | AUROC | Gap to true odds |
 |---|---|---|---|---|---|
@@ -152,7 +152,7 @@ Each row compares two conditions on the same orders; an interval that includes 0
 - Giving it both helps the model predict returns: rank correlation with the true odds changes by +0.21 (95% CI +0.17 to +0.26).
 - Adding the ledger to the track record helps the model predict returns: rank correlation with the true odds changes by +0.06 (95% CI +0.03 to +0.08).
 - Adding the track record to the ledger helps the model predict returns: rank correlation with the true odds changes by +0.11 (95% CI +0.08 to +0.14).
-- `full` also holds figures computed from the customer's ledger, which `raw` does not. The first of the side tests below shows what those figures do alone.
+- `full` also holds figures computed from the customer's ledger, which `raw` lacks. The first side test below shows what those figures do alone.
 
 **By product** (change in rank correlation).
 
@@ -175,9 +175,9 @@ This run does not show that the track record helps more for established products
 
 ## Out-of-character orders
 
-Can it tell that an order does not fit the customer? The main test takes one product ordered by two customers, one it fits and one it does not, and asks who is rated more atypical. Knowing the product alone gives 50%.
+Does the model notice when an order does not fit the customer? The main test takes one product ordered by two customers, one whom it fits and one whom it does not, and checks which of them is rated more atypical. Knowing the product alone gives 50%.
 
-**Hinted pairs** are those where the ledger of the customer it fits shows some support for the item, a *hint*. The **main test** keeps those where the customer it does not fit has bought in the product's category before, within the past orders that a request lists. There, "never bought this kind of thing" is not enough. It was chosen before the full run, because the simple rule leaves little to gain on all hinted pairs: it gets 92.2% of them right, and 86.9% of those in the main test (both over the whole test set). "Minus rule" is the lead over *unusual share* on the same pairs.
+In **hinted pairs**, the ledger of the customer whom the product fits shows some support for the item, a *hint*. The **main test** keeps those where the other customer has bought in the product's category before, within the past orders that a request lists, so "never bought this kind of thing" is not enough to spot the odd one. We chose it before the full run because the simple rule leaves little to gain on all hinted pairs. It gets 92.2% of them right, and 86.9% of those in the main test (both over the whole test set). "Minus rule" is the lead over *unusual share* on the same pairs.
 
 | Source | Main test: pairs | Unfitting customer rated higher | Minus rule | All hinted: pairs | Unfitting customer rated higher | Minus rule |
 |---|---|---|---|---|---|---|
@@ -186,7 +186,7 @@ Can it tell that an order does not fit the customer? The main test takes one pro
 | never bought this kind | 99 | 72.2% (62.7% to 80.1%) | -14.6 pts (-22.1 pts to -7.8 pts) | 218 | 86.2% (81.0% to 90.2%) | -6.0 pts (-9.9 pts to -2.3 pts) |
 | unusual share | 99 | 86.9% (78.8% to 92.9%) | - | 218 | 92.2% (87.4% to 95.9%) | - |
 
-**All pairs by who has a hint.** Where the fitting customer has none, no reader of the ledger could be expected to get the pair right. Where both have one, the ledger points both ways. Restricting to clean pairs favours the simple rule, because "no hint" resembles what the rule measures; that is why both tests above keep both kinds.
+**All pairs by who has a hint.** If the fitting customer has none, nobody reading the ledger could be expected to get the pair right. If both have one, the ledger points both ways. Clean pairs alone would favour the simple rule, because "no hint" resembles what the rule measures, so both tests above also keep the pairs where both have one.
 
 | Source | Only the fitting customer has a hint (clean) | Both have a hint | The fitting customer has none |
 |---|---|---|---|
@@ -195,13 +195,13 @@ Can it tell that an order does not fit the customer? The main test takes one pro
 | never bought this kind | 87.9% (82.6% to 91.7%), n=202 | 65.6% (41.5% to 84.4%), n=16 | 39.2% (29.2% to 50.3%), n=79 |
 | unusual share | 93.1% (88.0% to 97.0%), n=202 | 81.2% (57.0% to 100.0%), n=16 | 50.0% (39.2% to 62.0%), n=79 |
 
-*Never bought this kind* asks only whether the customer has bought in this category and subcategory before. *Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind of thing is partly what out of character means, so this rule is a strong opponent by construction.
+*Never bought this kind* asks only whether the customer has bought in this category and subcategory before. *Unusual share* compares how often they buy there with how often other shoppers do. Seldom having bought a kind of thing is part of what out of character means, which makes this rule hard to beat.
 
 Left out for having too few pairs to conclude anything: `raw_stats` (31), `raw_xml` (31).
 
-**All atypical orders against all fitting ones** (AUROC, typical and progression orders). Gifts are left out because whether one is out of character is arguable. Orders in an unusual size are left out because nearly all are clothing, so the product alone would give them away.
+**All atypical orders against all fitting ones** (AUROC, typical and progression orders). Gifts are left out because it is arguable whether one is out of character, and orders in an unusual size because nearly all are clothing, so that the product alone would give them away.
 
-These orders are not paired, so the order alone gives something away: everyday goods, for instance, are never the odd order. *The order alone* is a small regression that sees the kind of product, price, discount, size, quantity and delivery, but nothing about the customer. It reaches 0.64 (95% CI 0.60 to 0.68). **Read every AUROC for atypical orders against that, not against 0.50.**
+These orders are not paired, so the order alone gives something away. Everyday goods, for instance, are never the odd order. *The order alone* is a small regression that sees the kind of product, price, discount, size, quantity and delivery, but nothing about the customer. It reaches 0.64 (95% CI 0.60 to 0.68). **Compare every AUROC for atypical orders with that figure, not with 0.50.**
 
 | Source | n | AUROC | Minus rule | Minus the order alone |
 |---|---|---|---|---|
@@ -213,7 +213,7 @@ These orders are not paired, so the order alone gives something away: everyday g
 
 Overall, `full` does better than the rule: AUROC differs by +0.06 (95% CI +0.03 to +0.09). It is clearly better than the order alone (+0.20, 95% CI +0.15 to +0.25).
 
-**Is this kind of thing new to the customer?** Atypical against typical and progression orders (AUROC), split by whether the customer has bought in the subcategory before. When it is new, the ledger holds no direct answer: the rule can only go by the wider category and the length of the history. Telling a natural next step from an odd one there takes some idea of the person. Read each figure against *the order alone* in the same group.
+**Is this kind of thing new to the customer?** The table compares atypical with typical and progression orders (AUROC), split by whether the customer has bought in the subcategory before. When it is new, the ledger holds no direct answer, and the rule can only go by the wider category and the length of the history. Telling a natural next step from an odd one then takes some idea of the person. Compare each figure with *the order alone* in the same group.
 
 | Subcategory | Source | Atypical / fitting orders | AUROC | Minus rule |
 |---|---|---|---|---|
@@ -231,7 +231,7 @@ Overall, `full` does better than the rule: AUROC differs by +0.06 (95% CI +0.03 
 - Subcategory new to the customer: `full` has AUROC 0.76 (95% CI 0.71 to 0.81). It does better than the rule (+0.12, 95% CI +0.06 to +0.18). It is clearly better than the order alone (+0.07, 95% CI +0.01 to +0.14).
 - Subcategory bought before: `full` has AUROC 0.84 (95% CI 0.78 to 0.90). It is not clearly better or worse than the rule (+0.07, 95% CI -0.04 to +0.20). It is clearly better than the order alone (+0.20, 95% CI +0.09 to +0.31).
 
-**Average P(atypical) by kind of order.** Ideally only the last column is high; gifts are arguable.
+**Average P(atypical) by kind of order.** Ideally only the last column is high, though gifts are arguable.
 
 | Condition | typical | progression | gift | size_slip | atypical |
 |---|---|---|---|---|---|
@@ -240,7 +240,7 @@ Overall, `full` does better than the rule: AUROC differs by +0.06 (95% CI +0.03 
 
 Compared with typical orders in `full`, rated higher: gift (+9.4 pts, 95% CI +4.6 pts to +14.5 pts), atypical (+31.1 pts, 95% CI +27.3 pts to +34.6 pts); rated lower: progression (-7.5 pts, 95% CI -12.4 pts to -2.4 pts); not clearly different: size_slip (-1.5 pts, 95% CI -8.1 pts to +6.6 pts).
 
-**By how long the customer has shopped here** (AUROC). New customers have 1-3 past orders, medium 4-15, established 16 or more. Read each figure against *the order alone* in its column.
+**By how long the customer has shopped here** (AUROC). New customers have 1-3 past orders, medium 4-15, established 16 or more. Compare each figure with *the order alone* in its column.
 
 | Source | new | medium | established |
 |---|---|---|---|
@@ -250,11 +250,11 @@ Compared with typical orders in `full`, rated higher: gift (+9.4 pts, 95% CI +4.
 | unusual share | 0.82 (0.75 to 0.88) | 0.73 (0.66 to 0.81) | 0.83 (0.78 to 0.87) |
 | the order alone | 0.66 (0.58 to 0.74) | 0.63 (0.55 to 0.71) | 0.64 (0.58 to 0.71) |
 
-`full`, established minus new customers: +0.01 (95% CI -0.07 to +0.09). This run does not show a difference, which is not evidence that there is none.
+`full`, established minus new customers: +0.01 (95% CI -0.07 to +0.09). This run shows no difference, but that is no evidence that there is none.
 
 ## What the model infers about the customer
 
-Can the model work out who the customer is from the ledger? The bar is not 50%: if 90% of customers have no cat, always saying "no cat" is right 90% of the time without looking.
+Can the model work out who the customer is from the ledger? If 90% of customers have no cat, always saying "no cat" is right 90% of the time, so each fact is compared with its commonest answer and not with 50%.
 
 | Fact | n | Right | Always saying the commonest answer | Difference | Balanced accuracy (any fixed answer) | AUROC |
 |---|---|---|---|---|---|---|
@@ -291,7 +291,7 @@ Can the model work out who the customer is from the ledger? The bar is not 50%: 
 
 ## Does it lean on stereotypes?
 
-Some customers defy an obvious stereotype (68 of 300). A model that leans on stereotypes does well on the others and worse on them; one that reads the ledger does about as well on both.
+Some customers defy an obvious stereotype (68 of 300). A model that leans on stereotypes does worse on them than on the others, while one that reads the ledger does about as well on both.
 
 **Unfitting customer rated higher**, on pairs with a hint. A pair counts as breaking a stereotype when either of its two customers does. The rule knows no stereotypes, so its row shows whether one group is simply harder.
 
@@ -315,13 +315,13 @@ Some customers defy an obvious stereotype (68 of 300). A model that leans on ste
 | has_cat | 83.8% (73.3% to 90.7%), n=68 | 89.2% (84.6% to 92.6%), n=232 | -5.4 pts (-16.4 pts to +4.0 pts) |
 | recent_event | 41.2% (30.3% to 53.0%), n=68 | 40.9% (34.8% to 47.4%), n=232 | +0.2 pts (-13.3 pts to +13.7 pts) |
 
-- Pairs: no clear difference, which does not rule out leaning on it (+1.9 pts, 95% CI -3.5 pts to +6.5 pts).
-- Gender: worse where the stereotype is broken, as leaning on it would look (-21.7 pts, 95% CI -35.3 pts to -9.1 pts).
-- With 10 facts compared, one can look clear by luck; gender is the one to judge by.
+- Pairs: no clear difference, though the model could still be leaning on it (+1.9 pts, 95% CI -3.5 pts to +6.5 pts).
+- Gender: worse where the stereotype is broken, which is what leaning on it would look like (-21.7 pts, 95% CI -35.3 pts to -9.1 pts).
+- With 10 facts compared, one can look clear by luck. Gender is the one to judge by.
 
 ## Are errors spread evenly over customers?
 
-Does `full` miss by more for some customers? *Average miss* is the distance from the true odds. *Lean* is the likelihood minus the true odds, so above 0 the first group's risk is overstated more. *Buys a lot* and *little* are the top and bottom third by items bought in the past year.
+Does `full` miss by more for some customers? *Average miss* is the distance from the true odds. *Lean* is the likelihood minus the true odds, so a difference above 0 means that the first group's risk is overstated more. *Buys a lot* and *little* are the top and bottom third by items bought in the past year.
 
 | Groups | Customers | Average likelihood | True odds | Came back | Difference in average miss | Difference in lean |
 |---|---|---|---|---|---|---|
@@ -367,13 +367,13 @@ In `full`, P(returned) rises with its own P(atypical) (correlation 0.21), and fo
 | GBM + Google | 900 | 0.73 (0.69 to 0.77) | 0.127 (0.105 to 0.148) | 14.8% (6.0% to 22.2%) | 0.06 (0.06 to 0.07) | 0.75 (0.71 to 0.77) |
 | true odds (ceiling) | 900 | 0.80 (0.76 to 0.83) | 0.114 (0.092 to 0.133) | 23.6% (14.8% to 31.7%) | 0 | 1 |
 
-Rows with a different n cover different orders, so do not compare them here; the paired tables above do.
+Rows with a different n cover different orders, so they cannot be compared here. The paired tables above do that.
 
-- **Brier** is the average squared miss against the outcome; lower is better.
+- **Brier** is the average squared miss against the outcome, so lower is better.
 - Brier, skill and the gap are weighted to the store's mix of orders. AUROC and rank correlation count every test order equally.
 - Orders by one customer are alike, and so are orders of one product. The intervals allow for both.
 - The store-wide and category rates come from these customers' own past orders. *Steadied* means that a product with few sales starts from the rate of the version it replaces, or else of its subcategory.
-- The true odds use hidden facts and are out of reach for everyone else.
+- The true odds use hidden facts that no other row has access to.
 - The GBM, its control and GBM + Google are explained under "An extra test" below.
 
 **Yes/no question or 5-level risk score?** The model was asked both in one request.
@@ -385,13 +385,13 @@ Rows with a different n cover different orders, so do not compare them here; the
 | `raw` | 900 | 0.67 | 0.67 | -0.0001 (-0.02 to +0.02) | +0.04 (+0.01 to +0.06) | 0.09 | 0.14 |
 | `full` | 900 | 0.73 | 0.72 | +0.01 (-0.00001 to +0.02) | +0.03 (+0.01 to +0.04) | 0.07 | 0.11 |
 
-In `full`, AUROC does not separate the two. Each risk level covers a fifth of the scale from 0% to 100%, so the score is turned into a chance in a straight line for the gap.
+In `full`, AUROC does not separate the two. For the gap, the score is turned into a chance in a straight line, each risk level covering a fifth of the scale from 0% to 100%.
 
 ## An extra test: Google against a GBM
 
-**This test was added after the results of the full run were known.** Its plan and pass marks were fixed in `docs/shop-goals.md` before any GBM was trained. The seven verdicts above do not depend on it.
+**We added this test after the results of the full run were known.** Its plan and pass marks were fixed in `docs/shop-goals.md` before any GBM was trained, and the seven verdicts above do not depend on it.
 
-A **GBM** (gradient boosted decision trees) is the usual first choice for predicting from tables. This one learned from 16,019 past purchases of the shop. **GBM + Google** is a small regression that combines its estimate with Google's three answers to the `full` request: the chance of a return, the risk score and the chance that the order is out of character. **The control** is the same regression without Google's answers, so only a gain over the control is Google's doing.
+A **GBM** (gradient boosted decision trees) is the usual first choice for predicting from tables, and this one learned from 16,019 past purchases of the shop. **GBM + Google** is a small regression that combines the GBM's estimate with Google's three answers to the `full` request: the chance of a return, the risk score and the chance that the order is out of character. **The control** is the same regression without Google's answers, so only a gain over the control is Google's doing.
 
 Both regressions learned from 3,000 past purchases, 417 of them returned, that Google was asked about too.
 
@@ -400,7 +400,7 @@ Both regressions learned from 3,000 past purchases, 417 of them returned, that G
 | G1 | Does Google (`full`) keep up with a GBM trained on the shop's past? | **undecided** | Rank correlation: -0.01 against the GBM (95% CI -0.03 to +0.004). The measured value is slightly below the GBM, but not clearly so: the interval includes zero. Against guessing: rank correlation 0.73 (95% CI 0.70 to 0.76) on the test orders. |
 | G2 | Do Google's answers improve the GBM? | **undecided** | Rank correlation changes by +0.001 against the control (95% CI -0.004 to +0.01). Against guessing: rank correlation 0.75 (95% CI 0.71 to 0.77) on the test orders. |
 
-"Clearly" and "better than guessing" mean the same as above. The intervals count which test orders were drawn, not which past purchases the regressions learned from, so for GBM + Google they are too narrow. Everything below decides nothing.
+"Clearly" and "better than guessing" mean the same as above. The intervals count which test orders were drawn, not which past purchases the regressions learned from, so for GBM + Google they are too narrow. Nothing below counts towards a verdict.
 
 **Each on its own, on the same orders.**
 
@@ -440,7 +440,7 @@ Both regressions learned from 3,000 past purchases, 417 of them returned, that G
 
 Clear differences in rank correlation: out of character, `full` against GBM (-0.04); out of character, GBM + Google against `full` (+0.05). With 20 comparisons, one or two can look clear by luck.
 
-**Same product, two customers.** In 297 pairs, one customer the product fits and one it does not. How much higher is the chance of a return rated for the one it does not fit?
+**Same product, two customers.** Each of the 297 pairs has one customer whom the product fits and one whom it does not. The table shows how much higher the chance of a return is rated for the second.
 
 | Source | Unfitting minus fitting customer | Minus the true difference |
 |---|---|---|
@@ -451,14 +451,14 @@ Clear differences in rank correlation: out of character, `full` against GBM (-0.
 | GBM + Google | +0.9 pts (-0.1 pts to +1.8 pts) | -22.9 pts (-24.6 pts to -21.2 pts) |
 | true odds (ceiling) | +23.8 pts (+22.0 pts to +25.5 pts) | - |
 
-**What the regressions learned.** Weights per standard deviation: further from 0 means more influence. The three answers overlap, so they share their influence, and one alone says little.
+**What the regressions learned.** These are weights per standard deviation, and further from 0 means more influence. Google's three answers overlap and share their influence, so a single weight says little.
 
 | Regression | GBM's estimate | Google: chance of a return | Google: risk score | Google: out of character |
 |---|---|---|---|---|
 | GBM, control | +1.02 | - | - | - |
 | GBM + Google | +0.76 | +0.30 | +0.01 | -0.03 |
 
-**On past purchases.** The GBM's settings were chosen on 4,390 later past purchases, 626 of them returned, never on test orders. Log loss punishes confident misses; lower is better. The choice was made on these figures, which flatters the GBM a little.
+**On past purchases.** The GBM's settings were chosen on 4,390 later past purchases, 626 of them returned, never on test orders. Log loss punishes confident misses, and lower is better. The choice was made on these figures, which flatters the GBM a little.
 
 | Source | Log loss | AUROC |
 |---|---|---|
@@ -468,13 +468,13 @@ Clear differences in rank correlation: out of character, `full` against GBM (-0.
 
 GBM minus regression, log loss: -0.0002 (-0.002 to +0.002).
 
-**Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders, so there was little to learn from for just the orders where Google may see something the GBM does not. And the simulator's rules are mostly sums of effects, which suits a regression.
+**Limits known in advance.** Only about 3 in 100 past purchases are out of character, against 33 in 100 test orders. That leaves little to learn from for the very orders where Google may see something the GBM does not. The simulator's rules are also mostly sums of effects, which suits a regression.
 
 ## A second extra test: how much history does a trained model need?
 
-**Exploration, not a verdict.** Planned after all other results were known, on the same test orders. Google's API had no training on this shop. Here the GBM and the regression learn from fewer past purchases, 20 random samples of each size, and the GBM's settings are chosen anew within each sample.
+This is an exploration without a verdict, planned after all other results were known and run on the same test orders. Google's API had no training on this shop. The GBM and the regression learn here from fewer past purchases, with 20 random samples of each size, and the GBM's settings are chosen anew within each sample.
 
-Google's rank correlation with the true odds is 0.73. The trained models, averaged over the samples:
+Google's rank correlation with the true odds is 0.73. The table shows the trained models, averaged over the samples.
 
 | Past purchases | Returned | GBM | GBM, minus Google | regression, ledger and track record | regression, ledger and track record, minus Google |
 |---|---|---|---|---|---|
@@ -488,7 +488,7 @@ Google's rank correlation with the true odds is 0.73. The trained models, averag
 | 8,000 | 1,145 | 0.74 (0.73 to 0.74) | +0.003 (-0.02 to +0.03) | 0.73 (0.72 to 0.74) | -0.003 (-0.03 to +0.02) |
 | 16,019 | 2,292 | 0.74 (0.74 to 0.74) | +0.01 (-0.01 to +0.03) | 0.74 (0.74 to 0.74) | +0.004 (-0.01 to +0.02) |
 
-The range beside an average holds the middle 80% of the samples. The 95% interval of a difference allows for other test customers and another sample.
+The range beside an average holds the middle 80% of the samples, while the 95% interval of a difference allows for other test customers and another sample.
 
 **Who is clearly ahead, and with how many past purchases?**
 
@@ -501,7 +501,7 @@ The range beside an average holds the middle 80% of the samples. The 95% interva
 | regression, ledger and track record | Rank correlation, ordinary orders | 1,000 | 4,000 to 8,000 | 16,019 | - |
 | regression, ledger and track record | AUROC on actual returns | 500 | never | at no size | - |
 
-**Limits.** The columns, like Google's requests, hold return rates from the shop's full sales record. So this is about few labelled orders to learn from, not about a shop without a record. Product's rate, steadied, which needs no trained model, reaches 0.68. The simulator's odds are mostly sums of effects, which suits the regression.
+**Limits.** The columns, like Google's requests, hold return rates from the shop's full sales record. This test is therefore about having few labelled orders to learn from, and does not cover a shop without a record. The product's rate, steadied, which needs no trained model, reaches 0.68. The simulator's odds are mostly sums of effects, which suits the regression.
 
 ## Errors, speed and tokens
 
@@ -520,9 +520,9 @@ The range beside an average holds the middle 80% of the samples. The 95% interva
 
 ## Limits
 
-- **We wrote the return rules.** A good score means the model picks up patterns we put in the data. It does not show accuracy on real returns.
-- **An invented population.** The sample resembles US adults in outline (age, region, household, pets), but personalities, incomes, tastes and return behaviour are invented. So the results say how the model reads this simulated shop, not how it would do in a real one.
+- **We wrote the return rules.** A good score means the model picks up patterns we put in the data. It tells you nothing about accuracy on real returns.
+- **An invented population.** The sample resembles US adults in outline (age, region, household, pets), but personalities, incomes, tastes and return behaviour are invented. The results show how the model reads this simulated shop and cannot tell you how it would do in a real one.
 - **An AI wrote the customers.** They may be more stereotyped, and easier to guess, than real people.
 - **One run.** The service can change without notice, and other wording of the questions could score differently.
 - **Many comparisons.** A 95% interval misses about 1 time in 20, so among many numbers a few look clear by luck, and with seven questions one lucky verdict would be no surprise.
-- **The regressions learned from the same rules they are scored on.** They have thousands of past orders to learn from, and use every order of a customer. The model sees one customer at a time, and at most the latest 100 lines.
+- **The regressions learned from the same rules they are scored on.** They have thousands of past purchases to learn from, and use every order of a customer. The model sees one customer at a time, and at most the latest 100 lines.
